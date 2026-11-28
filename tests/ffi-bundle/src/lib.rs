@@ -7,7 +7,9 @@
 //! - `keywords`: the split `KeywordsLexer`/`KeywordsParser` grammar (a rule
 //!   with an argument, a token remapped to `EOF`, and an action that panics).
 //!
-//! `gen_grammars.sh` regenerates `src/generated`.
+//! `gen_grammars.sh` regenerates `src/generated`. `c_smoke_test.sh` links
+//! `c/smoke.c` with the static library of the bundle and runs the result, to
+//! test `include/antlr.h` with a C compiler and a C++ compiler.
 
 #[rustfmt::skip]
 mod generated {

@@ -106,7 +106,6 @@ pub struct AntlrLeafBody {
 
 /// The body of a node. `AntlrTreeNode::node_tag` selects the active member.
 #[repr(C)]
-#[derive(Clone, Copy)]
 pub union AntlrNodeBody {
     /// The active member when `node_tag >= ANTLR_NODE_TAG_FIRST_RULE`.
     pub rule: AntlrRuleBody,
@@ -132,7 +131,7 @@ impl std::fmt::Debug for AntlrNodeBody {
 /// by value: read only the fields of the body member that `node_tag`
 /// selects.
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct AntlrTreeNode {
     /// For a rule with labeled alternatives (`# label`), the index of the
     /// label in `AntlrRuleInfo::alt_labels`. The value

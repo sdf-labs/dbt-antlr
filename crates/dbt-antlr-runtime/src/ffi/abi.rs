@@ -1,10 +1,10 @@
 //! The C entry points.
 //!
-//! [`export_grammars!`](super::export_grammars) defines every unmangled C
-//! entry point in the bundle crate, so that Cargo feature unification never
-//! exports global C symbols into pure-Rust binaries. The `extern "C"` block
-//! below declares all entry points so that `antlr.h` and Rust callers see one
-//! complete ABI.
+//! All unmangled C entry points are defined through
+//! [`export_grammars!`](super::export_grammars), so that Cargo feature
+//! unification never exports global C symbols into pure-Rust binaries. The
+//! `extern "C"` block below declares all entry points so that `antlr.h` and
+//! Rust callers see one complete ABI.
 
 use std::ffi::c_char;
 use std::panic::{self, AssertUnwindSafe};
@@ -27,7 +27,7 @@ pub type ParseEntryFn =
     unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrParseSession;
 /// The type of [`antlr_node_to_string_tree`].
 pub type NodeToStringTreeFn =
-    unsafe extern "C" fn(i32, *const AntlrTreeNode, *mut usize) -> *mut c_char;
+    unsafe extern "C" fn(*const AntlrParseSession, *const AntlrTreeNode, *mut usize) -> *mut c_char;
 /// The type of [`antlr_session_info`].
 pub type SessionInfoFn = unsafe extern "C" fn(*const AntlrParseSession) -> *const AntlrSessionInfo;
 /// The type of [`antlr_session_free`].
@@ -81,14 +81,17 @@ unsafe extern "C" {
     ) -> *mut AntlrParseSession;
 
     /// Formats the subtree at `node` in LISP form, for example
-    /// `(s (e 1) <EOF>)`. `node` must be a node of a live session of the
-    /// grammar `grammar_id`.
+    /// `(s (e 1) <EOF>)`.
     ///
     /// Returns a UTF-8 string of `*out_len` bytes, which
-    /// `antlr_string_free` must free. Returns NULL on failure, or when
-    /// `node` or `out_len` is NULL.
+    /// `antlr_string_free` must free. Returns NULL on failure, when a
+    /// pointer is NULL, or when `session` has no parse tree.
+    ///
+    /// `session` must be NULL or a live session from `antlr_parse`. `node`
+    /// must be NULL or a node of the parse tree of `session`. `out_len` must
+    /// be NULL or valid for writes.
     pub fn antlr_node_to_string_tree(
-        grammar_id: i32,
+        session: *const AntlrParseSession,
         node: *const AntlrTreeNode,
         out_len: *mut usize,
     ) -> *mut c_char;
@@ -193,6 +196,37 @@ pub unsafe fn session_free(session: *mut AntlrParseSession) {
     }
 }
 
+/// See [`antlr_node_to_string_tree`].
+///
+/// # Safety
+///
+/// `session` must be NULL or a live session from `antlr_parse`. `node` must
+/// be NULL or a node of the parse tree of `session`. `out_len` must be NULL
+/// or valid for writes.
+pub unsafe fn node_to_string_tree(
+    session: *const AntlrParseSession,
+    node: *const AntlrTreeNode,
+    out_len: *mut usize,
+) -> *mut c_char {
+    // SAFETY: The caller passes NULL or a live session.
+    let Some(grammar) = unsafe { session.as_ref() }.and_then(AntlrParseSession::grammar) else {
+        return ptr::null_mut();
+    };
+    if node.is_null() || out_len.is_null() {
+        return ptr::null_mut();
+    }
+    // SAFETY: The caller passes a node of the parse tree of `session`, and
+    // `grammar` is the grammar of that tree.
+    match panic::catch_unwind(AssertUnwindSafe(|| unsafe { (grammar.string_tree)(node) })) {
+        // SAFETY: The caller passes a pointer that is valid for writes.
+        Ok(text) => unsafe { into_c_string(text, out_len) },
+        Err(payload) => {
+            std::mem::forget(payload);
+            ptr::null_mut()
+        }
+    }
+}
+
 /// See [`antlr_token_location`].
 ///
 /// # Safety
@@ -290,7 +324,7 @@ unsafe fn common_token<'a>(token: *const AntlrToken) -> &'a CommonToken<'a> {
 /// # Safety
 ///
 /// `out_len` must be valid for writes.
-pub(super) unsafe fn into_c_string(text: String, out_len: *mut usize) -> *mut c_char {
+unsafe fn into_c_string(text: String, out_len: *mut usize) -> *mut c_char {
     let bytes = text.into_bytes().into_boxed_slice();
     // SAFETY: The caller passes a pointer that is valid for writes.
     unsafe { out_len.write(bytes.len()) };

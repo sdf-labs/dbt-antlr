@@ -3,12 +3,12 @@
 //! To update the checked-in header, run:
 //!
 //! ```text
-//! DBT_ANTLR_FFI_UPDATE_HEADER=1 cargo test -p dbt-antlr-runtime --features ffi --test ffi_header
+//! UPDATE_FFI_HEADER=1 cargo test -p dbt-antlr-runtime --features ffi --test ffi_header
 //! ```
 
 use std::path::{Path, PathBuf};
 
-const UPDATE_ENV_VAR: &str = "DBT_ANTLR_FFI_UPDATE_HEADER";
+const UPDATE_ENV_VAR: &str = "UPDATE_FFI_HEADER";
 
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

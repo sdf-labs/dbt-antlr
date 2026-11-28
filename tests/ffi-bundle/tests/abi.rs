@@ -33,10 +33,15 @@ fn text(view: AntlrStr) -> &'static str {
 
 /// A session that frees itself.
 struct Session {
-    grammar_id: i32,
     input: Box<[u8]>,
     raw: *mut dbt_antlr_runtime::ffi::AntlrParseSession,
 }
+
+// SAFETY: A live `AntlrParseSession` is read-only across threads and can drop
+// on any thread once exclusive access is restored.
+unsafe impl Send for Session {}
+// SAFETY: See the `Send` implementation.
+unsafe impl Sync for Session {}
 
 impl Session {
     fn parse(grammar: &str, rule_index: u32, input: impl AsRef<[u8]>) -> Self {
@@ -53,11 +58,7 @@ impl Session {
             )
         };
         assert!(!raw.is_null());
-        Self {
-            grammar_id,
-            input,
-            raw,
-        }
+        Self { input, raw }
     }
 
     fn info(&self) -> &AntlrSessionInfo {
@@ -100,7 +101,7 @@ impl Session {
     fn string_tree(&self, node: &AntlrTreeNode) -> String {
         let mut len = 0;
         // SAFETY: `node` belongs to this live session.
-        let raw = unsafe { antlr_node_to_string_tree(self.grammar_id, node, &mut len) };
+        let raw = unsafe { antlr_node_to_string_tree(self.raw, node, &mut len) };
         assert!(!raw.is_null());
         // SAFETY: The string has `len` bytes of UTF-8.
         let tree =
@@ -457,11 +458,9 @@ fn null_pointers_are_ignored() {
     let mut len = 0;
     // SAFETY: NULL pointers have no effect.
     unsafe {
-        assert!(antlr_node_to_string_tree(session.grammar_id, ptr::null(), &mut len).is_null());
-        assert!(
-            antlr_node_to_string_tree(session.grammar_id, session.root(), ptr::null_mut())
-                .is_null()
-        );
+        assert!(antlr_node_to_string_tree(ptr::null(), session.root(), &mut len).is_null());
+        assert!(antlr_node_to_string_tree(session.raw, ptr::null(), &mut len).is_null());
+        assert!(antlr_node_to_string_tree(session.raw, session.root(), ptr::null_mut()).is_null());
         let mut line = 0;
         assert!(!antlr_token_location(token, &mut line, ptr::null_mut()));
         assert!(antlr_token_text_fallback(token, ptr::null_mut()).is_null());
@@ -478,6 +477,10 @@ fn null_pointers_are_ignored() {
             (*antlr_session_info(invalid)).status,
             ANTLR_PARSE_STATUS_INVALID_INPUT
         );
+        assert!(
+            antlr_node_to_string_tree(invalid, session.root(), &mut len).is_null(),
+            "a session without a parse tree formats no node"
+        );
         antlr_session_free(invalid);
     }
 }
@@ -486,4 +489,42 @@ fn null_pointers_are_ignored() {
 fn abi_version_matches_constant() {
     // SAFETY: `antlr_abi_version` has no preconditions.
     assert_eq!(unsafe { antlr_abi_version() }, ANTLR_ABI_VERSION);
+}
+
+#[test]
+fn concurrent_reads_and_parses_are_thread_safe() {
+    let session = Session::parse("csv", 0, "α,β\nγ,δ\n");
+    std::thread::scope(|scope| {
+        for index in 0..4 {
+            let shared = &session;
+            scope.spawn(move || {
+                let mut leaf_nodes = Vec::new();
+                leaves(shared.root(), &mut leaf_nodes);
+                let texts: Vec<_> = leaf_nodes
+                    .iter()
+                    .map(|node| shared.token_text(symbol(node)))
+                    .collect();
+                assert_eq!(texts, ["α", ",", "β", "\n", "γ", ",", "δ", "\n"]);
+                let (mut line, mut column) = (0, -1);
+                // SAFETY: The token belongs to the live shared session.
+                assert!(unsafe {
+                    antlr_token_location(symbol(leaf_nodes[6]), &mut line, &mut column)
+                });
+                assert_eq!((line, column), (2, 2));
+                assert_eq!(
+                    shared.string_tree(shared.root()),
+                    "(csvFile (hdr (row (field α) , (field β) \\n)) (row (field γ) , (field δ) \\n))"
+                );
+
+                let local = Session::parse("labels", 1, format!("{index} + a * 2"));
+                assert_eq!(
+                    local.string_tree(local.root()),
+                    format!("(e (e {index}) + (e (e a) * (e 2)))")
+                );
+            });
+        }
+    });
+    std::thread::spawn(move || drop(session))
+        .join()
+        .expect("cross-thread session drop succeeds");
 }

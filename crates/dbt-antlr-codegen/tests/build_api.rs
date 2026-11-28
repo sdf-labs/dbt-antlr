@@ -11,8 +11,8 @@ mod common;
 use std::path::Path;
 
 use common::grammars_dir;
-use dbt_antlr_codegen::emission::{EmitError, emit_files_with_flags};
-use dbt_antlr_codegen::{Config, Diagnostic, Severity};
+use dbt_antlr_codegen::emission::{EmitError, emit_files_with_options};
+use dbt_antlr_codegen::{Config, Diagnostic, OptimizationOptions, Severity};
 
 #[test]
 fn generates_the_same_files_as_the_emission_api() {
@@ -28,8 +28,16 @@ fn generates_the_same_files_as_the_emission_api() {
         .cargo_directives(false);
     let written = config.generate().expect("generation succeeds");
 
-    let expected =
-        emit_files_with_flags(&grammar, &[grammars_dir()], true, true).expect("emission succeeds");
+    let expected = emit_files_with_options(
+        &grammar,
+        &[grammars_dir()],
+        true,
+        true,
+        false,
+        &OptimizationOptions::default(),
+    )
+    .expect("emission succeeds")
+    .files;
     assert_eq!(written.len(), expected.len());
     for file in &expected {
         let path = out_dir.join(&file.name);

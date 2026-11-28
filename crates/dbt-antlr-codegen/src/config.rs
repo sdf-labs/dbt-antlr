@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::OptimizationOptions;
 #[cfg(feature = "generator")]
-use crate::emission::emit_files_with_ffi;
+use crate::emission::emit_files_with_options;
 use crate::error::{Diagnostic, EmitError, Severity};
 
 /// Generator configuration, primarily for use from a `build.rs` build script.
@@ -429,13 +429,13 @@ impl Config {
         let mut optimization_messages = Vec::new();
         let mut reports = Vec::new();
         for grammar in &self.grammars {
-            let output = emit_files_with_ffi(
+            let output = emit_files_with_options(
                 grammar,
                 &self.lib_dirs,
                 self.gen_listener,
                 self.gen_visitor,
-                &self.optimization,
                 self.ffi,
+                &self.optimization,
             )?;
             if let Some(out_dir) = out_dir {
                 for file in &output.files {

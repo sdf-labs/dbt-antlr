@@ -2,7 +2,7 @@
 # generates the header with this configuration and compares it with the
 # checked-in header. To update the header, run:
 #
-#   DBT_ANTLR_FFI_UPDATE_HEADER=1 cargo test -p dbt-antlr-runtime --features ffi --test ffi_header
+#   UPDATE_FFI_HEADER=1 cargo test -p dbt-antlr-runtime --features ffi --test ffi_header
 
 language = "C"
 cpp_compat = true
@@ -34,9 +34,9 @@ trailer = """\
  * `node->body.rule.children.len`. Each accessor compiles to a few loads and
  * avoids intermediate wrapper objects in foreign-language FFI bindings.
  *
- * The rule accessors are valid only for nodes with
- * `node_tag >= ANTLR_NODE_TAG_FIRST_RULE`. The leaf accessor is valid only
- * for other nodes.
+ * The `antlr_rule_` accessors are valid only for nodes with
+ * `node_tag >= ANTLR_NODE_TAG_FIRST_RULE`, while the `antlr_leaf_symbol`
+ * accessor is valid only for nodes with `node_tag < ANTLR_NODE_TAG_FIRST_RULE`.
  */
 
 static inline bool antlr_node_is_rule(const AntlrTreeNode *node) {

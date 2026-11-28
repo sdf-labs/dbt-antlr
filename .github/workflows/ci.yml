@@ -121,6 +121,9 @@ jobs:
           cargo test --release --workspace --all-targets
           cargo test --release -p dbt-antlr-ffi-test-bundle --features arena-allocation-limit
 
+      - name: C ABI smoke test
+        run: tests/ffi-bundle/c_smoke_test.sh
+
   # Self-hosting guarantee: regenerating the g4-parser front-end and the
   # runtime test goldens with the shipped codegen must be a zero diff.
   bootstrap:
@@ -146,12 +149,10 @@ jobs:
 
       - name: Regenerate the FFI test bundle
         run: tests/ffi-bundle/gen_grammars.sh
+
       - name: Verify zero diff
         run: git diff --exit-code
 
-  # Upstream ANTLR runtime conformance suite, driven end-to-end against
-  # generated Rust parsers. The cases are vendored post-rendered under
-  # tests/runtime-testsuite/corpus, so the sweep needs no JVM and no network.
   runtime-testsuite:
     name: runtime conformance suite
     runs-on: ubuntu-latest

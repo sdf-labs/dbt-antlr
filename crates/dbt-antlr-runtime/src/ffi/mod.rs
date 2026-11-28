@@ -43,6 +43,30 @@
 //!
 //! C callers look up each grammar by the name that `export_grammars!` gives it
 //! (see [`antlr_grammar_lookup`]).
+//!
+//! # Thread safety
+//!
+//! All C entry points are safe to call from multiple threads under these
+//! rules:
+//!
+//! - Registry queries (`antlr_abi_version`, `antlr_grammar_lookup`, and
+//!   `antlr_grammar_info`) read immutable static data and need no
+//!   synchronization.
+//! - `antlr_parse` allocates an independent [`AntlrParseSession`] on each
+//!   call. Multiple threads can run `antlr_parse` at the same time, even on
+//!   the same grammar or input buffer.
+//! - After `antlr_parse` returns, the session, its parse tree, its tokens,
+//!   and its diagnostics are read-only (`antlr_token_location` initializes
+//!   the line index once through a thread-safe `OnceLock`). Multiple threads
+//!   can walk the same live session and call `antlr_session_info`,
+//!   `antlr_node_to_string_tree`, `antlr_token_location`, and
+//!   `antlr_token_text_fallback` at the same time. A session is not bound to
+//!   the thread that created it.
+//! - `antlr_session_free` needs exclusive access to the session. No thread
+//!   can access the session or any pointer into it during or after
+//!   `antlr_session_free`.
+//! - `antlr_set_arena_allocation_limit` stores an atomic bundle-wide limit
+//!   for `antlr_parse` calls that start after it.
 
 mod abi;
 mod grammar;
@@ -76,8 +100,8 @@ pub use session::{
 #[doc(hidden)]
 pub mod __private {
     pub use super::abi::{
-        session_free, session_info, set_arena_allocation_limit, string_free, token_location,
-        token_text_fallback,
+        node_to_string_tree, session_free, session_info, set_arena_allocation_limit, string_free,
+        token_location, token_text_fallback,
     };
     pub use super::registry::*;
 }
@@ -132,13 +156,13 @@ macro_rules! __dbt_antlr_export_grammars {
 
             #[unsafe(no_mangle)]
             unsafe extern "C" fn antlr_node_to_string_tree(
-                grammar_id: i32,
+                session: *const $crate::ffi::AntlrParseSession,
                 node: *const $crate::ffi::AntlrTreeNode,
                 out_len: *mut usize,
             ) -> *mut ::core::ffi::c_char {
-                // SAFETY: The C caller passes a live node of this grammar and
-                // a writable length.
-                unsafe { $crate::ffi::__private::node_to_string_tree(GRAMMARS, grammar_id, node, out_len) }
+                // SAFETY: The C caller passes NULL or a live session, NULL or
+                // a node of its parse tree, and NULL or a writable length.
+                unsafe { $crate::ffi::__private::node_to_string_tree(session, node, out_len) }
             }
 
             #[unsafe(no_mangle)]

@@ -107,6 +107,12 @@
  `antlr_parse` creates a session and `antlr_session_free` destroys it. The
  session borrows the input: the input must stay valid and unchanged until
  `antlr_session_free`.
+
+ After `antlr_parse` returns, the session and its parse tree are read-only.
+ Multiple threads can read the same live session and call the read-only
+ session, node, and token functions at the same time. A session is not bound
+ to the thread that created it. `antlr_session_free` needs exclusive access:
+ no thread can read from the session during or after `antlr_session_free`.
  */
 typedef struct AntlrParseSession AntlrParseSession;
 
@@ -452,14 +458,17 @@ extern struct AntlrParseSession *antlr_parse(int32_t grammar_id,
 
 /*
  Formats the subtree at `node` in LISP form, for example
- `(s (e 1) <EOF>)`. `node` must be a node of a live session of the
- grammar `grammar_id`.
+ `(s (e 1) <EOF>)`.
 
  Returns a UTF-8 string of `*out_len` bytes, which
- `antlr_string_free` must free. Returns NULL on failure, or when
- `node` or `out_len` is NULL.
+ `antlr_string_free` must free. Returns NULL on failure, when a
+ pointer is NULL, or when `session` has no parse tree.
+
+ `session` must be NULL or a live session from `antlr_parse`. `node`
+ must be NULL or a node of the parse tree of `session`. `out_len` must
+ be NULL or valid for writes.
  */
-extern char *antlr_node_to_string_tree(int32_t grammar_id,
+extern char *antlr_node_to_string_tree(const struct AntlrParseSession *session,
                                        const struct AntlrTreeNode *node,
                                        size_t *out_len);
 
@@ -539,9 +548,9 @@ extern bool antlr_set_arena_allocation_limit(size_t limit_bytes);
  * `node->body.rule.children.len`. Each accessor compiles to a few loads and
  * avoids intermediate wrapper objects in foreign-language FFI bindings.
  *
- * The rule accessors are valid only for nodes with
- * `node_tag >= ANTLR_NODE_TAG_FIRST_RULE`. The leaf accessor is valid only
- * for other nodes.
+ * The `antlr_rule_` accessors are valid only for nodes with
+ * `node_tag >= ANTLR_NODE_TAG_FIRST_RULE`, while the `antlr_leaf_symbol`
+ * accessor is valid only for nodes with `node_tag < ANTLR_NODE_TAG_FIRST_RULE`.
  */
 
 static inline bool antlr_node_is_rule(const AntlrTreeNode *node) {

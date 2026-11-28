@@ -122,22 +122,8 @@ pub fn emit_files(
     grammar_path: &Path,
     library_dirs: &[PathBuf],
 ) -> Result<Vec<EmittedFile>, EmitError> {
-    emit_files_with_flags(grammar_path, library_dirs, true, true)
-}
-
-/// [`emit_files`] with explicit listener/visitor generation flags.
-///
-/// # Errors
-///
-/// See [`emit_lexer_files`].
-pub fn emit_files_with_flags(
-    grammar_path: &Path,
-    library_dirs: &[PathBuf],
-    gen_listener: bool,
-    gen_visitor: bool,
-) -> Result<Vec<EmittedFile>, EmitError> {
     let compilation = compile_grammar(grammar_path, library_dirs)?;
-    render_recognizer_files(&compilation, grammar_path, gen_listener, gen_visitor, false)
+    render_recognizer_files(&compilation, grammar_path, true, true, false)
 }
 
 /// Output of [`emit_files_with_options`].
@@ -164,49 +150,25 @@ pub struct EmittedOutput {
     pub reports: Vec<String>,
 }
 
-/// [`emit_files_with_flags`] with an explicit optimization selection.
+/// [`emit_files`] with explicit output flags and optimization options.
 ///
-/// Applies the configured [`OptimizationOptions`] to the compilation and
-/// emission pipeline. When [`OptimizationOptions::report_only`] is enabled
-/// (or a report mode implies it), no files are generated.
-///
-/// # Errors
-///
-/// See [`emit_lexer_files`].
-pub fn emit_files_with_options(
-    grammar_path: &Path,
-    library_dirs: &[PathBuf],
-    gen_listener: bool,
-    gen_visitor: bool,
-    optimization: &OptimizationOptions,
-) -> Result<EmittedOutput, EmitError> {
-    emit_files_with_ffi(
-        grammar_path,
-        library_dirs,
-        gen_listener,
-        gen_visitor,
-        optimization,
-        false,
-    )
-}
-
-/// [`emit_files_with_options`] with optional FFI descriptor generation.
-///
-/// When `gen_ffi` is set, every parser also gets a `<parser>_ffi.rs` file in
-/// [`EmittedOutput::files`], which describes the grammar to a
-/// `dbt_antlr_runtime::ffi` bundle.
+/// Applies `optimization` to the compilation and emission pipeline. When
+/// `gen_ffi` is set, each parser also gets a `<parser>_ffi.rs` file in
+/// [`EmittedOutput::files`] for `dbt_antlr_runtime::ffi` bundles. When
+/// [`OptimizationOptions::report_only`] is enabled (or a report mode implies
+/// it), no files are generated.
 ///
 /// # Errors
 ///
 /// See [`emit_lexer_files`]. Also returns [`EmitError::Unsupported`] when
 /// `gen_ffi` is set and a parser grammar has no `tokenVocab` option.
-pub fn emit_files_with_ffi(
+pub fn emit_files_with_options(
     grammar_path: &Path,
     library_dirs: &[PathBuf],
     gen_listener: bool,
     gen_visitor: bool,
-    optimization: &OptimizationOptions,
     gen_ffi: bool,
+    optimization: &OptimizationOptions,
 ) -> Result<EmittedOutput, EmitError> {
     let plan = OptimizationPlan::from_options(optimization)?;
     let compilation = compile_grammar_with(grammar_path, library_dirs, &plan)?;

@@ -5,14 +5,12 @@ use std::ffi::c_char;
 use std::panic::{self, AssertUnwindSafe};
 use std::ptr;
 
-use super::abi::into_c_string;
 use super::grammar::{AntlrGrammarInfo, Grammar};
-use super::overlay::AntlrTreeNode;
 use super::session::{
     self, AntlrParseSession, ANTLR_PARSE_STATUS_INVALID_GRAMMAR, ANTLR_PARSE_STATUS_INVALID_INPUT,
 };
 
-/// A grammar with the name that `export_grammars!` gives it.
+/// A grammar with a name given by `export_grammars!`.
 #[derive(Debug)]
 pub struct RegisteredGrammar {
     name: &'static str,
@@ -125,35 +123,6 @@ pub unsafe fn parse(
     }));
     match outcome {
         Ok(session) => Box::into_raw(Box::new(session)),
-        Err(payload) => {
-            std::mem::forget(payload);
-            ptr::null_mut()
-        }
-    }
-}
-
-/// See `antlr_node_to_string_tree`.
-///
-/// # Safety
-///
-/// `node` must be a node of a live session of the grammar `grammar_id`, and
-/// `out_len` must be valid for writes.
-pub unsafe fn node_to_string_tree(
-    grammars: &[RegisteredGrammar],
-    grammar_id: i32,
-    node: *const AntlrTreeNode,
-    out_len: *mut usize,
-) -> *mut c_char {
-    let Some(grammar) = grammar(grammars, grammar_id) else {
-        return ptr::null_mut();
-    };
-    if node.is_null() || out_len.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: The caller passes a node of a live session of this grammar.
-    match panic::catch_unwind(AssertUnwindSafe(|| unsafe { (grammar.string_tree)(node) })) {
-        // SAFETY: The caller passes a pointer that is valid for writes.
-        Ok(text) => unsafe { into_c_string(text, out_len) },
         Err(payload) => {
             std::mem::forget(payload);
             ptr::null_mut()

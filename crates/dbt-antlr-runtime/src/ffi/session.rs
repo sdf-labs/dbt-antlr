@@ -91,11 +91,18 @@ pub struct AntlrSessionInfo {
 /// `antlr_parse` creates a session and `antlr_session_free` destroys it. The
 /// session borrows the input: the input must stay valid and unchanged until
 /// `antlr_session_free`.
+///
+/// After `antlr_parse` returns, the session and its parse tree are read-only.
+/// Multiple threads can read the same live session and call the read-only
+/// session, node, and token functions at the same time. A session is not bound
+/// to the thread that created it. `antlr_session_free` needs exclusive access:
+/// no thread can read from the session during or after `antlr_session_free`.
 #[derive(Debug)]
 pub struct AntlrParseSession {
     info: AntlrSessionInfo,
     _syntax_errors: Box<[AntlrSyntaxError]>,
     _strings: Box<[Box<str>]>,
+    grammar: Option<&'static Grammar>,
     _arena: Option<Box<Arena>>,
 }
 
@@ -103,6 +110,12 @@ impl AntlrParseSession {
     /// The C view of the session.
     pub fn info(&self) -> &AntlrSessionInfo {
         &self.info
+    }
+
+    /// The grammar of the parse tree, or `None` when the session has no
+    /// parse tree.
+    pub(super) fn grammar(&self) -> Option<&'static Grammar> {
+        self.grammar
     }
 
     pub(super) fn failure(status: i32, message: impl Into<Box<str>>) -> Self {
@@ -118,7 +131,7 @@ impl AntlrParseSession {
 
     fn new(
         status: i32,
-        arena: Option<Box<Arena>>,
+        tree: Option<(&'static Grammar, Box<Arena>)>,
         root: *const AntlrTreeNode,
         primary_source: *const c_void,
         errors: Vec<CollectedError>,
@@ -137,6 +150,7 @@ impl AntlrParseSession {
                 }
             })
             .collect();
+        let (grammar, arena) = tree.unzip();
         let message = message.map_or(AntlrStr::NONE, |message| {
             let view = AntlrStr::borrowed(&message);
             strings.push(message);
@@ -153,13 +167,14 @@ impl AntlrParseSession {
             },
             _syntax_errors: syntax_errors,
             _strings: strings.into_boxed_slice(),
+            grammar,
             _arena: arena,
         }
     }
 }
 
 /// Parses `input` with `grammar` from the rule with index `rule_index`.
-pub(super) fn parse(grammar: &Grammar, rule_index: u32, input: &[u8]) -> AntlrParseSession {
+pub(super) fn parse(grammar: &'static Grammar, rule_index: u32, input: &[u8]) -> AntlrParseSession {
     let Ok(input) = std::str::from_utf8(input) else {
         return AntlrParseSession::failure(
             ANTLR_PARSE_STATUS_INVALID_UTF8,
@@ -183,7 +198,7 @@ pub(super) fn parse(grammar: &Grammar, rule_index: u32, input: &[u8]) -> AntlrPa
             let primary_source = arena.stream_source_info(input);
             AntlrParseSession::new(
                 ANTLR_PARSE_STATUS_OK,
-                Some(arena),
+                Some((grammar, arena)),
                 output.root,
                 primary_source,
                 collected,

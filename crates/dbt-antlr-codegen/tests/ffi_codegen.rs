@@ -9,7 +9,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::grammars_dir;
-use dbt_antlr_codegen::emission::{EmitError, EmittedOutput, emit_files_with_ffi};
+use dbt_antlr_codegen::emission::{EmitError, EmittedOutput, emit_files_with_options};
 use dbt_antlr_codegen::{Config, OptimizationOptions};
 
 fn emit(grammar: &Path, gen_ffi: bool) -> Result<EmittedOutput, EmitError> {
@@ -18,13 +18,13 @@ fn emit(grammar: &Path, gen_ffi: bool) -> Result<EmittedOutput, EmitError> {
         .map(Path::to_path_buf)
         .into_iter()
         .collect::<Vec<_>>();
-    emit_files_with_ffi(
+    emit_files_with_options(
         grammar,
         &library,
         true,
         false,
-        &OptimizationOptions::default(),
         gen_ffi,
+        &OptimizationOptions::default(),
     )
 }
 

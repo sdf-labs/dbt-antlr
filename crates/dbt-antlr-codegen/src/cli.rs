@@ -333,9 +333,9 @@ pub fn run_cli() -> miette::Result<()> {
 
 /// Runs the command line with explicit arguments and output streams.
 ///
-/// Emits every file of [`emit_files_with_flags`] (visitor default off,
-/// listener default on, matching the Java tool) into the output directory
-/// and prints each written file name to `stdout`.
+/// Emits every file of [`crate::emission::emit_files_with_options`] (visitor
+/// and FFI default off, listener default on) into the output directory and
+/// prints each written file name to `stdout`.
 pub fn run(
     args: &[String],
     stdout: &mut impl Write,
