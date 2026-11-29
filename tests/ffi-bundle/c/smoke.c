@@ -1,0 +1,278 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+
+/*
+ * A smoke test of `include/antlr.h` against the static library of the test
+ * bundle. `c_smoke_test.sh` compiles this file as C and as C++.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "antlr.h"
+
+#define CHECK(condition)                                                            \
+  do {                                                                              \
+    if (!(condition)) {                                                             \
+      fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition); \
+      exit(1);                                                                      \
+    }                                                                               \
+  } while (0)
+
+static bool text_eq(const char *text, size_t len, const char *expected) {
+  if (text != NULL && len == strlen(expected) && memcmp(text, expected, len) == 0) {
+    return true;
+  }
+  fprintf(stderr, "expected \"%s\", got \"%.*s\"\n", expected, (int)len, text != NULL ? text : "");
+  return false;
+}
+
+static bool str_eq(AntlrStr str, const char *expected) {
+  return text_eq(str.ptr, str.len, expected);
+}
+
+static int32_t lookup(const char *name) {
+  return antlr_grammar_lookup(name, strlen(name));
+}
+
+static AntlrParseSession *parse(const char *grammar, uint32_t rule_index, const char *input,
+                                size_t input_len) {
+  AntlrParseSession *session = antlr_parse(lookup(grammar), rule_index, input, input_len);
+  CHECK(session != NULL);
+  return session;
+}
+
+static const AntlrSessionInfo *parsed(const AntlrParseSession *session) {
+  const AntlrSessionInfo *info = antlr_session_info(session);
+  CHECK(info != NULL);
+  CHECK(info->status == ANTLR_PARSE_STATUS_OK);
+  CHECK(info->root != NULL);
+  return info;
+}
+
+static void check_status(AntlrParseSession *session, int32_t status) {
+  const AntlrSessionInfo *info = antlr_session_info(session);
+  size_t len = 0;
+  CHECK(info != NULL);
+  CHECK(info->status == status);
+  CHECK(info->root == NULL);
+  CHECK(info->message.ptr != NULL && info->message.len > 0);
+  CHECK(antlr_node_to_string_tree(session, NULL, &len) == NULL);
+  antlr_session_free(session);
+}
+
+static void check_string_tree(const AntlrParseSession *session, const AntlrTreeNode *node,
+                              const char *expected) {
+  size_t len = 0;
+  char *tree = antlr_node_to_string_tree(session, node, &len);
+  CHECK(text_eq(tree, len, expected));
+  antlr_string_free(tree, len);
+}
+
+static AntlrStr token_text(const AntlrSessionInfo *info, const char *input,
+                           const AntlrToken *token) {
+  AntlrStr text;
+  if (token->source == info->primary_source && antlr_token_type(token) != ANTLR_TOKEN_EOF) {
+    text.ptr = input + token->start;
+    text.len = (size_t)(token->stop - token->start + 1);
+  } else {
+    text.ptr = antlr_token_text_fallback(token, &text.len);
+  }
+  return text;
+}
+
+typedef struct {
+  const AntlrSessionInfo *info;
+  const char *input;
+  char text[128];
+  size_t len;
+  uint32_t terminal_count;
+  uint32_t error_count;
+} Leaves;
+
+static void collect_leaves(Leaves *leaves, const AntlrTreeNode *node) {
+  if (antlr_node_is_rule(node)) {
+    uint32_t count = antlr_rule_child_count(node);
+    const AntlrTreeNode *const *children = antlr_rule_children(node);
+    for (uint32_t index = 0; index < count; index++) {
+      const AntlrTreeNode *child = antlr_rule_child(node, index);
+      CHECK(child == children[index]);
+      if (antlr_node_is_rule(child)) {
+        CHECK(antlr_rule_parent(child) == node);
+      }
+      collect_leaves(leaves, child);
+    }
+    return;
+  }
+  if (node->node_tag == ANTLR_NODE_TAG_ERROR) {
+    leaves->error_count++;
+  } else {
+    CHECK(node->node_tag == ANTLR_NODE_TAG_TERMINAL);
+    leaves->terminal_count++;
+  }
+  const AntlrToken *token = antlr_leaf_symbol(node);
+  CHECK(token != NULL);
+  CHECK(antlr_token_channel(token) == 0);
+  AntlrStr text = token_text(leaves->info, leaves->input, token);
+  CHECK(text.ptr != NULL);
+  CHECK(leaves->len + text.len < sizeof leaves->text);
+  memcpy(leaves->text + leaves->len, text.ptr, text.len);
+  leaves->len += text.len;
+}
+
+static void test_registry(void) {
+  CHECK(antlr_abi_version() == ANTLR_ABI_VERSION);
+  CHECK(lookup("csv") >= 0);
+  CHECK(lookup("labels") >= 0);
+  CHECK(lookup("keywords") >= 0);
+  CHECK(lookup("missing") == -1);
+  CHECK(antlr_grammar_info(-1) == NULL);
+
+  const AntlrGrammarInfo *csv = antlr_grammar_info(lookup("csv"));
+  CHECK(csv != NULL);
+  CHECK(str_eq(csv->name, "CSV"));
+  CHECK(csv->rule_count == 4);
+  CHECK(str_eq(csv->rules[0].name, "csvFile"));
+  CHECK(csv->rules[0].is_entry);
+  CHECK(csv->rules[0].alt_label_count == 0);
+
+  const AntlrGrammarInfo *keywords = antlr_grammar_info(lookup("keywords"));
+  CHECK(keywords != NULL);
+  CHECK(str_eq(keywords->rules[4].name, "nested"));
+  CHECK(!keywords->rules[4].is_entry);
+}
+
+static void test_token_decode(void) {
+  AntlrToken eof = {NULL, (INT32_C(1) << ANTLR_TOKEN_TYPE_BITS) - 1, 0, 0, 0};
+  CHECK(antlr_token_type(&eof) == ANTLR_TOKEN_EOF);
+  CHECK(antlr_token_channel(&eof) == 0);
+
+  AntlrToken hidden = {NULL, (INT32_C(1) << ANTLR_TOKEN_TYPE_BITS) + 5, 0, 0, 0};
+  CHECK(antlr_token_type(&hidden) == 5);
+  CHECK(antlr_token_channel(&hidden) == 1);
+
+  AntlrToken negative = {NULL, -(INT32_C(1) << ANTLR_TOKEN_TYPE_BITS) + 5, 0, 0, 0};
+  CHECK(antlr_token_type(&negative) == 5);
+  CHECK(antlr_token_channel(&negative) == -1);
+}
+
+static void test_csv_tree(void) {
+  const char *input = "a,b,c,d\nx\n";
+  AntlrParseSession *session = parse("csv", 0, input, strlen(input));
+  const AntlrSessionInfo *info = parsed(session);
+  CHECK(info->syntax_error_count == 0);
+
+  const AntlrTreeNode *root = info->root;
+  CHECK(antlr_node_is_rule(root));
+  CHECK(root->node_tag == ANTLR_NODE_TAG_FIRST_RULE);
+  CHECK(antlr_rule_parent(root) == NULL);
+  CHECK(antlr_rule_child_count(root) == 2);
+  CHECK(antlr_rule_start(root)->start == 0);
+  CHECK(antlr_rule_stop(root)->stop == (int32_t)strlen(input) - 1);
+
+  const AntlrTreeNode *header_row = antlr_rule_child(antlr_rule_child(root, 0), 0);
+  CHECK(antlr_rule_child_count(header_row) == 8);
+  CHECK(header_row->body.rule.children.cap != 0);
+  const AntlrTreeNode *row = antlr_rule_child(root, 1);
+  CHECK(antlr_rule_child_count(row) == 2);
+  CHECK(row->body.rule.children.cap == 0);
+
+  Leaves leaves = {info, input, {0}, 0, 0, 0};
+  collect_leaves(&leaves, root);
+  CHECK(leaves.terminal_count == 10);
+  CHECK(leaves.error_count == 0);
+  CHECK(text_eq(leaves.text, leaves.len, input));
+
+  const AntlrToken *x = antlr_leaf_symbol(antlr_rule_child(antlr_rule_child(row, 0), 0));
+  uint32_t line = 0;
+  int32_t column = -1;
+  CHECK(antlr_token_location(x, &line, &column));
+  CHECK(line == 2 && column == 0);
+
+  check_string_tree(
+      session, root,
+      "(csvFile (hdr (row (field a) , (field b) , (field c) , (field d) \\n)) (row (field x) \\n))");
+  check_string_tree(session, row, "(row (field x) \\n)");
+  antlr_session_free(session);
+}
+
+static void test_error_recovery(void) {
+  const char *input = "{ (a + 1 }";
+  AntlrParseSession *session = parse("labels", 0, input, strlen(input));
+  const AntlrSessionInfo *info = parsed(session);
+
+  CHECK(info->syntax_error_count == 1);
+  const AntlrSyntaxError *error = &info->syntax_errors[0];
+  CHECK(error->origin == ANTLR_ERROR_ORIGIN_PARSER);
+  CHECK(error->line == 1 && error->column == 9);
+  CHECK(str_eq(error->message, "missing ')' at '}'"));
+
+  Leaves leaves = {info, input, {0}, 0, 0, 0};
+  collect_leaves(&leaves, info->root);
+  CHECK(leaves.error_count == 1);
+  CHECK(text_eq(leaves.text, leaves.len, "{(a+1<missing ')'>}"));
+  check_string_tree(session, info->root, "(s { (blk (s (e ( (e (e a) + (e 1)) <missing ')'>))) })");
+  antlr_session_free(session);
+}
+
+static void test_alt_labels(void) {
+  const char *input = "1 + a * 2";
+  AntlrParseSession *session = parse("labels", 1, input, strlen(input));
+  const AntlrTreeNode *root = parsed(session)->root;
+  const AntlrGrammarInfo *labels = antlr_grammar_info(lookup("labels"));
+  const AntlrRuleInfo *rule = &labels->rules[root->node_tag - ANTLR_NODE_TAG_FIRST_RULE];
+  CHECK(str_eq(rule->name, "e"));
+  CHECK(root->label_tag < rule->alt_label_count);
+  CHECK(str_eq(rule->alt_labels[root->label_tag], "add"));
+  antlr_session_free(session);
+}
+
+static void test_eof_token(void) {
+  const char *input = "class a";
+  AntlrParseSession *session = parse("keywords", 0, input, strlen(input));
+  const AntlrSessionInfo *info = parsed(session);
+  const AntlrTreeNode *root = info->root;
+  const AntlrTreeNode *last = antlr_rule_child(root, antlr_rule_child_count(root) - 1);
+  const AntlrToken *eof = antlr_leaf_symbol(last);
+  CHECK(antlr_token_type(eof) == ANTLR_TOKEN_EOF);
+  AntlrStr text = token_text(info, input, eof);
+  CHECK(str_eq(text, "<EOF>"));
+  antlr_session_free(session);
+}
+
+static void test_failures(void) {
+  check_status(parse("keywords", 0, "class \xff", 7), ANTLR_PARSE_STATUS_INVALID_UTF8);
+  check_status(parse("keywords", 4, "x", 1), ANTLR_PARSE_STATUS_INVALID_RULE);
+  check_status(parse("missing", 0, "x", 1), ANTLR_PARSE_STATUS_INVALID_GRAMMAR);
+  check_status(parse("csv", 0, NULL, 1), ANTLR_PARSE_STATUS_INVALID_INPUT);
+  check_status(parse("keywords", 0, "class a boom", 12), ANTLR_PARSE_STATUS_FATAL);
+
+  AntlrParseSession *session = parse("keywords", 0, "class a", 7);
+  CHECK(parsed(session)->syntax_error_count == 0);
+  antlr_session_free(session);
+}
+
+static void test_null_pointers(void) {
+  uint32_t line = 0;
+  int32_t column = 0;
+  size_t len = 0;
+  antlr_session_free(NULL);
+  antlr_string_free(NULL, 0);
+  CHECK(antlr_session_info(NULL) == NULL);
+  CHECK(antlr_node_to_string_tree(NULL, NULL, &len) == NULL);
+  CHECK(!antlr_token_location(NULL, &line, &column));
+  CHECK(antlr_token_text_fallback(NULL, &len) == NULL);
+}
+
+int main(void) {
+  test_registry();
+  test_token_decode();
+  test_csv_tree();
+  test_error_recovery();
+  test_alt_labels();
+  test_eof_token();
+  test_failures();
+  test_null_pointers();
+  puts("antlr.h smoke test: ok");
+  return 0;
+}

@@ -8,8 +8,9 @@
 mod common;
 
 use common::grammars_dir;
+use dbt_antlr_codegen::OptimizationOptions;
 use dbt_antlr_codegen::cli;
-use dbt_antlr_codegen::emission::emit_files_with_flags;
+use dbt_antlr_codegen::emission::emit_files_with_options;
 
 #[test]
 fn cli_writes_the_emitted_files() {
@@ -29,8 +30,16 @@ fn cli_writes_the_emitted_files() {
     let mut stderr = Vec::new();
     cli::run(&args, &mut stdout, &mut stderr).expect("CLI run succeeds");
 
-    let expected =
-        emit_files_with_flags(&grammar, &[grammars_dir()], true, true).expect("emission succeeds");
+    let expected = emit_files_with_options(
+        &grammar,
+        &[grammars_dir()],
+        true,
+        true,
+        false,
+        &OptimizationOptions::default(),
+    )
+    .expect("emission succeeds")
+    .files;
     assert_ne!(expected.len(), 0);
     for file in &expected {
         let written = std::fs::read_to_string(out_dir.join(&file.name))

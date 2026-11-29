@@ -19,12 +19,15 @@ fn main() {
     let no_visitor = args.any(|arg| arg == "--no-visitor");
     let grammar = std::path::Path::new(&grammar).canonicalize().unwrap();
     let emit = if no_visitor {
-        dbt_antlr_codegen::emission::emit_files_with_flags(
+        dbt_antlr_codegen::emission::emit_files_with_options(
             &grammar,
             &[grammar.parent().unwrap().to_path_buf()],
             true,
             false,
+            false,
+            &dbt_antlr_codegen::OptimizationOptions::default(),
         )
+        .map(|output| output.files)
     } else {
         dbt_antlr_codegen::emission::emit_files(
             &grammar,

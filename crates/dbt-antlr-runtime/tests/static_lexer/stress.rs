@@ -381,7 +381,7 @@ fn clickhouse_static_lexer_stress() {
     let library = [grammar.parent().expect("grammar has a dir").to_path_buf()];
     let mut optimization = OptimizationOptions::new();
     optimization.static_lexer_dfa(true);
-    let output = emit_files_with_options(&grammar, &library, false, false, &optimization)
+    let output = emit_files_with_options(&grammar, &library, false, false, false, &optimization)
         .expect("--static-lexer-dfa emission succeeds");
     let lexer_file = output
         .files
