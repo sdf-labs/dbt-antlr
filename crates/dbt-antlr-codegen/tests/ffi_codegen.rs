@@ -24,6 +24,7 @@ fn emit(grammar: &Path, gen_ffi: bool) -> Result<EmittedOutput, EmitError> {
         true,
         false,
         gen_ffi,
+        false,
         &OptimizationOptions::default(),
     )
 }

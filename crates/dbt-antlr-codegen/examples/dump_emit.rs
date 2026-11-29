@@ -25,6 +25,7 @@ fn main() {
             true,
             false,
             false,
+            false,
             &dbt_antlr_codegen::OptimizationOptions::default(),
         )
         .map(|output| output.files)

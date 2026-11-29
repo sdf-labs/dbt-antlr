@@ -27,6 +27,7 @@ fn emit_simplelr() -> Vec<EmittedFile> {
         true,
         false,
         false,
+        false,
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")

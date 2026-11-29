@@ -34,6 +34,7 @@ fn generates_the_same_files_as_the_emission_api() {
         true,
         true,
         false,
+        false,
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")

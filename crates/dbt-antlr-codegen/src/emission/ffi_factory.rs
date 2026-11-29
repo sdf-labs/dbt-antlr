@@ -23,7 +23,7 @@ fn lexer_name(
         .map(|option| option.value.value.clone())
         .ok_or_else(|| {
             EmitError::Unsupported(format!(
-                "parser grammar {} has no tokenVocab option: --ffi needs its lexer",
+                "parser grammar {} has no tokenVocab option: FFI/Python generation needs its lexer",
                 unit.name
             ))
         })

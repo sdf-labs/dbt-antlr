@@ -62,6 +62,8 @@ pub struct Config {
     cargo_directives: bool,
     quiet: bool,
     ffi: bool,
+    python: bool,
+    python_out_dir: Option<PathBuf>,
     optimization: OptimizationOptions,
     pinned_release_version: Option<String>,
     pinned_release_sha256: Option<String>,
@@ -80,6 +82,8 @@ impl Config {
             cargo_directives: true,
             quiet: false,
             ffi: false,
+            python: false,
+            python_out_dir: None,
             optimization: OptimizationOptions::default(),
             pinned_release_version: None,
             pinned_release_sha256: None,
@@ -146,6 +150,26 @@ impl Config {
     /// which describes the grammar to a `dbt_antlr_runtime::ffi` bundle.
     pub const fn ffi(&mut self, enabled: bool) -> &mut Self {
         self.ffi = enabled;
+        self
+    }
+
+    /// Also generates Python bindings (`--python`). Default: `false`.
+    ///
+    /// Implies [`ffi`](Config::ffi) (`<parser>_ffi.rs` in the output
+    /// directory) and also writes a typed `<name>_parser.py` module for the
+    /// `dbt_antlr` Python package into the
+    /// [Python output directory](Config::python_out_dir), which defaults to
+    /// the output directory.
+    pub const fn python(&mut self, enabled: bool) -> &mut Self {
+        self.python = enabled;
+        self
+    }
+
+    /// Sets the directory of the generated Python modules (`--python-out`)
+    /// and enables [Python bindings](Config::python).
+    pub fn python_out_dir(&mut self, dir: impl Into<PathBuf>) -> &mut Self {
+        self.python = true;
+        self.python_out_dir = Some(dir.into());
         self
     }
 
@@ -392,6 +416,8 @@ impl Config {
                 gen_listener: self.gen_listener,
                 gen_visitor: self.gen_visitor,
                 gen_ffi: self.ffi,
+                gen_python: self.python,
+                python_out_dir: self.python_out_dir.as_deref(),
             },
             &self.optimization,
             out_dir,
@@ -435,16 +461,15 @@ impl Config {
                 self.gen_listener,
                 self.gen_visitor,
                 self.ffi,
+                self.python,
                 &self.optimization,
             )?;
             if let Some(out_dir) = out_dir {
-                for file in &output.files {
-                    let path = out_dir.join(&file.name);
-                    std::fs::write(&path, &file.content).map_err(|source| EmitError::Write {
-                        path: path.clone(),
-                        source,
-                    })?;
-                    written.push(path);
+                write_files(out_dir, &output.files, &mut written)?;
+                if !output.python_files.is_empty() {
+                    let python_out_dir = self.python_out_dir.as_deref().unwrap_or(out_dir);
+                    create_out_dir(python_out_dir)?;
+                    write_files(python_out_dir, &output.python_files, &mut written)?;
                 }
                 write_optimization_manifest(
                     out_dir,
@@ -470,7 +495,7 @@ impl Config {
         &self,
         out_dir: Option<&std::path::Path>,
     ) -> Result<Generation, EmitError> {
-        let _ = (out_dir, self.ffi);
+        let _ = (out_dir, self.ffi, self.python, &self.python_out_dir);
         Err(EmitError::Config(
             "this build of dbt-antlr-codegen was compiled without the `generator` feature; \
              enable it or use Config::pinned_release"
@@ -494,6 +519,24 @@ fn cargo_warnings(diagnostics: &[Diagnostic], quiet: bool) -> Vec<String> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// Writes `files` into `dir` and appends their paths to `written`.
+#[cfg(feature = "generator")]
+fn write_files(
+    dir: &std::path::Path,
+    files: &[crate::emission::EmittedFile],
+    written: &mut Vec<PathBuf>,
+) -> Result<(), EmitError> {
+    for file in files {
+        let path = dir.join(&file.name);
+        std::fs::write(&path, &file.content).map_err(|source| EmitError::Write {
+            path: path.clone(),
+            source,
+        })?;
+        written.push(path);
+    }
+    Ok(())
 }
 
 fn create_out_dir(out_dir: &std::path::Path) -> Result<(), EmitError> {

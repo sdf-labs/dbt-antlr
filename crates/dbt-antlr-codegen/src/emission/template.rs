@@ -41,6 +41,9 @@ const CODEGEN_VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION_MINOR")
 );
 
+/// The template of the `<name>_parser.py` typed parse-tree module.
+const PYTHON_TEMPLATE: &str = include_str!("../../templates/Parser.py.jinja");
+
 /// Line width that the generated code wraps at.
 const LINE_WIDTH: usize = 72;
 
@@ -112,6 +115,43 @@ pub fn render_ffi_template(ctx: &Value) -> Result<String, Error> {
 /// A Rust string literal with the value of `value`.
 fn rust_str_filter(value: &str) -> String {
     format!("{value:?}")
+}
+
+/// Renders `templates/Parser.py.jinja` (`<name>_parser.py`) with `ctx`.
+///
+/// # Errors
+///
+/// Returns an error when the template cannot be parsed or rendered.
+pub fn render_python_template(ctx: &Value) -> Result<String, Error> {
+    let mut env = Environment::new();
+    env.set_trim_blocks(true);
+    env.set_lstrip_blocks(true);
+    env.set_keep_trailing_newline(true);
+    env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
+    env.add_filter("py_str", py_str_filter);
+    env.template_from_str(PYTHON_TEMPLATE)?.render(ctx)
+}
+
+/// A Python string literal with the value of `value`.
+fn py_str_filter(value: &str) -> String {
+    let mut literal = String::with_capacity(value.len() + 2);
+    literal.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\\' => literal.push_str("\\\\"),
+            '"' => literal.push_str("\\\""),
+            '\n' => literal.push_str("\\n"),
+            '\r' => literal.push_str("\\r"),
+            '\t' => literal.push_str("\\t"),
+            ch if ch.is_control() => {
+                use std::fmt::Write as _;
+                let _ = write!(literal, "\\u{:04x}", ch as u32);
+            }
+            ch => literal.push(ch),
+        }
+    }
+    literal.push('"');
+    literal
 }
 
 /// Resolves the [`WRAP_MARK`] wrap points: when the line has reached

@@ -38,15 +38,20 @@ the generated files with `include!` inside a module carrying
 `default-features = false` skips the `fancy` diagnostics rendering used by
 the command-line tool and noticeably shrinks the build-dependency tree.
 
-## FFI bundles
+## FFI bundles and Python bindings
 
-`--ffi` (`Config::ffi`) also generates `<parser>_ffi.rs` in the output
-directory for each parser. The generated module defines a
-`dbt_antlr_runtime::ffi::Grammar` static (`GRAMMAR`) so a `staticlib` or
-`cdylib` bundle crate can export one or more grammars through the C ABI of
-`dbt_antlr_runtime::ffi` (`features = ["ffi"]`). C callers can parse an
-input (`antlr_parse`), or lex it with the lexer of the grammar
-(`antlr_lex`).
+- `--ffi` (`Config::ffi`) generates `<parser>_ffi.rs` in the output directory
+  for each parser. The generated module defines a
+  `dbt_antlr_runtime::ffi::Grammar` static (`GRAMMAR`) so a `staticlib` or
+  `cdylib` bundle crate can export one or more grammars through the C ABI of
+  `dbt_antlr_runtime::ffi` (`features = ["ffi"]`). C callers can parse an
+  input (`antlr_parse`), or lex it with the lexer of the grammar
+  (`antlr_lex`).
+- `--python` (`Config::python`) implies `--ffi` and also generates a typed
+  `<name>_parser.py` module for the `dbt_antlr` Python package, with rule and
+  labeled-alternative `Tree` subclasses, typed child/token accessors, and one
+  entry function per rule. `--python-out <dir>` (`Config::python_out_dir`)
+  places `<name>_parser.py` in `<dir>` instead of the output directory.
 
 A parser grammar needs a `tokenVocab` option, which names its lexer.
 ## Pinned-binary mode

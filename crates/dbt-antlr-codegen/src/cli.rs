@@ -10,6 +10,10 @@
 //!   -no-listener      do not generate listener (+base listener)
 //!   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
 //!                     grammar bundle
+//!   --python          also generate Python bindings: <parser>_ffi.rs for a
+//!                     grammar bundle and typed <name>_parser.py for dbt_antlr
+//!   --python-out <dir>  output directory of <name>_parser.py (implies --python;
+//!                     default: the -o directory)
 //!   -Dkey=value       ignored with a warning (compat)
 //!   -n, --dry-run, --report-only  compile, analyze, and optimize without writing output files
 //!   --static-lexer-dfa            precompute static lexer DFA tables (lexer scope only)
@@ -62,6 +66,10 @@ usage: dbt-antlr-codegen [OPTIONS] <grammar.g4>
   -no-listener      do not generate listener (+base listener)
   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
                     grammar bundle
+  --python          also generate Python bindings: <parser>_ffi.rs for a
+                    grammar bundle and typed <name>_parser.py for dbt_antlr
+  --python-out <dir>  output directory of <name>_parser.py (implies --python;
+                    default: the -o directory)
   -Dkey=value       ignored with a warning (compat)
   -n, --dry-run, --report-only  compile, analyze, and optimize without writing output files
   --static-lexer-dfa            precompute static lexer DFA tables (lexer scope only)
@@ -113,6 +121,8 @@ struct CliArgs {
     gen_listener: bool,
     gen_visitor: bool,
     ffi: bool,
+    python: bool,
+    python_out: Option<PathBuf>,
     static_lexer_dfa: bool,
     static_parser_dfa: bool,
     static_dfa_only: bool,
@@ -152,6 +162,8 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
     let mut gen_listener = true;
     let mut gen_visitor = false;
     let mut ffi = false;
+    let mut python = false;
+    let mut python_out = None;
     let mut static_lexer_dfa = false;
     let mut static_parser_dfa = false;
     let mut static_dfa_only = false;
@@ -187,6 +199,11 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
             "-listener" => gen_listener = true,
             "-no-listener" => gen_listener = false,
             "--ffi" => ffi = true,
+            "--python" => python = true,
+            "--python-out" => {
+                python = true;
+                python_out = Some(PathBuf::from(value_after(arg, args, &mut index)?));
+            }
             "-n" | "--dry-run" | "--report-only" => report_only = true,
             "--static-lexer-dfa" => static_lexer_dfa = true,
             "--static-parser-dfa" => static_parser_dfa = true,
@@ -310,6 +327,8 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
         gen_listener,
         gen_visitor,
         ffi,
+        python,
+        python_out,
         static_lexer_dfa,
         static_parser_dfa,
         static_dfa_only,
@@ -372,6 +391,7 @@ pub fn run(
         .listener(cli.gen_listener)
         .visitor(cli.gen_visitor)
         .ffi(cli.ffi)
+        .python(cli.python)
         .cargo_directives(false)
         .static_lexer_dfa(cli.static_lexer_dfa)
         .static_parser_dfa(cli.static_parser_dfa)
@@ -384,6 +404,9 @@ pub fn run(
         .strict(cli.strict);
     if let Some(spec) = &cli.dump_dfas {
         config.dump_dfas(spec);
+    }
+    if let Some(dir) = &cli.python_out {
+        config.python_out_dir(dir);
     }
     for dir in &cli.lib_dirs {
         config.lib_dir(dir);
@@ -775,6 +798,20 @@ mod tests {
         assert!(!cli.ffi);
         let cli = parse(&["--ffi", "T.g4"]).expect("flag parses");
         assert!(cli.ffi);
+    }
+
+    #[test]
+    fn python_flags_parse() {
+        let cli = parse(&["T.g4"]).expect("minimal command line parses");
+        assert!(!cli.python);
+        assert_eq!(cli.python_out, None);
+        let cli = parse(&["--python", "T.g4"]).expect("flag parses");
+        assert!(cli.python);
+        assert_eq!(cli.python_out, None);
+        let cli = parse(&["--python-out", "py", "T.g4"]).expect("flag parses");
+        assert!(cli.python);
+        assert_eq!(cli.python_out, Some(std::path::PathBuf::from("py")));
+        assert!(parse(&["T.g4", "--python-out"]).is_err());
     }
 
     #[test]

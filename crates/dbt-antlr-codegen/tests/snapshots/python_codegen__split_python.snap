@@ -1,0 +1,87 @@
+---
+source: crates/dbt-antlr-codegen/tests/python_codegen.rs
+expression: "unstamped(file(&output.python_files, \"split_parser.py\"), \"SplitParser.g4\")"
+---
+"""Typed parse trees and entry functions for the ``SplitParser`` grammar.
+
+Each entry function parses an input from one rule and returns a
+``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
+the typed root rule node. The tree is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+
+from typing import overload as _overload
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import ParseContext as _ParseContext
+from dbt_antlr import Token as _Token
+from dbt_antlr import Tree as _Tree
+
+from . import _native
+
+EOF = -1
+SELECT = 1
+CACHE = 2
+ID = 3
+WS = 4
+
+RULE_statement = 0
+
+
+class StatementContext(_Tree):
+    """Rule context for ``statement``."""
+
+    __slots__ = ()
+
+    def SELECT(self) -> _Token | None:
+        return self.token_by_type(1)
+
+    @_overload
+    def ID(self) -> tuple[_Token, ...]: ...
+
+    @_overload
+    def ID(self, i: int) -> _Token | None: ...
+
+    def ID(
+        self, i: int | None = None
+    ) -> tuple[_Token, ...] | _Token | None:
+        if i is None:
+            return self._tokens(3)
+        return self.token_by_type(3, i)
+
+    def EOF(self) -> _Token | None:
+        return self.token_by_type(-1)
+
+    @_overload
+    def CACHE(self) -> tuple[_Token, ...]: ...
+
+    @_overload
+    def CACHE(self, i: int) -> _Token | None: ...
+
+    def CACHE(
+        self, i: int | None = None
+    ) -> tuple[_Token, ...] | _Token | None:
+        if i is None:
+            return self._tokens(2)
+        return self.token_by_type(2, i)
+
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    "split",
+    rule_names=(
+        "statement",
+    ),
+    alt_labels=(
+        (),
+    ),
+    rule_types=(
+        (StatementContext, ()),
+    ),
+)
+
+
+def statement(input: _Input, *, recovery: bool = False) -> _ParseContext[StatementContext]:
+    """Parses ``input`` from the rule ``statement``."""
+    return _grammar._parse_typed(0, input, StatementContext, recovery=recovery)

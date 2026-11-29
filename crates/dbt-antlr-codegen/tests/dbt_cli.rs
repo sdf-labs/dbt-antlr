@@ -36,6 +36,7 @@ fn cli_writes_the_emitted_files() {
         true,
         true,
         false,
+        false,
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")
