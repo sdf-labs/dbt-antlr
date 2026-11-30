@@ -698,7 +698,7 @@ where
                 {
                     return Err(ANTLRError::arena_allocation_limit_exceeded(
                         self.base.arena.allocation_limit_bytes(),
-                        self.base.arena.total_allocated_bytes(),
+                        self.base.arena.used_bytes(),
                     ));
                 }
                 #[cfg(not(feature = "arena-allocation-limit"))]

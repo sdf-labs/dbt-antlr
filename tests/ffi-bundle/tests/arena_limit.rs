@@ -42,4 +42,8 @@ fn arena_allocation_limit() {
 
     assert!(unsafe { antlr_set_arena_allocation_limit(0) });
     assert_eq!(parse_status(&input).0, ANTLR_PARSE_STATUS_OK);
+
+    assert!(unsafe { antlr_set_arena_allocation_limit(1024) });
+    assert_eq!(parse_status(&input), (ANTLR_PARSE_STATUS_FATAL, message));
+    assert!(unsafe { antlr_set_arena_allocation_limit(0) });
 }
