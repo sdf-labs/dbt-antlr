@@ -7,10 +7,12 @@ use crate::utils;
 
 /// Print out a whole tree, not just a node, in LISP format
 /// {@code (root child1 .. childN)}. Print just a node if this is a leaf.
-pub fn string_tree<'input, 'arena, T>(tree: &T, rule_names: &[&str]) -> String
+pub fn string_tree<'input, 'arena>(
+    tree: &dyn ParserRuleContext<'input, 'arena>,
+    rule_names: &[&str],
+) -> String
 where
     'input: 'arena,
-    T: ParserRuleContext<'input, 'arena> + ?Sized,
 {
     let s = utils::escape_whitespaces(tree.get_node_text(rule_names), false);
     if tree.get_child_count() == 0 {

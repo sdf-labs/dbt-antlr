@@ -6,10 +6,10 @@
 use std::fmt::Debug;
 
 use crate::atn::INVALID_ALT;
-use crate::parser_rule_context::{BaseParserRuleContext, ParserRuleContext};
+use crate::parser_rule_context::BaseParserRuleContext;
 use crate::rule_context::CustomRuleContext;
 use crate::token::{CommonToken, Token};
-use crate::tree::{ErrorNode, NodeKindType, ParseTreeListener, TerminalNode, TreeNode};
+use crate::tree::{NodeKindType, ParseTreeListener, TreeNode};
 use crate::{cast_unchecked, Arena};
 
 /// Node tag for parse trees built by [crate::parser_interpreter::ParserInterpreter].
@@ -117,38 +117,6 @@ where
     Tok: Token + 'arena,
 {
     type Listener = dyn ParseTreeListener<'arena, InterpreterNodeKind, Tok>;
-
-    fn cast_to_ctx<'n, 'input: 'arena>(
-        node: &'n InterpreterNode<'input, 'arena, Tok>,
-    ) -> &'n dyn ParserRuleContext<'input, 'arena> {
-        match node.node_tag() {
-            InterpreterNodeKind::Rule => {
-                cast_unchecked!(node.ctx_ptr() => InterpreterRuleContext<'input, 'arena, Tok>)
-            }
-            InterpreterNodeKind::Terminal => {
-                cast_unchecked!(node.ctx_ptr() => TerminalNode<'input, 'arena, Tok>)
-            }
-            InterpreterNodeKind::Error => {
-                cast_unchecked!(node.ctx_ptr() => ErrorNode<'input, 'arena, Tok>)
-            }
-        }
-    }
-
-    fn cast_to_ctx_mut<'n, 'input: 'arena>(
-        node: &'n mut InterpreterNode<'input, 'arena, Tok>,
-    ) -> &'n mut dyn ParserRuleContext<'input, 'arena> {
-        match node.node_tag() {
-            InterpreterNodeKind::Rule => {
-                cast_unchecked!(node.ctx_ptr() => mut InterpreterRuleContext<'input, 'arena, Tok>)
-            }
-            InterpreterNodeKind::Terminal => {
-                cast_unchecked!(node.ctx_ptr() => mut TerminalNode<'input, 'arena, Tok>)
-            }
-            InterpreterNodeKind::Error => {
-                cast_unchecked!(node.ctx_ptr() => mut ErrorNode<'input, 'arena, Tok>)
-            }
-        }
-    }
 
     fn set_alt_number<'input: 'arena>(
         node: &mut InterpreterNode<'input, 'arena, Tok>,

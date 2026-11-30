@@ -1,5 +1,5 @@
 //! General AST
-use std::any::{Any, TypeId};
+use std::any::TypeId;
 
 use std::cell::UnsafeCell;
 use std::fmt::{Debug, Formatter};
@@ -23,10 +23,6 @@ pub trait Tree<'arena>: Sized {
     fn get_parent(&self) -> Option<&'arena Self>;
 
     fn has_parent(&self) -> bool;
-
-    fn get_payload(&self) -> Box<dyn Any> {
-        unimplemented!()
-    }
 
     fn get_child(&self, _i: usize) -> Option<&'arena Self>;
 
@@ -119,14 +115,6 @@ where
     Tok: Token + 'arena,
 {
     type Listener: ParseTreeListener<'arena, Self, Tok> + ?Sized;
-
-    fn cast_to_ctx<'n, 'input: 'arena>(
-        node: &'n TreeNode<'input, 'arena, Self, Tok>,
-    ) -> &'n dyn ParserRuleContext<'input, 'arena>;
-
-    fn cast_to_ctx_mut<'n, 'input: 'arena>(
-        node: &'n mut TreeNode<'input, 'arena, Self, Tok>,
-    ) -> &'n mut dyn ParserRuleContext<'input, 'arena>;
 
     fn set_alt_number<'input: 'arena>(
         node: &mut TreeNode<'input, 'arena, Self, Tok>,
@@ -519,14 +507,16 @@ where
     }
 
     /// Return the [ParserRuleContext] object associated with this rule node.
+    #[inline]
     pub fn get_rule_context(&self) -> &dyn ParserRuleContext<'input, 'arena> {
-        NodeKind::cast_to_ctx(self)
+        self
     }
 
     /// Return mutable reference to the [ParserRuleContext] object associated
     /// with this rule node.
+    #[inline]
     pub fn get_rule_context_mut(&mut self) -> &mut dyn ParserRuleContext<'input, 'arena> {
-        NodeKind::cast_to_ctx_mut(self)
+        self
     }
 
     #[inline]
@@ -871,7 +861,18 @@ where
     }
 
     fn get_node_text(&self, rule_names: &[&str]) -> String {
-        NodeKind::cast_to_ctx(self).get_node_text(rule_names)
+        if let Some(terminal) = self.as_terminal_node() {
+            return terminal.symbol.get_text().to_display();
+        }
+        if let Some(error) = self.as_error_node() {
+            return error.symbol.get_text().to_display();
+        }
+        let rule_name = rule_names[self.get_rule_index()];
+        let alt_number = self.get_alt_number();
+        if alt_number != crate::atn::INVALID_ALT {
+            return format!("{}:{}", rule_name, alt_number);
+        }
+        rule_name.to_owned()
     }
 }
 
@@ -927,7 +928,7 @@ where
 
     fn get_child_ctx(&self, i: usize) -> Option<&'arena dyn ParserRuleContext<'input, 'arena>> {
         self.get_child(i)
-            .map(|child| child.get_rule_context() as &dyn ParserRuleContext<'input, 'arena>)
+            .map(|child| child as &'arena dyn ParserRuleContext<'input, 'arena>)
     }
 
     fn iter_children<'a>(&'a self) -> ChildrenIter<'a, 'input, 'arena>
@@ -955,10 +956,6 @@ where
     fn as_terminal_token(&self) -> Option<&'arena dyn Token> {
         self.as_terminal_node()
             .map(|t| t.symbol as &'arena dyn Token)
-    }
-
-    fn to_string_tree(&self, rule_names: &[&str]) -> String {
-        crate::trees::string_tree(self, rule_names)
     }
 }
 
@@ -1052,6 +1049,14 @@ where
         } else {
             None
         }
+    }
+
+    fn start(&self) -> &'arena dyn Token {
+        self.symbol
+    }
+
+    fn stop(&self) -> &'arena dyn Token {
+        self.symbol
     }
 }
 

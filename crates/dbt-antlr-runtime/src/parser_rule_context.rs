@@ -28,17 +28,13 @@ where
     ///
     /// Note that the range from start to stop is inclusive, so for rules that do not consume anything
     /// (for example, zero length or error productions) this token may exceed stop.
-    fn start(&self) -> &'arena dyn Token {
-        unimplemented!()
-    }
+    fn start(&self) -> &'arena dyn Token;
 
     /// Get the final token in this context.
     ///
     /// Note that the range from start to stop is inclusive, so for rules that do not consume anything
     /// (for example, zero length or error productions) this token may precede start.
-    fn stop(&self) -> &'arena dyn Token {
-        unimplemented!()
-    }
+    fn stop(&self) -> &'arena dyn Token;
 
     fn get_parent_ctx(&self) -> Option<&'arena dyn ParserRuleContext<'input, 'arena>> {
         None
@@ -79,7 +75,19 @@ where
 
     /// Print out a whole tree, not just a node, in LISP format `(root child1 ..
     /// childN)`. Print just a node if this is a leaf.
-    fn to_string_tree(&self, rule_names: &[&str]) -> String {
+    fn to_string_tree(&self, rule_names: &[&str]) -> String
+    where
+        Self: Sized,
+    {
+        crate::trees::string_tree(self, rule_names)
+    }
+}
+
+impl<'input, 'arena> dyn ParserRuleContext<'input, 'arena> + '_
+where
+    'input: 'arena,
+{
+    pub fn to_string_tree(&self, rule_names: &[&str]) -> String {
         crate::trees::string_tree(self, rule_names)
     }
 }
