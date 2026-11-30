@@ -987,6 +987,7 @@ where
     /// A call of `rule` at another position ends the re-descent: the kept
     /// subtree does not belong there, so the rule parses normally.
     #[doc(hidden)]
+    #[inline(always)]
     pub fn resume_take(
         &mut self,
         rule: usize,
@@ -994,10 +995,21 @@ where
         let Some(resume) = self.resume.take_if(|resume| resume.rule == rule) else {
             return Ok(None);
         };
+
+        self.resume_take_cold(resume)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn resume_take_cold(
+        &mut self,
+        resume: Resume<'input, 'arena, Node, TF::Tok>,
+    ) -> Result<Option<&'arena TreeNode<'input, 'arena, Node, TF::Tok>>, ANTLRError> {
         if self.input.index() != resume.shared_index {
             self.input.release(resume.mark);
             return Ok(None);
         }
+
         let node = resume.node;
         let state = self.state;
         let parent = self.ctx();
