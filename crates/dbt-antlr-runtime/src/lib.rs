@@ -251,10 +251,16 @@ macro_rules! impl_node_kind_common {
     // Pattern: EnumName { Variant1, Variant2, ... }
     ($node_kind:ident { $($labeled_variant:ident($inner:ident),)* ; $($variant:ident),* }) => {
         #[inline(always)]
-        fn set_alt_number<'input: 'arena>(_node: &mut TreeNode<'input, 'arena, Self, Tok>, _alt_number: i32) {}
+        fn set_alt_number<'input: 'arena>(
+            _node: &mut TreeNode<'input, 'arena, Self, Tok>,
+            _alt_number: i32,
+        ) {
+        }
 
         fn get_rule_index<'input: 'arena>(node: &TreeNode<'input, 'arena, Self, Tok>) -> usize {
-            (node.node_tag() as u16).checked_sub(2).map_or(usize::MAX, usize::from)
+            (node.node_tag() as u16)
+                .checked_sub(2)
+                .map_or(usize::MAX, usize::from)
         }
 
         #[inline(always)]
