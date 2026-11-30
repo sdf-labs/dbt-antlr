@@ -1698,7 +1698,6 @@ mod tests {
         use dbt_antlr_runtime::interpreter_rule_context::InterpreterNodeKind;
         use dbt_antlr_runtime::lexer::{BaseLexer, LEXER_SKIP, Lexer as _, LexerRecog};
         use dbt_antlr_runtime::lexer_atn_simulator::ILexerATNSimulator as _;
-        use dbt_antlr_runtime::parser_rule_context::ParserRuleContext as _;
         use dbt_antlr_runtime::recognizer::Actions;
         use dbt_antlr_runtime::rule_context::{EmptyNodeKind, RuleContext as _};
         use dbt_antlr_runtime::token::TOKEN_INVALID_TYPE;
@@ -2442,7 +2441,7 @@ mod tests {
                     let actual_tree = if grammar_parser {
                         lookahead_tree_string(tree, &rule_names, &authored_alts)
                     } else {
-                        tree.to_string_tree(&rule_names)
+                        dbt_antlr_runtime::trees::string_tree(tree, &rule_names)
                     };
                     assert_eq!(actual_tree, check.tree, "{fixture_name}: {:?}", check.input);
                     for interval in check.intervals {

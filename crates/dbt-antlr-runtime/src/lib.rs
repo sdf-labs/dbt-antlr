@@ -250,37 +250,17 @@ macro_rules! impl_tree {
 macro_rules! impl_node_kind_common {
     // Pattern: EnumName { Variant1, Variant2, ... }
     ($node_kind:ident { $($labeled_variant:ident($inner:ident),)* ; $($variant:ident),* }) => {
-        fn cast_to_ctx<'n, 'input: 'arena>(
-            node: &'n TreeNode<'input, 'arena, Self, Tok>,
-        ) -> &'n dyn ParserRuleContext<'input, 'arena> {
-            match node.node_tag() {
-                $( $node_kind::$labeled_variant => $crate::cast_unchecked!(node => $inner<'input, 'arena, Tok>), )*
-                $( $node_kind::$variant => $crate::cast_unchecked!(node.ctx_ptr() => $variant<'input, 'arena, Tok>), )*
-                $node_kind::Terminal => $crate::cast_unchecked!(node.ctx_ptr() => TerminalNode<'input, 'arena, Tok>),
-                $node_kind::Error => $crate::cast_unchecked!(node.ctx_ptr() => ErrorNode<'input, 'arena, Tok>),
-            }
-        }
-
-        fn cast_to_ctx_mut<'n, 'input: 'arena>(
-            node: &'n mut TreeNode<'input, 'arena, Self, Tok>,
-        ) -> &'n mut dyn ParserRuleContext<'input, 'arena> {
-            match node.node_tag() {
-                $( $node_kind::$labeled_variant => $crate::cast_unchecked!(node => mut $inner<'input, 'arena, Tok>), )*
-                $( $node_kind::$variant => $crate::cast_unchecked!(node.ctx_ptr() => mut $variant<'input, 'arena, Tok>), )*
-                $node_kind::Terminal => $crate::cast_unchecked!(node.ctx_ptr() => mut TerminalNode<'input, 'arena, Tok>),
-                $node_kind::Error => $crate::cast_unchecked!(node.ctx_ptr() => mut ErrorNode<'input, 'arena, Tok>),
-            }
-        }
-
         #[inline(always)]
-        fn set_alt_number<'input: 'arena>(_node: &mut TreeNode<'input, 'arena, Self, Tok>, _alt_number: i32) {}
+        fn set_alt_number<'input: 'arena>(
+            _node: &mut TreeNode<'input, 'arena, Self, Tok>,
+            _alt_number: i32,
+        ) {
+        }
 
         fn get_rule_index<'input: 'arena>(node: &TreeNode<'input, 'arena, Self, Tok>) -> usize {
-            match node.node_tag() {
-                $( $node_kind::$labeled_variant => $crate::cast_unchecked!(node => $inner<'input, 'arena, Tok>).get_rule_index(), )*
-                $( $node_kind::$variant => $crate::cast_unchecked!(node.ctx_ptr() => $variant<'input, 'arena, Tok>).get_rule_index(), )*
-                _ => 0,
-            }
+            (node.node_tag() as u16)
+                .checked_sub(2)
+                .map_or(usize::MAX, usize::from)
         }
 
         #[inline(always)]
