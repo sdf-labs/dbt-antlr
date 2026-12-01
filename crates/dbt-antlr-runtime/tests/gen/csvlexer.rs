@@ -1,4 +1,4 @@
-// Generated from CSV.g4 by ANTLR 4.13.2
+// Generated from CSV.g4 by dbt-antlr 0.13
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager as ATNSimulatorManager;
 

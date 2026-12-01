@@ -36,6 +36,19 @@ fn file<'o>(files: &'o [dbt_antlr_codegen::emission::EmittedFile], name: &str) -
         .content
 }
 
+/// The body of an emitted file after its version-stamped header line, so
+/// that snapshots stay stable across releases.
+fn unstamped<'c>(content: &'c str, grammar_file_name: &str) -> &'c str {
+    let header = format!(
+        "// Generated from {grammar_file_name} by dbt-antlr {}.{}\n",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR")
+    );
+    content
+        .strip_prefix(&header)
+        .unwrap_or_else(|| panic!("emitted file starts with {header:?}"))
+}
+
 /// A scratch directory with `grammar` written to `file_name`.
 struct ScratchGrammar {
     dir: PathBuf,
@@ -63,7 +76,10 @@ impl Drop for ScratchGrammar {
 #[test]
 fn labels_ffi_descriptor() {
     let output = emit(&grammars_dir().join("Labels.g4"), true).expect("emission succeeds");
-    insta::assert_snapshot!("labels_ffi", file(&output.files, "labelsparser_ffi.rs"));
+    insta::assert_snapshot!(
+        "labels_ffi",
+        unstamped(file(&output.files, "labelsparser_ffi.rs"), "Labels.g4")
+    );
 }
 
 #[test]
@@ -71,7 +87,10 @@ fn split_grammar_ffi_uses_the_token_vocab_lexer() {
     let grammar =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-grammar/SplitParser.g4");
     let output = emit(&grammar, true).expect("emission succeeds");
-    insta::assert_snapshot!("split_ffi", file(&output.files, "splitparser_ffi.rs"));
+    insta::assert_snapshot!(
+        "split_ffi",
+        unstamped(file(&output.files, "splitparser_ffi.rs"), "SplitParser.g4")
+    );
 }
 
 #[test]
@@ -89,7 +108,10 @@ fn rust_keywords_and_rules_with_arguments() {
          WS : ' ' -> skip ;\n",
     );
     let output = emit(&scratch.path, true).expect("emission succeeds");
-    insta::assert_snapshot!("keywords_ffi", file(&output.files, "keywordsparser_ffi.rs"));
+    insta::assert_snapshot!(
+        "keywords_ffi",
+        unstamped(file(&output.files, "keywordsparser_ffi.rs"), "Keywords.g4")
+    );
 }
 
 #[test]

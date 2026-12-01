@@ -1148,10 +1148,9 @@ mod tests {
     }
 
     /// The checked-in `ANTLRv4Lexer.g4` keeps U+FEFF inside `NameStartChar`,
-    /// exactly like the upstream grammars-v4 grammar, so a leading byte order
-    /// mark glues to the first token and the parse fails closed. The vendored
-    /// frontend skipped the mark only because its generation-source grammar
-    /// folded U+FEFF into the `WS` rule.
+    /// so a leading byte order mark glues to the first token and the parse
+    /// fails closed. The vendored frontend skipped the mark only because its
+    /// generation-source grammar folded U+FEFF into the `WS` rule.
     #[test]
     fn utf8_byte_order_mark_fails_closed() {
         let with_bom = "\u{feff}grammar A; a: 'x';";
@@ -1193,7 +1192,7 @@ mod tests {
     }
 
     /// Windows and classic-Mac line endings are plain whitespace, and the line
-    /// map counts them the way Java ANTLR does.
+    /// map counts each of them as one line end.
     #[test]
     fn carriage_returns_are_whitespace_and_end_lines() {
         for (name, text) in [

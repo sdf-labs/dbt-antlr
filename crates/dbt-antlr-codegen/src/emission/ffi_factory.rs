@@ -3,7 +3,6 @@
 //! Builds the output model of the `<parser>_ffi.rs` grammar description for
 //! `dbt_antlr_runtime::ffi` bundles.
 
-use crate::emission::lexer_factory::ANTLR_VERSION;
 use crate::emission::model::{FfiFileContext, FfiRuleModel, ParserFileContext};
 use crate::error::EmitError;
 use crate::grammar::atn::CompiledParser;
@@ -57,7 +56,6 @@ pub(crate) fn build_ffi_file_context(
         .collect();
     Ok(FfiFileContext {
         grammar_file_name: parser_context.file.grammar_file_name.clone(),
-        antlr_version: ANTLR_VERSION.to_owned(),
         grammar_name: parser_context.file.grammar_name.clone(),
         parser_name: parser.name.clone(),
         parser_module: parser.name.to_lowercase(),

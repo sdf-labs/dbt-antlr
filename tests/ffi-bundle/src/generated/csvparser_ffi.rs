@@ -1,4 +1,4 @@
-// Generated from CSV.g4 by ANTLR 4.13.2
+// Generated from CSV.g4 by dbt-antlr 0.13
 //! The `CSV` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;

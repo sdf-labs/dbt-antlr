@@ -78,7 +78,7 @@ Parser-specific notes:
 {#- RustTypeMap ::= [ ... ] -> the rust_type() function registered on the
     environment; rustTypeInitMap ::= [ ... ] -> rust_type_init(). -#}
 {%- macro ParserFile(file, parser, namedActions) -%}
-{{ fileHeader(file.grammarFileName, file.ANTLRVersion) }}
+{{ fileHeader(file.grammarFileName) }}
 {% if namedActions.header %}{{ namedActions.header }}
 {% endif %}use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
@@ -93,7 +93,7 @@ use super::{{ file.grammarName | lower }}visitor::*;
     `<file.listenerLabelRuleNames.(lname)>` map lookup (undefined when the
     name is a plain rule name). -#}
 {%- macro ListenerFile(file, header, namedActions) -%}
-{{ fileHeader(file.grammarFileName, file.ANTLRVersion) }}
+{{ fileHeader(file.grammarFileName) }}
 {% if header %}{{ header }}
 {% endif %}use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::token::{CommonToken, Token};
@@ -127,7 +127,7 @@ where
     `header` is absent the two blank lines around the STG `<if(header)>`
     collapse to one. -#}
 {%- macro BaseListenerFile(file, header, namedActions) -%}
-{{ fileHeader(file.grammarFileName, file.ANTLRVersion) }}
+{{ fileHeader(file.grammarFileName) }}
 {% if header %}{{ header }}
 {% endif %}use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::token::{CommonToken, Token};
@@ -156,7 +156,7 @@ where
 }
 {%- endmacro -%}
 {%- macro VisitorFile(file, header, namedActions) -%}
-{{ fileHeader(file.grammarFileName, file.ANTLRVersion) }}
+{{ fileHeader(file.grammarFileName) }}
 {% if header %}{{ header }}
 {% endif %}use dbt_antlr_runtime::token::{CommonToken, Token};
 use dbt_antlr_runtime::errors::ANTLRError;
@@ -227,10 +227,10 @@ where
 {%- endmacro -%}
 {#- no need for base visitor -#}
 {%- macro BaseVisitorFile(file, header, namedActions) -%}
-{{ fileHeader(file.grammarFileName, file.ANTLRVersion) }}
+{{ fileHeader(file.grammarFileName) }}
 {%- endmacro -%}
-{%- macro fileHeader(grammarFileName, ANTLRVersion) -%}
-// Generated from {{ grammarFileName }} by ANTLR {{ ANTLRVersion }}
+{%- macro fileHeader(grammarFileName) -%}
+// Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
 {%- endmacro -%}
 {%- macro Parser(parser, funcs, atn, sempredFuncs, superClass, file, namedActions) -%}
 dbt_antlr_runtime::check_version!("{{ RUNTIME_VERSION_MAJOR }}","{{ RUNTIME_VERSION_MINOR }}");
@@ -1266,7 +1266,7 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ ctxName }}Context<TF::Tok> {rec
 {{ self() }}.trigger_exit_rule_event()?;
 {%- endmacro -%}
 {%- macro LexerFile(lexerFile, lexer, namedActions) -%}
-{{ fileHeader(lexerFile.grammarFileName, lexerFile.ANTLRVersion) }}
+{{ fileHeader(lexerFile.grammarFileName) }}
 {% if namedActions.header %}{{ namedActions.header }}
 {% endif %}use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager as ATNSimulatorManager;

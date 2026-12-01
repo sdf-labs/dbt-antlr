@@ -1,4 +1,4 @@
-// Generated from ANTLRv4Lexer.g4 by ANTLR 4.13.2
+// Generated from ANTLRv4Lexer.g4 by dbt-antlr 0.13
 
 use dbt_antlr_runtime::token::TOKEN_INVALID_TYPE;
 

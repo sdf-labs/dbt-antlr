@@ -31,6 +31,15 @@ const EMBEDDED_TEMPLATE: &str = include_str!("../../templates/dbt/Rust.stg.jinja
 /// The template of the `<parser>_ffi.rs` grammar description.
 const FFI_TEMPLATE: &str = include_str!("../../templates/dbt/Ffi.rs.jinja");
 
+/// Major and minor version of `dbt-antlr-codegen` that the header of each
+/// generated file reports. The patch version is not included, so a patch
+/// release does not change the generated files.
+const CODEGEN_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+
 /// Line width the ANTLR code generator configures on its ST4 writer.
 const LINE_WIDTH: usize = 72;
 
@@ -79,6 +88,7 @@ pub fn render_template(ctx: &Value) -> Result<String, Error> {
     env.add_global("ST_WRAP", WRAP_MARK.to_string());
     env.add_global("RUNTIME_VERSION_MAJOR", dbt_antlr_runtime::VERSION_MAJOR);
     env.add_global("RUNTIME_VERSION_MINOR", dbt_antlr_runtime::VERSION_MINOR);
+    env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
     let template = env.template_from_str(&source)?;
     Ok(resolve_wraps(&template.render(ctx)?))
 }
@@ -94,6 +104,7 @@ pub fn render_ffi_template(ctx: &Value) -> Result<String, Error> {
     env.set_lstrip_blocks(true);
     env.set_keep_trailing_newline(true);
     env.add_filter("rust_str", rust_str_filter);
+    env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
     env.template_from_str(FFI_TEMPLATE)?.render(ctx)
 }
 

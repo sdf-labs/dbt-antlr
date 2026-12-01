@@ -1,8 +1,7 @@
 ---
 source: crates/dbt-antlr-codegen/tests/ffi_codegen.rs
-expression: "file(&output.files, \"labelsparser_ffi.rs\")"
+expression: "unstamped(file(&output.files, \"labelsparser_ffi.rs\"), \"Labels.g4\")"
 ---
-// Generated from Labels.g4 by ANTLR 4.13.2
 //! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
