@@ -173,7 +173,7 @@ impl ParseOutput {
 /// [`lex_all`](super::lex_all) collected.
 #[derive(Debug)]
 pub struct LexOutput {
-    pub(super) tokens: Box<[*const AntlrToken]>,
+    pub(super) tokens: Vec<*const AntlrToken>,
 }
 
 /// Parses `input` from the rule with index `rule_index`.

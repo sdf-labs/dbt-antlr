@@ -70,7 +70,7 @@ fn lex<'a>(
     errors: &ErrorCollector,
 ) -> Result<Option<LexOutput>, ANTLRError> {
     let lexer = KeywordsLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(input));
-    dbt_antlr_runtime::ffi::lex_all(arena, lexer, mode, keywordslexer::modeNames.len(), errors)
+    dbt_antlr_runtime::ffi::lex_all(lexer, mode, keywordslexer::modeNames.len(), errors)
 }
 
 /// # Safety

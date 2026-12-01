@@ -12,10 +12,9 @@ use dbt_antlr_runtime::ffi::{
     ANTLR_STATUS_INVALID_INPUT, ANTLR_STATUS_INVALID_MODE, ANTLR_STATUS_INVALID_RULE,
     ANTLR_STATUS_INVALID_UTF8, ANTLR_STATUS_OK, ANTLR_TOKEN_DEFAULT_CHANNEL, ANTLR_TOKEN_EOF,
     ANTLR_TOKEN_HIDDEN_CHANNEL, ANTLR_TOKEN_TYPE_BITS, AntlrGrammarInfo, AntlrSession,
-    AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode, ParseEntryFn, antlr_abi_version,
-    antlr_grammar_info, antlr_grammar_lookup, antlr_lex, antlr_node_to_string_tree, antlr_parse,
-    antlr_session_free, antlr_session_info, antlr_string_free, antlr_token_location,
-    antlr_token_text_fallback,
+    AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode, antlr_abi_version, antlr_grammar_info,
+    antlr_grammar_lookup, antlr_lex, antlr_node_to_string_tree, antlr_parse, antlr_session_free,
+    antlr_session_info, antlr_string_free, antlr_token_location, antlr_token_text_fallback,
 };
 
 fn grammar_id(name: &str) -> i32 {
@@ -45,6 +44,9 @@ unsafe impl Send for Session {}
 // SAFETY: See the `Send` implementation.
 unsafe impl Sync for Session {}
 
+/// The type of `antlr_parse` and `antlr_lex`.
+type EntryFn = unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrSession;
+
 impl Session {
     fn parse(grammar: &str, rule_index: u32, input: impl AsRef<[u8]>) -> Self {
         Self::start(antlr_parse, grammar, rule_index, input)
@@ -55,7 +57,7 @@ impl Session {
     }
 
     /// Starts a session with `entry`, which is `antlr_parse` or `antlr_lex`.
-    fn start(entry: ParseEntryFn, grammar: &str, index: u32, input: impl AsRef<[u8]>) -> Self {
+    fn start(entry: EntryFn, grammar: &str, index: u32, input: impl AsRef<[u8]>) -> Self {
         let grammar_id = grammar_id(grammar);
         let input: Box<[u8]> = input.as_ref().into();
         // SAFETY: `input` stays alive and unchanged until `drop` frees the

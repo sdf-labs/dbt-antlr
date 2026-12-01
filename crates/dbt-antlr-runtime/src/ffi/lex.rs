@@ -8,7 +8,7 @@ use crate::lexer::{BaseLexer, Lexer as _, LexerRecog};
 use crate::token::{CommonToken, Token, TOKEN_EOF};
 use crate::token_factory::CommonTokenFactory;
 use crate::token_source::TokenSource as _;
-use crate::{Arena, InputStream};
+use crate::InputStream;
 
 use super::grammar::LexOutput;
 use super::overlay::AntlrToken;
@@ -30,10 +30,8 @@ type FfiLexer<'a, Ext> = BaseLexer<'a, 'a, Ext, InputStream<'a>, CommonTokenFact
 ///
 /// # Errors
 ///
-/// Returns an error when the arena goes above its allocation limit, or when
-/// the input has more than `i32::MAX` tokens.
+/// Returns an error when the input has more than `i32::MAX` tokens.
 pub fn lex_all<'a, L, Ext>(
-    arena: &'a Arena,
     mut lexer: L,
     mode: u32,
     mode_count: usize,
@@ -48,12 +46,10 @@ where
     let Some(mode) = usize::try_from(mode).ok().filter(|&mode| mode < mode_count) else {
         return Ok(None);
     };
-    #[cfg(not(feature = "arena-allocation-limit"))]
-    let _ = arena;
     lexer.remove_error_listeners();
     lexer.add_error_listener(errors.lexer_listener());
     lexer.set_mode(mode);
-    let mut tokens = Vec::new();
+    let mut tokens = Vec::with_capacity(16);
     loop {
         let token: &'a mut CommonToken<'a> = lexer.next_token();
         let index = tokens.len();
@@ -65,21 +61,11 @@ where
         token.set_token_index(index as isize);
         let is_eof = token.get_token_type() == TOKEN_EOF;
         tokens.push(ptr::from_ref(token).cast::<AntlrToken>());
-        // `Arena::alloc_token` does not check the allocation limit. Thus check
-        // it here, with the token pointers that the session keeps.
-        #[cfg(feature = "arena-allocation-limit")]
-        {
-            let limit = arena.allocation_limit_bytes();
-            let used = arena.used_bytes() + size_of_val(tokens.as_slice());
-            if limit > 0 && used > limit {
-                return Err(ANTLRError::arena_allocation_limit_exceeded(limit, used));
-            }
-        }
         if is_eof {
             break;
         }
     }
-    Ok(Some(LexOutput {
-        tokens: tokens.into_boxed_slice(),
-    }))
+    // `into_boxed_slice` can reallocate the buffer to remove the spare
+    // capacity. Thus the session keeps the `Vec`.
+    Ok(Some(LexOutput { tokens }))
 }

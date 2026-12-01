@@ -67,7 +67,8 @@
 //!   can access the session or any pointer into it during or after
 //!   `antlr_session_free`.
 //! - `antlr_set_arena_allocation_limit` stores an atomic bundle-wide limit
-//!   for `antlr_parse` and `antlr_lex` calls that start after it.
+//!   for `antlr_parse` calls that start after it. `antlr_lex` does not
+//!   apply the limit.
 
 mod abi;
 mod grammar;

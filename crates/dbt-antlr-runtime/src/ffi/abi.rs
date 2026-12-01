@@ -170,10 +170,13 @@ unsafe extern "C" {
     /// its length `len`.
     pub fn antlr_string_free(text: *mut c_char, len: usize);
 
-    /// Sets the arena allocation limit in bytes for the `antlr_parse` and
-    /// `antlr_lex` calls that start after this call, for all grammars of the
-    /// bundle. 0 removes the limit. A call that goes above the limit ends with
-    /// `ANTLR_STATUS_FATAL`.
+    /// Sets the arena allocation limit in bytes for the parses that start
+    /// after this call, for all grammars of the bundle. 0 removes the limit.
+    /// A parse that goes above the limit ends with `ANTLR_STATUS_FATAL`.
+    ///
+    /// The runtime compares the arena size with the limit only when it
+    /// allocates a parse tree node, not when it allocates a token. Thus
+    /// `antlr_lex` does not apply the limit.
     ///
     /// Returns false and has no effect when the bundle was built without the
     /// `arena-allocation-limit` feature of `dbt-antlr-runtime`.

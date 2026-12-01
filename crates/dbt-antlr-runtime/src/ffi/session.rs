@@ -116,7 +116,7 @@ pub struct AntlrSessionInfo {
 pub struct AntlrSession {
     info: AntlrSessionInfo,
     _syntax_errors: Box<[AntlrSyntaxError]>,
-    _tokens: Box<[*const AntlrToken]>,
+    _tokens: Vec<*const AntlrToken>,
     _strings: Box<[Box<str>]>,
     grammar: Option<&'static Grammar>,
     _arena: Option<Box<Arena>>,
@@ -191,7 +191,7 @@ impl AntlrSession {
             syntax_error_count: syntax_errors.len(),
             message: AntlrStr::NONE,
         };
-        let mut tokens = Box::default();
+        let mut tokens = Vec::new();
         let mut grammar = None;
         let mut arena = None;
         match outcome {
