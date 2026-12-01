@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
 //! Sets `DBT_ANTLR_CODEGEN_BUILD_VERSION`, the version that the command line
-//! shows. A build from a release tag shows the package version. Other git
-//! builds show `git describe` output without the tag prefix, for example
-//! `0.13.0-1-g8294dd1`. Packaged builds (crates.io) show the package version.
+//! shows. A build from a release tag shows the package version. Other builds
+//! from the dbt-antlr git repository show `git describe` output without the
+//! tag prefix, for example `0.13.0-1-g8294dd1`. All other builds (crates.io,
+//! source archives, no `git` command) show the package version.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const TAG_PREFIX: &str = "dbt-antlr-codegen-v";
+const REPO_PATH: &str = "crates/dbt-antlr-codegen/";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -29,6 +31,9 @@ fn main() {
 }
 
 fn git_version(dir: &Path, package_version: &str) -> Option<String> {
+    if git(dir, &["rev-parse", "--show-prefix"])? != REPO_PATH {
+        return None;
+    }
     watch_git_state(dir)?;
     let pattern = format!("{TAG_PREFIX}*");
     if let Some(described) = git(dir, &["describe", "--tags", "--match", &pattern])
