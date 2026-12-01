@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.12.0...dbt-antlr-codegen-v0.13.0) - 2026-12-01
+
+### Added
+
+- *(runtime,codegen)* add `antlr_lex` to the C ABI ([#154](https://github.com/sdf-labs/dbt-antlr/pull/154))
+- *(runtime,codegen)* foundational C ABI for parse trees (--ffi) ([#148](https://github.com/sdf-labs/dbt-antlr/pull/148))
+
+### Other
+
+- *(runtime)* drop cast_to_ctx; virtualize `string_tree` ([#151](https://github.com/sdf-labs/dbt-antlr/pull/151))
+- *(runtime,codegen)* stabilize C-overlay layout for TreeNode, LeafNodeInner, and CommonToken ([#144](https://github.com/sdf-labs/dbt-antlr/pull/144))
+
 ## [0.12.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.11.0...dbt-antlr-codegen-v0.12.0) - 2026-11-24
 
 ### Other
