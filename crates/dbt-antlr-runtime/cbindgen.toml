@@ -21,7 +21,7 @@ autogen_warning = """\
 header = """\
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-/* The C ABI of dbt-antlr parse trees. */
+/* The C ABI of dbt-antlr parse trees and token lists. */
 
 #ifndef ANTLR_H
 #define ANTLR_H"""

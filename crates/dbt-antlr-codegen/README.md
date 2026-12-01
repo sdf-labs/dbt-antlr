@@ -44,7 +44,9 @@ the command-line tool and noticeably shrinks the build-dependency tree.
 directory for each parser. The generated module defines a
 `dbt_antlr_runtime::ffi::Grammar` static (`GRAMMAR`) so a `staticlib` or
 `cdylib` bundle crate can export one or more grammars through the C ABI of
-`dbt_antlr_runtime::ffi` (`features = ["ffi"]`).
+`dbt_antlr_runtime::ffi` (`features = ["ffi"]`). C callers can parse an
+input (`antlr_parse`), or lex it with the lexer of the grammar
+(`antlr_lex`).
 
 A parser grammar needs a `tokenVocab` option, which names its lexer.
 ## Pinned-binary mode

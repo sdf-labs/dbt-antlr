@@ -7,7 +7,7 @@ use std::ptr;
 
 use super::grammar::{AntlrGrammarInfo, Grammar};
 use super::session::{
-    self, AntlrParseSession, ANTLR_PARSE_STATUS_INVALID_GRAMMAR, ANTLR_PARSE_STATUS_INVALID_INPUT,
+    self, AntlrSession, ANTLR_STATUS_INVALID_GRAMMAR, ANTLR_STATUS_INVALID_INPUT,
 };
 
 /// A grammar with a name given by `export_grammars!`.
@@ -99,27 +99,68 @@ pub unsafe fn parse(
     rule_index: u32,
     input: *const c_char,
     input_len: usize,
-) -> *mut AntlrParseSession {
+) -> *mut AntlrSession {
+    // SAFETY: The caller passes the same guarantees for `input`.
+    unsafe {
+        run(grammars, grammar_id, input, input_len, |grammar, input| {
+            session::parse(grammar, rule_index, input)
+        })
+    }
+}
+
+/// See `antlr_lex`.
+///
+/// # Safety
+///
+/// `input` must point to `input_len` readable bytes, which stay valid and
+/// unchanged until `antlr_session_free`.
+pub unsafe fn lex(
+    grammars: &[RegisteredGrammar],
+    grammar_id: i32,
+    mode: u32,
+    input: *const c_char,
+    input_len: usize,
+) -> *mut AntlrSession {
+    // SAFETY: The caller passes the same guarantees for `input`.
+    unsafe {
+        run(grammars, grammar_id, input, input_len, |grammar, input| {
+            session::lex(grammar, mode, input)
+        })
+    }
+}
+
+/// Finds the grammar and the input of an entry point, and gives them to
+/// `start`. Returns the session in a box for `antlr_session_free`, or NULL
+/// when a panic occurs outside of the recognizer.
+///
+/// # Safety
+///
+/// `input` must point to `input_len` readable bytes, which stay valid and
+/// unchanged until `antlr_session_free`.
+unsafe fn run(
+    grammars: &[RegisteredGrammar],
+    grammar_id: i32,
+    input: *const c_char,
+    input_len: usize,
+    start: impl FnOnce(&'static Grammar, &[u8]) -> AntlrSession,
+) -> *mut AntlrSession {
     let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
         let Some(grammar) = grammar(grammars, grammar_id) else {
-            return AntlrParseSession::failure(
-                ANTLR_PARSE_STATUS_INVALID_GRAMMAR,
+            return AntlrSession::failure(
+                ANTLR_STATUS_INVALID_GRAMMAR,
                 format!("the bundle has no grammar with ID {grammar_id}"),
             );
         };
         let input = if input_len == 0 {
             &[][..]
         } else if input.is_null() {
-            return AntlrParseSession::failure(
-                ANTLR_PARSE_STATUS_INVALID_INPUT,
-                "the input pointer is NULL",
-            );
+            return AntlrSession::failure(ANTLR_STATUS_INVALID_INPUT, "the input pointer is NULL");
         } else {
             // SAFETY: The caller passes `input_len` readable bytes at `input`,
             // which outlive the session.
             unsafe { std::slice::from_raw_parts(input.cast::<u8>(), input_len) }
         };
-        session::parse(grammar, rule_index, input)
+        start(grammar, input)
     }));
     match outcome {
         Ok(session) => Box::into_raw(Box::new(session)),

@@ -7,7 +7,14 @@ pub const KeywordsParser_LAMBDA:i32=2;
 pub const KeywordsParser_BOOM:i32=3; 
 pub const KeywordsParser_ID:i32=4; 
 pub const KeywordsParser_WS:i32=5; 
-pub const KeywordsParser_END:i32=6;
+pub const KeywordsParser_COMMENT:i32=6; 
+pub const KeywordsParser_DIRECTIVE:i32=7; 
+pub const KeywordsParser_CRASH:i32=8; 
+pub const KeywordsParser_OPEN:i32=9; 
+pub const KeywordsParser_CLOSE:i32=10; 
+pub const KeywordsParser_ESCAPE:i32=11; 
+pub const KeywordsParser_TEXT:i32=12; 
+pub const KeywordsParser_END:i32=13;
 pub const KeywordsParser_EOF:i32=EOF;
 pub const RULE_from:usize = 0; 
 pub const RULE_statement:usize = 1; 
@@ -19,12 +26,14 @@ pub const ruleNames: [&'static str; 6] = [
     "from", "statement", "class", "lambda", "nested", "boom"
 ];
 
-pub const _LITERAL_NAMES: [Option<&'static str>;7] = [
-	None, Some("'class'"), Some("'lambda'"), Some("'boom'"), None, None, Some("'end'")
+pub const _LITERAL_NAMES: [Option<&'static str>;14] = [
+	None, Some("'class'"), Some("'lambda'"), Some("'boom'"), None, None, None, 
+	None, Some("'!'"), None, None, None, None, Some("'end'")
 ];
-pub const _SYMBOLIC_NAMES: [Option<&'static str>;7]  = [
+pub const _SYMBOLIC_NAMES: [Option<&'static str>;14]  = [
 	None, Some("CLASS"), Some("LAMBDA"), Some("BOOM"), Some("ID"), Some("WS"), 
-	Some("END")
+	Some("COMMENT"), Some("DIRECTIVE"), Some("CRASH"), Some("OPEN"), Some("CLOSE"), 
+	Some("ESCAPE"), Some("TEXT"), Some("END")
 ];
 
 static VOCABULARY: LazyLock<Box<dyn Vocabulary>> = LazyLock::new(|| Box::new(VocabularyImpl::new(_LITERAL_NAMES.iter(), _SYMBOLIC_NAMES.iter(), None)));
@@ -491,7 +500,7 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .expect("invalid packed parser ATN")
 });
 static _serializedATN: [u32; 467] = [
-    1346458702, 3, 16909060, 29, 6, 37, 33, 0, 0, 2, 6, 29, 259, 288, 165, 
+    1346458702, 3, 16909060, 29, 13, 37, 33, 0, 0, 2, 6, 29, 259, 288, 165, 
     453, 0, 453, 0, 453, 2, 455, 6, 461, 6, 467, 0, 453, 0, 2, 0, 8, 0, 
     1, 4294967295, 4294967295, 7, 0, 16, 1, 0, 4294967295, 4294967295, 2, 
     1, 8, 1, 1, 4294967295, 4294967295, 7, 1, 16, 2, 0, 4294967295, 4294967295, 

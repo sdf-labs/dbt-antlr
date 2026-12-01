@@ -4,14 +4,14 @@
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, ParseOutput,
+    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::tree::NodeInner as _;
 use dbt_antlr_runtime::{Arena, InputStream};
 
-use super::csvlexer::CSVLexer;
+use super::csvlexer::{self, CSVLexer};
 use super::csvparser::{self, CSVParser, CSVParserNode};
 
 /// The `CSV` grammar.
@@ -21,6 +21,7 @@ pub static GRAMMAR: Grammar = Grammar::new(
     &LITERAL_NAMES,
     &SYMBOLIC_NAMES,
     parse,
+    lex,
     string_tree,
 );
 
@@ -57,6 +58,16 @@ fn parse<'a>(
         _ => return Ok(None),
     };
     Ok(Some(ParseOutput::new(root)))
+}
+
+fn lex<'a>(
+    arena: &'a Arena,
+    input: &'a str,
+    mode: u32,
+    errors: &ErrorCollector,
+) -> Result<Option<LexOutput>, ANTLRError> {
+    let lexer = CSVLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(input));
+    dbt_antlr_runtime::ffi::lex_all(lexer, mode, csvlexer::modeNames.len(), errors)
 }
 
 /// # Safety

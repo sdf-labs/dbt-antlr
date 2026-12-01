@@ -13,7 +13,8 @@ for SQL-like languages.
 - `crates/dbt-antlr-g4-parser` — the `.g4` grammar front-end.
 - `crates/dbt-antlr-runtime` — our ANTLR4 runtime for Rust, plus the optional
   C ABI (`src/ffi/`, `include/antlr.h`, behind `features = ["ffi"]`) over
-  parse trees for shared libraries and foreign-language bindings.
+  parse trees and token lists for shared libraries and foreign-language
+  bindings.
 - `tests/runtime-testsuite` — harness and vendored post-rendered corpus for the
   official ANTLR runtime conformance suite.
 - `tests/ffi-bundle` — a multi-grammar FFI bundle of test grammars, for the

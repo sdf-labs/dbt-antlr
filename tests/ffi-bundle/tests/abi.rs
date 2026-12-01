@@ -6,14 +6,15 @@ use std::ptr;
 
 use dbt_antlr_ffi_test_bundle::GRAMMAR_NAMES;
 use dbt_antlr_runtime::ffi::{
-    ANTLR_ABI_VERSION, ANTLR_ERROR_ORIGIN_LEXER, ANTLR_ERROR_ORIGIN_PARSER, ANTLR_NODE_TAG_ERROR,
-    ANTLR_NODE_TAG_FIRST_RULE, ANTLR_NODE_TAG_TERMINAL, ANTLR_PARSE_STATUS_FATAL,
-    ANTLR_PARSE_STATUS_INVALID_GRAMMAR, ANTLR_PARSE_STATUS_INVALID_INPUT,
-    ANTLR_PARSE_STATUS_INVALID_RULE, ANTLR_PARSE_STATUS_INVALID_UTF8, ANTLR_PARSE_STATUS_OK,
-    ANTLR_TOKEN_EOF, AntlrGrammarInfo, AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode,
-    antlr_abi_version, antlr_grammar_info, antlr_grammar_lookup, antlr_node_to_string_tree,
-    antlr_parse, antlr_session_free, antlr_session_info, antlr_string_free, antlr_token_location,
-    antlr_token_text_fallback,
+    ANTLR_ABI_VERSION, ANTLR_ERROR_ORIGIN_LEXER, ANTLR_ERROR_ORIGIN_PARSER,
+    ANTLR_LEXER_DEFAULT_MODE, ANTLR_NODE_TAG_ERROR, ANTLR_NODE_TAG_FIRST_RULE,
+    ANTLR_NODE_TAG_TERMINAL, ANTLR_STATUS_FATAL, ANTLR_STATUS_INVALID_GRAMMAR,
+    ANTLR_STATUS_INVALID_INPUT, ANTLR_STATUS_INVALID_MODE, ANTLR_STATUS_INVALID_RULE,
+    ANTLR_STATUS_INVALID_UTF8, ANTLR_STATUS_OK, ANTLR_TOKEN_DEFAULT_CHANNEL, ANTLR_TOKEN_EOF,
+    ANTLR_TOKEN_HIDDEN_CHANNEL, ANTLR_TOKEN_TYPE_BITS, AntlrGrammarInfo, AntlrSession,
+    AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode, antlr_abi_version, antlr_grammar_info,
+    antlr_grammar_lookup, antlr_lex, antlr_node_to_string_tree, antlr_parse, antlr_session_free,
+    antlr_session_info, antlr_string_free, antlr_token_location, antlr_token_text_fallback,
 };
 
 fn grammar_id(name: &str) -> i32 {
@@ -34,25 +35,37 @@ fn text(view: AntlrStr) -> &'static str {
 /// A session that frees itself.
 struct Session {
     input: Box<[u8]>,
-    raw: *mut dbt_antlr_runtime::ffi::AntlrParseSession,
+    raw: *mut AntlrSession,
 }
 
-// SAFETY: A live `AntlrParseSession` is read-only across threads and can drop
+// SAFETY: A live `AntlrSession` is read-only across threads and can drop
 // on any thread once exclusive access is restored.
 unsafe impl Send for Session {}
 // SAFETY: See the `Send` implementation.
 unsafe impl Sync for Session {}
 
+/// The type of `antlr_parse` and `antlr_lex`.
+type EntryFn = unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrSession;
+
 impl Session {
     fn parse(grammar: &str, rule_index: u32, input: impl AsRef<[u8]>) -> Self {
+        Self::start(antlr_parse, grammar, rule_index, input)
+    }
+
+    fn lex(grammar: &str, mode: u32, input: impl AsRef<[u8]>) -> Self {
+        Self::start(antlr_lex, grammar, mode, input)
+    }
+
+    /// Starts a session with `entry`, which is `antlr_parse` or `antlr_lex`.
+    fn start(entry: EntryFn, grammar: &str, index: u32, input: impl AsRef<[u8]>) -> Self {
         let grammar_id = grammar_id(grammar);
         let input: Box<[u8]> = input.as_ref().into();
         // SAFETY: `input` stays alive and unchanged until `drop` frees the
         // session.
         let raw = unsafe {
-            antlr_parse(
+            entry(
                 grammar_id,
-                rule_index,
+                index,
                 input.as_ptr().cast::<c_char>(),
                 input.len(),
             )
@@ -67,14 +80,34 @@ impl Session {
     }
 
     fn root(&self) -> &AntlrTreeNode {
-        assert_eq!(
-            self.info().status,
-            ANTLR_PARSE_STATUS_OK,
-            "{}",
-            self.message()
-        );
+        let info = self.info();
+        assert_eq!(info.status, ANTLR_STATUS_OK, "{}", self.message());
+        assert!(info.tokens.is_null(), "a parse session has no tokens");
+        assert_eq!(info.token_count, 0);
         // SAFETY: A session with the OK status has a root.
-        unsafe { &*self.info().root }
+        unsafe { &*info.root }
+    }
+
+    fn tokens(&self) -> Vec<&AntlrToken> {
+        let info = self.info();
+        assert_eq!(info.status, ANTLR_STATUS_OK, "{}", self.message());
+        assert!(info.root.is_null(), "a lex session has no tree");
+        assert!(!info.tokens.is_null());
+        assert!(info.token_count > 0);
+        // SAFETY: A lex session with the OK status has `token_count` tokens.
+        let tokens = unsafe { std::slice::from_raw_parts(info.tokens, info.token_count) };
+        // SAFETY: The token pointers point into the live session.
+        tokens.iter().map(|&token| unsafe { &*token }).collect()
+    }
+
+    /// Makes sure that the session failed with `status` and has no result.
+    fn assert_failure(&self, status: i32) {
+        let info = self.info();
+        assert_eq!(info.status, status, "{}", self.message());
+        assert!(info.root.is_null());
+        assert!(info.tokens.is_null());
+        assert_eq!(info.token_count, 0);
+        assert!(!self.message().is_empty());
     }
 
     fn message(&self) -> &str {
@@ -138,7 +171,37 @@ impl Drop for Session {
 }
 
 fn token_type(token: &AntlrToken) -> i32 {
-    (token.type_and_channel << 10) >> 10
+    let shift = 32 - ANTLR_TOKEN_TYPE_BITS;
+    (token.type_and_channel << shift) >> shift
+}
+
+fn token_channel(token: &AntlrToken) -> i32 {
+    token.type_and_channel >> ANTLR_TOKEN_TYPE_BITS
+}
+
+/// The symbolic name of the type of `token` (or its literal name when the
+/// type has no symbolic name), or `EOF`.
+fn token_name(grammar: &str, token: &AntlrToken) -> &'static str {
+    let token_type = token_type(token);
+    if token_type == ANTLR_TOKEN_EOF {
+        return "EOF";
+    }
+    let info = grammar_info(grammar);
+    let index = usize::try_from(token_type).expect("a grammar token type");
+    // SAFETY: The name tables have their counts of entries.
+    let (symbolic, literal) = unsafe {
+        (
+            std::slice::from_raw_parts(info.symbolic_names, info.symbolic_name_count as usize),
+            std::slice::from_raw_parts(info.literal_names, info.literal_name_count as usize),
+        )
+    };
+    let name = |names: &[AntlrStr]| {
+        // SAFETY: The name tables are static.
+        names.get(index).and_then(|name| unsafe { name.as_str() })
+    };
+    name(symbolic)
+        .or_else(|| name(literal))
+        .expect("a named token type")
 }
 
 fn children(node: &AntlrTreeNode) -> Vec<&AntlrTreeNode> {
@@ -377,26 +440,32 @@ fn lexer_errors_have_no_token() {
 #[test]
 fn failures_report_a_status_and_a_message() {
     let session = Session::parse("keywords", 0, b"class \xff");
-    assert_eq!(session.info().status, ANTLR_PARSE_STATUS_INVALID_UTF8);
-    assert!(session.info().root.is_null());
+    session.assert_failure(ANTLR_STATUS_INVALID_UTF8);
 
     let session = Session::parse("keywords", 4, "x");
-    assert_eq!(session.info().status, ANTLR_PARSE_STATUS_INVALID_RULE);
+    session.assert_failure(ANTLR_STATUS_INVALID_RULE);
     assert_eq!(
         session.message(),
         "rule 4 of grammar KeywordsParser cannot start a parse"
     );
 
     let session = Session::parse("keywords", 99, "x");
-    assert_eq!(session.info().status, ANTLR_PARSE_STATUS_INVALID_RULE);
+    session.assert_failure(ANTLR_STATUS_INVALID_RULE);
 
     let session = Session::parse("missing", 0, "x");
-    assert_eq!(session.info().status, ANTLR_PARSE_STATUS_INVALID_GRAMMAR);
+    session.assert_failure(ANTLR_STATUS_INVALID_GRAMMAR);
 
     let session = Session::parse("keywords", 0, "class a boom");
-    assert_eq!(session.info().status, ANTLR_PARSE_STATUS_FATAL);
+    session.assert_failure(ANTLR_STATUS_FATAL);
     assert_eq!(session.message(), "the parser panicked: boom");
-    assert!(session.info().root.is_null());
+
+    let session = Session::parse("keywords", 0, "class !");
+    session.assert_failure(ANTLR_STATUS_FATAL);
+    assert_eq!(
+        session.message(),
+        "the parser panicked: crash",
+        "antlr_parse reports a panic of a lexer action as a parser panic"
+    );
 
     let session = Session::parse("keywords", 0, "class a lambda b");
     assert!(session.errors().is_empty());
@@ -470,12 +539,12 @@ fn null_pointers_are_ignored() {
     // SAFETY: A NULL input is valid with length 0 and rejected otherwise.
     unsafe {
         let empty = antlr_parse(csv, 0, ptr::null(), 0);
-        assert_eq!((*antlr_session_info(empty)).status, ANTLR_PARSE_STATUS_OK);
+        assert_eq!((*antlr_session_info(empty)).status, ANTLR_STATUS_OK);
         antlr_session_free(empty);
         let invalid = antlr_parse(csv, 0, ptr::null(), 1);
         assert_eq!(
             (*antlr_session_info(invalid)).status,
-            ANTLR_PARSE_STATUS_INVALID_INPUT
+            ANTLR_STATUS_INVALID_INPUT
         );
         assert!(
             antlr_node_to_string_tree(invalid, session.root(), &mut len).is_null(),
@@ -521,6 +590,335 @@ fn concurrent_reads_and_parses_are_thread_safe() {
                     local.string_tree(local.root()),
                     format!("(e (e {index}) + (e (e a) * (e 2)))")
                 );
+            });
+        }
+    });
+    std::thread::spawn(move || drop(session))
+        .join()
+        .expect("cross-thread session drop succeeds");
+}
+
+/// The name, the text, and the channel of each token of a lex session.
+fn lexed(session: &Session, grammar: &str) -> Vec<(&'static str, String, i32)> {
+    session
+        .tokens()
+        .into_iter()
+        .map(|token| {
+            (
+                token_name(grammar, token),
+                session.token_text(token),
+                token_channel(token),
+            )
+        })
+        .collect()
+}
+
+fn named(tokens: &[(&'static str, &str, i32)]) -> Vec<(&'static str, String, i32)> {
+    tokens
+        .iter()
+        .map(|&(name, text, channel)| (name, text.to_owned(), channel))
+        .collect()
+}
+
+const DEFAULT: i32 = ANTLR_TOKEN_DEFAULT_CHANNEL;
+const HIDDEN: i32 = ANTLR_TOKEN_HIDDEN_CHANNEL;
+
+#[test]
+fn lex_gives_the_tokens_of_all_channels_in_order() {
+    let input = "a, b\n";
+    let session = Session::lex("csv", ANTLR_LEXER_DEFAULT_MODE, input);
+    assert!(session.errors().is_empty());
+    assert_eq!(
+        lexed(&session, "csv"),
+        named(&[
+            ("TEXT", "a", DEFAULT),
+            ("','", ",", DEFAULT),
+            ("WS", " ", HIDDEN),
+            ("TEXT", "b", DEFAULT),
+            ("'\\n'", "\n", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+    let tokens = session.tokens();
+    for (index, token) in tokens.iter().enumerate() {
+        assert_eq!(token.token_index, i32::try_from(index).expect("small"));
+        assert_eq!(token.source, session.info().primary_source);
+    }
+    let spans: Vec<(i32, i32)> = tokens
+        .iter()
+        .map(|token| (token.start, token.stop))
+        .collect();
+    assert_eq!(spans, [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (5, 4)]);
+}
+
+#[test]
+fn lex_omits_skipped_tokens() {
+    let session = Session::lex("labels", 0, "1 +\na");
+    assert!(session.errors().is_empty());
+    assert_eq!(
+        lexed(&session, "labels"),
+        named(&[
+            ("INT", "1", DEFAULT),
+            ("'+'", "+", DEFAULT),
+            ("ID", "a", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+    let indexes: Vec<i32> = session
+        .tokens()
+        .iter()
+        .map(|token| token.token_index)
+        .collect();
+    assert_eq!(indexes, [0, 1, 2, 3]);
+}
+
+#[test]
+fn lex_keeps_hidden_and_custom_channel_tokens() {
+    let session = Session::lex("keywords", 0, "class // note\n#pragma x\nid");
+    assert!(session.errors().is_empty());
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[
+            ("CLASS", "class", DEFAULT),
+            ("COMMENT", "// note", HIDDEN),
+            ("DIRECTIVE", "#pragma x", 2),
+            ("ID", "id", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+}
+
+/// The name, the text, the start and stop offsets, and the line and column
+/// of a token.
+type Located = (&'static str, String, (i32, i32), (u32, i32));
+
+#[test]
+fn lex_spans_and_locations_of_multi_byte_text() {
+    let session = Session::lex("keywords", 0, "\"héllo\"\nclass \"wörld\"");
+    assert!(session.errors().is_empty());
+    let tokens: Vec<Located> = session
+        .tokens()
+        .into_iter()
+        .map(|token| {
+            let (mut line, mut column) = (0, -1);
+            // SAFETY: The token belongs to a live session.
+            assert!(unsafe { antlr_token_location(token, &mut line, &mut column) });
+            (
+                token_name("keywords", token),
+                session.token_text(token),
+                (token.start, token.stop),
+                (line, column),
+            )
+        })
+        .collect();
+    assert_eq!(
+        tokens,
+        [
+            ("OPEN", "\"".to_owned(), (0, 0), (1, 0)),
+            ("TEXT", "héllo".to_owned(), (1, 6), (1, 1)),
+            ("CLOSE", "\"".to_owned(), (7, 7), (1, 6)),
+            ("CLASS", "class".to_owned(), (9, 13), (2, 0)),
+            ("OPEN", "\"".to_owned(), (15, 15), (2, 6)),
+            ("TEXT", "wörld".to_owned(), (16, 21), (2, 7)),
+            ("CLOSE", "\"".to_owned(), (22, 22), (2, 12)),
+            ("EOF", "<EOF>".to_owned(), (23, 22), (2, 13)),
+        ]
+    );
+}
+
+#[test]
+fn lex_text_fallback_gives_the_runtime_text() {
+    // `end` has the EOF type, so the token list stops at it.
+    let session = Session::lex("keywords", 0, "\"a\\\"b\" end lambda");
+    assert!(session.errors().is_empty());
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[
+            ("OPEN", "\"", DEFAULT),
+            ("TEXT", "a", DEFAULT),
+            ("ESCAPE", "\"", DEFAULT),
+            ("TEXT", "b", DEFAULT),
+            ("CLOSE", "\"", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+    let tokens = session.tokens();
+    let escape = tokens[2];
+    assert_ne!(
+        escape.source,
+        session.info().primary_source,
+        "a token with replaced text does not slice the input"
+    );
+    assert_eq!((escape.start, escape.stop), (2, 3));
+    let end = tokens[5];
+    assert_eq!(end.source, session.info().primary_source);
+    assert_eq!((end.start, end.stop), (7, 9));
+}
+
+#[test]
+fn lex_of_empty_input_gives_the_eof_token() {
+    let session = Session::lex("keywords", 0, "");
+    assert!(session.errors().is_empty());
+    assert!(!session.info().primary_source.is_null());
+    let [eof] = session.tokens()[..] else {
+        panic!("one token");
+    };
+    assert_eq!(token_type(eof), ANTLR_TOKEN_EOF);
+    assert_eq!(eof.source, session.info().primary_source);
+    assert_eq!((eof.start, eof.stop, eof.token_index), (0, -1, 0));
+    assert_eq!(session.token_text(eof), "<EOF>");
+}
+
+#[test]
+fn lex_starts_in_the_given_mode() {
+    let session = Session::lex("keywords", ANTLR_LEXER_DEFAULT_MODE, "a \"b c\" d");
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[
+            ("ID", "a", DEFAULT),
+            ("OPEN", "\"", DEFAULT),
+            ("TEXT", "b c", DEFAULT),
+            ("CLOSE", "\"", DEFAULT),
+            ("ID", "d", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+
+    let session = Session::lex("keywords", 0, "class end");
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[("CLASS", "class", DEFAULT), ("EOF", "<EOF>", DEFAULT)])
+    );
+
+    let session = Session::lex("keywords", 1, "class \\n end");
+    assert!(session.errors().is_empty());
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[
+            ("TEXT", "class ", DEFAULT),
+            ("ESCAPE", "n", DEFAULT),
+            ("TEXT", " end", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+}
+
+#[test]
+fn lex_rejects_modes_that_the_lexer_does_not_have() {
+    for (grammar, mode) in [("keywords", 2), ("keywords", u32::MAX), ("csv", 1)] {
+        let session = Session::lex(grammar, mode, "a");
+        session.assert_failure(ANTLR_STATUS_INVALID_MODE);
+        assert!(session.errors().is_empty(), "{grammar} {mode}");
+    }
+    assert_eq!(
+        Session::lex("keywords", 2, "a").message(),
+        "the lexer of grammar KeywordsParser has no mode 2"
+    );
+}
+
+#[test]
+fn lex_recovers_from_lexer_errors() {
+    let session = Session::lex("keywords", 0, "class 1 a");
+    assert_eq!(
+        session.errors(),
+        [(
+            ANTLR_ERROR_ORIGIN_LEXER,
+            1,
+            6,
+            "token recognition error at: '1'".to_owned()
+        )]
+    );
+    // SAFETY: The session has one syntax error.
+    let error = unsafe { &*session.info().syntax_errors };
+    assert_eq!(
+        (error.token_type, error.token_index, error.start, error.stop),
+        (0, -1, 6, -1)
+    );
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[
+            ("CLASS", "class", DEFAULT),
+            ("ID", "a", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ])
+    );
+    let indexes: Vec<i32> = session
+        .tokens()
+        .iter()
+        .map(|token| token.token_index)
+        .collect();
+    assert_eq!(indexes, [0, 1, 2]);
+}
+
+#[test]
+fn lex_failures_report_a_status_and_a_message() {
+    let session = Session::lex("keywords", 0, "class !");
+    session.assert_failure(ANTLR_STATUS_FATAL);
+    assert_eq!(session.message(), "the lexer panicked: crash");
+
+    let session = Session::lex("keywords", 0, "boom");
+    assert_eq!(
+        lexed(&session, "keywords"),
+        named(&[("BOOM", "boom", DEFAULT), ("EOF", "<EOF>", DEFAULT)]),
+        "parser actions do not run"
+    );
+
+    Session::lex("missing", 0, "x").assert_failure(ANTLR_STATUS_INVALID_GRAMMAR);
+    Session::lex("keywords", 0, b"class \xff").assert_failure(ANTLR_STATUS_INVALID_UTF8);
+
+    let csv = grammar_id("csv");
+    // SAFETY: A NULL input is valid with length 0 and rejected otherwise.
+    unsafe {
+        let empty = antlr_lex(csv, 0, ptr::null(), 0);
+        let info = &*antlr_session_info(empty);
+        assert_eq!(info.status, ANTLR_STATUS_OK);
+        assert_eq!(info.token_count, 1);
+        assert_eq!(token_type(&**info.tokens), ANTLR_TOKEN_EOF);
+        antlr_session_free(empty);
+        let invalid = antlr_lex(csv, 0, ptr::null(), 1);
+        let info = &*antlr_session_info(invalid);
+        assert_eq!(info.status, ANTLR_STATUS_INVALID_INPUT);
+        assert!(info.tokens.is_null());
+        antlr_session_free(invalid);
+    }
+}
+
+#[test]
+fn lex_sessions_format_no_node() {
+    let parsed = Session::parse("csv", 0, "a\n");
+    let lexed = Session::lex("csv", 0, "a\n");
+    assert_eq!(lexed.tokens().len(), 3);
+    let mut len = 0;
+    // SAFETY: A session without a parse tree does not read `node`.
+    let tree = unsafe { antlr_node_to_string_tree(lexed.raw, parsed.root(), &mut len) };
+    assert!(tree.is_null());
+}
+
+#[test]
+fn concurrent_reads_and_lexes_are_thread_safe() {
+    let session = Session::lex("keywords", 1, "α\\β\nγ");
+    std::thread::scope(|scope| {
+        for index in 0..4 {
+            let shared = &session;
+            scope.spawn(move || {
+                let tokens = shared.tokens();
+                let texts: Vec<String> = tokens
+                    .iter()
+                    .map(|token| shared.token_text(token))
+                    .collect();
+                assert_eq!(texts, ["α", "β", "\nγ", "<EOF>"]);
+                let (mut line, mut column) = (0, -1);
+                // SAFETY: The token belongs to the live shared session.
+                assert!(unsafe { antlr_token_location(tokens[3], &mut line, &mut column) });
+                assert_eq!((line, column), (2, 1));
+
+                let local = Session::lex("labels", 0, format!("{index} + a"));
+                let names: Vec<&str> = local
+                    .tokens()
+                    .into_iter()
+                    .map(|token| token_name("labels", token))
+                    .collect();
+                assert_eq!(names, ["INT", "'+'", "ID", "EOF"]);
             });
         }
     });
