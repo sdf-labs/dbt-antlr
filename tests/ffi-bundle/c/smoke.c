@@ -35,33 +35,54 @@ static int32_t lookup(const char *name) {
   return antlr_grammar_lookup(name, strlen(name));
 }
 
-static AntlrParseSession *parse(const char *grammar, uint32_t rule_index, const char *input,
-                                size_t input_len) {
-  AntlrParseSession *session = antlr_parse(lookup(grammar), rule_index, input, input_len);
+static AntlrSession *parse(const char *grammar, uint32_t rule_index, const char *input,
+                           size_t input_len) {
+  AntlrSession *session = antlr_parse(lookup(grammar), rule_index, input, input_len);
   CHECK(session != NULL);
   return session;
 }
 
-static const AntlrSessionInfo *parsed(const AntlrParseSession *session) {
+static AntlrSession *lex(const char *grammar, uint32_t mode, const char *input, size_t input_len) {
+  AntlrSession *session = antlr_lex(lookup(grammar), mode, input, input_len);
+  CHECK(session != NULL);
+  return session;
+}
+
+static const AntlrSessionInfo *parsed(const AntlrSession *session) {
   const AntlrSessionInfo *info = antlr_session_info(session);
   CHECK(info != NULL);
-  CHECK(info->status == ANTLR_PARSE_STATUS_OK);
+  CHECK(info->status == ANTLR_STATUS_OK);
   CHECK(info->root != NULL);
+  CHECK(info->tokens == NULL && info->token_count == 0);
   return info;
 }
 
-static void check_status(AntlrParseSession *session, int32_t status) {
+static const AntlrSessionInfo *lexed(const AntlrSession *session) {
+  const AntlrSessionInfo *info = antlr_session_info(session);
+  CHECK(info != NULL);
+  CHECK(info->status == ANTLR_STATUS_OK);
+  CHECK(info->root == NULL);
+  CHECK(info->tokens != NULL && info->token_count > 0);
+  for (size_t index = 0; index < info->token_count; index++) {
+    CHECK(info->tokens[index]->token_index == (int32_t)index);
+  }
+  CHECK(antlr_token_type(info->tokens[info->token_count - 1]) == ANTLR_TOKEN_EOF);
+  return info;
+}
+
+static void check_status(AntlrSession *session, int32_t status) {
   const AntlrSessionInfo *info = antlr_session_info(session);
   size_t len = 0;
   CHECK(info != NULL);
   CHECK(info->status == status);
   CHECK(info->root == NULL);
+  CHECK(info->tokens == NULL && info->token_count == 0);
   CHECK(info->message.ptr != NULL && info->message.len > 0);
   CHECK(antlr_node_to_string_tree(session, NULL, &len) == NULL);
   antlr_session_free(session);
 }
 
-static void check_string_tree(const AntlrParseSession *session, const AntlrTreeNode *node,
+static void check_string_tree(const AntlrSession *session, const AntlrTreeNode *node,
                               const char *expected) {
   size_t len = 0;
   char *tree = antlr_node_to_string_tree(session, node, &len);
@@ -158,7 +179,7 @@ static void test_token_decode(void) {
 
 static void test_csv_tree(void) {
   const char *input = "a,b,c,d\nx\n";
-  AntlrParseSession *session = parse("csv", 0, input, strlen(input));
+  AntlrSession *session = parse("csv", 0, input, strlen(input));
   const AntlrSessionInfo *info = parsed(session);
   CHECK(info->syntax_error_count == 0);
 
@@ -198,7 +219,7 @@ static void test_csv_tree(void) {
 
 static void test_error_recovery(void) {
   const char *input = "{ (a + 1 }";
-  AntlrParseSession *session = parse("labels", 0, input, strlen(input));
+  AntlrSession *session = parse("labels", 0, input, strlen(input));
   const AntlrSessionInfo *info = parsed(session);
 
   CHECK(info->syntax_error_count == 1);
@@ -217,7 +238,7 @@ static void test_error_recovery(void) {
 
 static void test_alt_labels(void) {
   const char *input = "1 + a * 2";
-  AntlrParseSession *session = parse("labels", 1, input, strlen(input));
+  AntlrSession *session = parse("labels", 1, input, strlen(input));
   const AntlrTreeNode *root = parsed(session)->root;
   const AntlrGrammarInfo *labels = antlr_grammar_info(lookup("labels"));
   const AntlrRuleInfo *rule = &labels->rules[root->node_tag - ANTLR_NODE_TAG_FIRST_RULE];
@@ -229,7 +250,7 @@ static void test_alt_labels(void) {
 
 static void test_eof_token(void) {
   const char *input = "class a";
-  AntlrParseSession *session = parse("keywords", 0, input, strlen(input));
+  AntlrSession *session = parse("keywords", 0, input, strlen(input));
   const AntlrSessionInfo *info = parsed(session);
   const AntlrTreeNode *root = info->root;
   const AntlrTreeNode *last = antlr_rule_child(root, antlr_rule_child_count(root) - 1);
@@ -241,14 +262,111 @@ static void test_eof_token(void) {
 }
 
 static void test_failures(void) {
-  check_status(parse("keywords", 0, "class \xff", 7), ANTLR_PARSE_STATUS_INVALID_UTF8);
-  check_status(parse("keywords", 4, "x", 1), ANTLR_PARSE_STATUS_INVALID_RULE);
-  check_status(parse("missing", 0, "x", 1), ANTLR_PARSE_STATUS_INVALID_GRAMMAR);
-  check_status(parse("csv", 0, NULL, 1), ANTLR_PARSE_STATUS_INVALID_INPUT);
-  check_status(parse("keywords", 0, "class a boom", 12), ANTLR_PARSE_STATUS_FATAL);
+  check_status(parse("keywords", 0, "class \xff", 7), ANTLR_STATUS_INVALID_UTF8);
+  check_status(parse("keywords", 4, "x", 1), ANTLR_STATUS_INVALID_RULE);
+  check_status(parse("missing", 0, "x", 1), ANTLR_STATUS_INVALID_GRAMMAR);
+  check_status(parse("csv", 0, NULL, 1), ANTLR_STATUS_INVALID_INPUT);
+  check_status(parse("keywords", 0, "class a boom", 12), ANTLR_STATUS_FATAL);
 
-  AntlrParseSession *session = parse("keywords", 0, "class a", 7);
+  AntlrSession *session = parse("keywords", 0, "class a", 7);
   CHECK(parsed(session)->syntax_error_count == 0);
+  antlr_session_free(session);
+}
+
+/* The texts of the tokens before EOF, in order. */
+static void check_token_texts(const AntlrSessionInfo *info, const char *input,
+                              const char *expected) {
+  char text[128];
+  size_t len = 0;
+  for (size_t index = 0; index + 1 < info->token_count; index++) {
+    AntlrStr token = token_text(info, input, info->tokens[index]);
+    CHECK(token.ptr != NULL);
+    CHECK(len + token.len < sizeof text);
+    memcpy(text + len, token.ptr, token.len);
+    len += token.len;
+  }
+  CHECK(text_eq(text, len, expected));
+}
+
+static void test_lex_channels(void) {
+  const char *input = "a, b\n";
+  AntlrSession *session = lex("csv", ANTLR_LEXER_DEFAULT_MODE, input, strlen(input));
+  const AntlrSessionInfo *info = lexed(session);
+  CHECK(info->syntax_error_count == 0);
+  CHECK(info->token_count == 6);
+  for (size_t index = 0; index < info->token_count; index++) {
+    const AntlrToken *token = info->tokens[index];
+    CHECK(token->source == info->primary_source);
+    CHECK(antlr_token_channel(token) ==
+          (index == 2 ? ANTLR_TOKEN_HIDDEN_CHANNEL : ANTLR_TOKEN_DEFAULT_CHANNEL));
+  }
+  check_token_texts(info, input, input);
+  const AntlrToken *eof = info->tokens[5];
+  CHECK(eof->start == 5 && eof->stop == 4);
+  CHECK(str_eq(token_text(info, input, eof), "<EOF>"));
+  antlr_session_free(session);
+
+  input = "class // note\n#pragma x\nid";
+  session = lex("keywords", ANTLR_LEXER_DEFAULT_MODE, input, strlen(input));
+  info = lexed(session);
+  CHECK(info->token_count == 5);
+  CHECK(antlr_token_channel(info->tokens[0]) == ANTLR_TOKEN_DEFAULT_CHANNEL);
+  CHECK(antlr_token_channel(info->tokens[1]) == ANTLR_TOKEN_HIDDEN_CHANNEL);
+  CHECK(antlr_token_channel(info->tokens[2]) == 2);
+  CHECK(antlr_token_channel(info->tokens[3]) == ANTLR_TOKEN_DEFAULT_CHANNEL);
+  check_token_texts(info, input, "class// note#pragma xid");
+  uint32_t line = 0;
+  int32_t column = -1;
+  CHECK(antlr_token_location(info->tokens[3], &line, &column));
+  CHECK(line == 3 && column == 0);
+  antlr_session_free(session);
+}
+
+static void test_lex_modes(void) {
+  const char *input = "a \"b c\" d";
+  AntlrSession *session = lex("keywords", ANTLR_LEXER_DEFAULT_MODE, input, strlen(input));
+  const AntlrSessionInfo *info = lexed(session);
+  CHECK(info->token_count == 6);
+  check_token_texts(info, input, "a\"b c\"d");
+  antlr_session_free(session);
+
+  input = "class \\n end";
+  session = lex("keywords", 1, input, strlen(input));
+  info = lexed(session);
+  CHECK(info->syntax_error_count == 0);
+  CHECK(info->token_count == 4);
+  CHECK(info->tokens[1]->source != info->primary_source);
+  check_token_texts(info, input, "class n end");
+  antlr_session_free(session);
+
+  check_status(lex("keywords", 2, "a", 1), ANTLR_STATUS_INVALID_MODE);
+  check_status(lex("csv", 1, "a", 1), ANTLR_STATUS_INVALID_MODE);
+}
+
+static void test_lex_failures(void) {
+  check_status(lex("keywords", 0, "class \xff", 7), ANTLR_STATUS_INVALID_UTF8);
+  check_status(lex("missing", 0, "x", 1), ANTLR_STATUS_INVALID_GRAMMAR);
+  check_status(lex("csv", 0, NULL, 1), ANTLR_STATUS_INVALID_INPUT);
+  check_status(lex("keywords", 0, "class !", 7), ANTLR_STATUS_FATAL);
+
+  AntlrSession *session = lex("keywords", 0, "class 1 a", 9);
+  const AntlrSessionInfo *info = lexed(session);
+  CHECK(info->token_count == 3);
+  CHECK(info->syntax_error_count == 1);
+  CHECK(info->syntax_errors[0].origin == ANTLR_ERROR_ORIGIN_LEXER);
+  CHECK(info->syntax_errors[0].start == 6);
+
+  AntlrSession *tree = parse("keywords", 0, "class a", 7);
+  size_t len = 0;
+  CHECK(antlr_node_to_string_tree(session, parsed(tree)->root, &len) == NULL);
+  antlr_session_free(tree);
+  antlr_session_free(session);
+
+  session = lex("keywords", 0, NULL, 0);
+  info = lexed(session);
+  CHECK(info->token_count == 1);
+  CHECK(info->primary_source != NULL);
+  CHECK(info->tokens[0]->source == info->primary_source);
   antlr_session_free(session);
 }
 
@@ -273,6 +391,9 @@ int main(void) {
   test_eof_token();
   test_failures();
   test_null_pointers();
+  test_lex_channels();
+  test_lex_modes();
+  test_lex_failures();
   puts("antlr.h smoke test: ok");
   return 0;
 }

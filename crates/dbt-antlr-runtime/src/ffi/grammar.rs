@@ -8,7 +8,7 @@ use crate::token::CommonToken;
 use crate::tree::{NodeKindType, TreeNode};
 use crate::Arena;
 
-use super::overlay::AntlrTreeNode;
+use super::overlay::{AntlrToken, AntlrTreeNode};
 use super::session::ErrorCollector;
 
 /// A UTF-8 string that is not NUL-terminated. A NULL `ptr` tells that the
@@ -169,6 +169,13 @@ impl ParseOutput {
     }
 }
 
+/// The result of a successful [`LexFn`] call: the tokens that
+/// [`lex_all`](super::lex_all) collected.
+#[derive(Debug)]
+pub struct LexOutput {
+    pub(super) tokens: Box<[*const AntlrToken]>,
+}
+
 /// Parses `input` from the rule with index `rule_index`.
 ///
 /// The function must attach `errors` to the lexer and to the parser (in place
@@ -180,6 +187,18 @@ pub type ParseFn = for<'a> fn(
     rule_index: u32,
     errors: &ErrorCollector,
 ) -> Result<Option<ParseOutput>, ANTLRError>;
+
+/// Lexes `input` from the lexer mode with index `mode`.
+///
+/// The function must call [`lex_all`](super::lex_all) with a new lexer of
+/// the grammar and the number of lexer modes. It returns `Ok(None)` when
+/// `mode` is not a mode of the lexer.
+pub type LexFn = for<'a> fn(
+    arena: &'a Arena,
+    input: &'a str,
+    mode: u32,
+    errors: &ErrorCollector,
+) -> Result<Option<LexOutput>, ANTLRError>;
 
 /// Formats a parse tree in LISP form, for example `(s (e 1) <EOF>)`.
 ///
@@ -198,6 +217,7 @@ pub type StringTreeFn = unsafe fn(node: *const AntlrTreeNode) -> String;
 pub struct Grammar {
     pub(super) info: AntlrGrammarInfo,
     pub(super) parse: ParseFn,
+    pub(super) lex: LexFn,
     pub(super) string_tree: StringTreeFn,
 }
 
@@ -217,6 +237,7 @@ impl Grammar {
         literal_names: &'static [AntlrStr],
         symbolic_names: &'static [AntlrStr],
         parse: ParseFn,
+        lex: LexFn,
         string_tree: StringTreeFn,
     ) -> Self {
         assert!(rules.len() <= u32::MAX as usize);
@@ -233,6 +254,7 @@ impl Grammar {
                 symbolic_name_count: symbolic_names.len() as u32,
             },
             parse,
+            lex,
             string_tree,
         }
     }

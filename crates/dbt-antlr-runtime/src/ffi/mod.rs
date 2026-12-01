@@ -1,16 +1,17 @@
-//! A C ABI over `dbt-antlr-runtime` parse trees, for shared libraries,
-//! dynamic plugins, and foreign-language bindings.
+//! A C ABI over `dbt-antlr-runtime` parse trees and token lists, for shared
+//! libraries, dynamic plugins, and foreign-language bindings.
 //!
 //! Enable this module with the `ffi` Cargo feature of `dbt-antlr-runtime`.
 //!
 //! The ABI has three parts:
 //!
 //! - **Overlay types** ([`AntlrTreeNode`], [`AntlrToken`], ...): `#[repr(C)]`
-//!   mirrors of the runtime parse tree layout. C code reads trees in the
-//!   arena directly through pointers, without calls into Rust. The layout is
-//!   the same for all grammars.
-//! - **Sessions** ([`AntlrParseSession`]): `antlr_parse` parses an input
-//!   into an arena that the session owns, and collects the syntax errors.
+//!   mirrors of the runtime parse tree layout. C code reads trees and tokens
+//!   in the arena directly through pointers, without calls into Rust. The
+//!   layout is the same for all grammars.
+//! - **Sessions** ([`AntlrSession`]): `antlr_parse` parses an input into an
+//!   arena that the session owns, and `antlr_lex` lexes an input into the
+//!   arena of the session. Both collect the syntax errors.
 //!   `antlr_session_free` frees the arena.
 //! - **A grammar registry**: [`export_grammars!`] gives names to the
 //!   grammars of a bundle and defines the C entry points. One bundle (for
@@ -52,49 +53,54 @@
 //! - Registry queries (`antlr_abi_version`, `antlr_grammar_lookup`, and
 //!   `antlr_grammar_info`) read immutable static data and need no
 //!   synchronization.
-//! - `antlr_parse` allocates an independent [`AntlrParseSession`] on each
-//!   call. Multiple threads can run `antlr_parse` at the same time, even on
-//!   the same grammar or input buffer.
-//! - After `antlr_parse` returns, the session, its parse tree, its tokens,
-//!   and its diagnostics are read-only (`antlr_token_location` initializes
-//!   the line index once through a thread-safe `OnceLock`). Multiple threads
-//!   can walk the same live session and call `antlr_session_info`,
-//!   `antlr_node_to_string_tree`, `antlr_token_location`, and
-//!   `antlr_token_text_fallback` at the same time. A session is not bound to
-//!   the thread that created it.
+//! - `antlr_parse` and `antlr_lex` allocate an independent [`AntlrSession`]
+//!   on each call. Multiple threads can run `antlr_parse` and `antlr_lex` at
+//!   the same time, even on the same grammar or input buffer.
+//! - After `antlr_parse` or `antlr_lex` returns, the session, its parse tree,
+//!   its tokens, and its diagnostics are read-only (`antlr_token_location`
+//!   initializes the line index once through a thread-safe `OnceLock`).
+//!   Multiple threads can walk the same live session and call
+//!   `antlr_session_info`, `antlr_node_to_string_tree`,
+//!   `antlr_token_location`, and `antlr_token_text_fallback` at the same
+//!   time. A session is not bound to the thread that created it.
 //! - `antlr_session_free` needs exclusive access to the session. No thread
 //!   can access the session or any pointer into it during or after
 //!   `antlr_session_free`.
 //! - `antlr_set_arena_allocation_limit` stores an atomic bundle-wide limit
-//!   for `antlr_parse` calls that start after it.
+//!   for `antlr_parse` and `antlr_lex` calls that start after it.
 
 mod abi;
 mod grammar;
+mod lex;
 mod overlay;
 mod registry;
 mod session;
 
 pub use abi::{
-    antlr_abi_version, antlr_grammar_info, antlr_grammar_lookup, antlr_node_to_string_tree,
-    antlr_parse, antlr_session_free, antlr_session_info, antlr_set_arena_allocation_limit,
-    antlr_string_free, antlr_token_location, antlr_token_text_fallback, AbiVersionFn,
-    GrammarInfoFn, GrammarLookupFn, NodeToStringTreeFn, ParseEntryFn, SessionFreeFn, SessionInfoFn,
-    SetArenaAllocationLimitFn, StringFreeFn, TokenLocationFn, TokenTextFallbackFn,
+    antlr_abi_version, antlr_grammar_info, antlr_grammar_lookup, antlr_lex,
+    antlr_node_to_string_tree, antlr_parse, antlr_session_free, antlr_session_info,
+    antlr_set_arena_allocation_limit, antlr_string_free, antlr_token_location,
+    antlr_token_text_fallback, AbiVersionFn, GrammarInfoFn, GrammarLookupFn, LexEntryFn,
+    NodeToStringTreeFn, ParseEntryFn, SessionFreeFn, SessionInfoFn, SetArenaAllocationLimitFn,
+    StringFreeFn, TokenLocationFn, TokenTextFallbackFn,
 };
 pub use grammar::{
-    names, AntlrGrammarInfo, AntlrRuleInfo, AntlrStr, Grammar, ParseFn, ParseOutput, StringTreeFn,
+    names, AntlrGrammarInfo, AntlrRuleInfo, AntlrStr, Grammar, LexFn, LexOutput, ParseFn,
+    ParseOutput, StringTreeFn,
 };
+pub use lex::lex_all;
 pub use overlay::{
     AntlrChildrenStore, AntlrLeafBody, AntlrNodeBody, AntlrNodeChildren, AntlrRuleBody, AntlrToken,
-    AntlrTreeNode, ANTLR_ABI_VERSION, ANTLR_CHILDREN_INLINE_SLOTS, ANTLR_NODE_LEAF_SIZE,
-    ANTLR_NODE_TAG_ERROR, ANTLR_NODE_TAG_FIRST_RULE, ANTLR_NODE_TAG_TERMINAL, ANTLR_TOKEN_EOF,
+    AntlrTreeNode, ANTLR_ABI_VERSION, ANTLR_CHILDREN_INLINE_SLOTS, ANTLR_LEXER_DEFAULT_MODE,
+    ANTLR_NODE_LEAF_SIZE, ANTLR_NODE_TAG_ERROR, ANTLR_NODE_TAG_FIRST_RULE, ANTLR_NODE_TAG_TERMINAL,
+    ANTLR_TOKEN_DEFAULT_CHANNEL, ANTLR_TOKEN_EOF, ANTLR_TOKEN_HIDDEN_CHANNEL,
     ANTLR_TOKEN_TYPE_BITS,
 };
 pub use session::{
-    AntlrParseSession, AntlrSessionInfo, AntlrSyntaxError, CollectingErrorListener, ErrorCollector,
-    ANTLR_ERROR_ORIGIN_LEXER, ANTLR_ERROR_ORIGIN_PARSER, ANTLR_PARSE_STATUS_FATAL,
-    ANTLR_PARSE_STATUS_INVALID_GRAMMAR, ANTLR_PARSE_STATUS_INVALID_INPUT,
-    ANTLR_PARSE_STATUS_INVALID_RULE, ANTLR_PARSE_STATUS_INVALID_UTF8, ANTLR_PARSE_STATUS_OK,
+    AntlrSession, AntlrSessionInfo, AntlrSyntaxError, CollectingErrorListener, ErrorCollector,
+    ANTLR_ERROR_ORIGIN_LEXER, ANTLR_ERROR_ORIGIN_PARSER, ANTLR_STATUS_FATAL,
+    ANTLR_STATUS_INVALID_GRAMMAR, ANTLR_STATUS_INVALID_INPUT, ANTLR_STATUS_INVALID_MODE,
+    ANTLR_STATUS_INVALID_RULE, ANTLR_STATUS_INVALID_UTF8, ANTLR_STATUS_OK,
 };
 
 #[doc(hidden)]
@@ -146,7 +152,7 @@ macro_rules! __dbt_antlr_export_grammars {
                 rule_index: u32,
                 input: *const ::core::ffi::c_char,
                 input_len: usize,
-            ) -> *mut $crate::ffi::AntlrParseSession {
+            ) -> *mut $crate::ffi::AntlrSession {
                 // SAFETY: The C caller passes `input_len` readable bytes that
                 // outlive the session.
                 unsafe {
@@ -155,8 +161,20 @@ macro_rules! __dbt_antlr_export_grammars {
             }
 
             #[unsafe(no_mangle)]
+            unsafe extern "C" fn antlr_lex(
+                grammar_id: i32,
+                mode: u32,
+                input: *const ::core::ffi::c_char,
+                input_len: usize,
+            ) -> *mut $crate::ffi::AntlrSession {
+                // SAFETY: The C caller passes `input_len` readable bytes that
+                // outlive the session.
+                unsafe { $crate::ffi::__private::lex(GRAMMARS, grammar_id, mode, input, input_len) }
+            }
+
+            #[unsafe(no_mangle)]
             unsafe extern "C" fn antlr_node_to_string_tree(
-                session: *const $crate::ffi::AntlrParseSession,
+                session: *const $crate::ffi::AntlrSession,
                 node: *const $crate::ffi::AntlrTreeNode,
                 out_len: *mut usize,
             ) -> *mut ::core::ffi::c_char {
@@ -167,7 +185,7 @@ macro_rules! __dbt_antlr_export_grammars {
 
             #[unsafe(no_mangle)]
             unsafe extern "C" fn antlr_session_info(
-                session: *const $crate::ffi::AntlrParseSession,
+                session: *const $crate::ffi::AntlrSession,
             ) -> *const $crate::ffi::AntlrSessionInfo {
                 // SAFETY: The C caller passes NULL or a live session.
                 unsafe { $crate::ffi::__private::session_info(session) }
@@ -175,7 +193,7 @@ macro_rules! __dbt_antlr_export_grammars {
 
             #[unsafe(no_mangle)]
             unsafe extern "C" fn antlr_session_free(
-                session: *mut $crate::ffi::AntlrParseSession,
+                session: *mut $crate::ffi::AntlrSession,
             ) {
                 // SAFETY: The C caller passes NULL or a live session.
                 unsafe { $crate::ffi::__private::session_free(session) }
@@ -221,6 +239,7 @@ macro_rules! __dbt_antlr_export_grammars {
             const _: $crate::ffi::GrammarLookupFn = antlr_grammar_lookup;
             const _: $crate::ffi::GrammarInfoFn = antlr_grammar_info;
             const _: $crate::ffi::ParseEntryFn = antlr_parse;
+            const _: $crate::ffi::LexEntryFn = antlr_lex;
             const _: $crate::ffi::NodeToStringTreeFn = antlr_node_to_string_tree;
             const _: $crate::ffi::SessionInfoFn = antlr_session_info;
             const _: $crate::ffi::SessionFreeFn = antlr_session_free;

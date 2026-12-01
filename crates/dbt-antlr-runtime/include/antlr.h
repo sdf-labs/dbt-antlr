@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
-/* The C ABI of dbt-antlr parse trees. */
+/* The C ABI of dbt-antlr parse trees and token lists. */
 
 #ifndef ANTLR_H
 #define ANTLR_H
@@ -56,39 +56,61 @@
 #define ANTLR_TOKEN_EOF -1
 
 /*
- `AntlrSessionInfo::status`: the parse produced a tree. The tree can
- contain error nodes: examine `AntlrSessionInfo::syntax_error_count`.
+ The channel of the tokens that a lexer emits by default.
  */
-#define ANTLR_PARSE_STATUS_OK 0
+#define ANTLR_TOKEN_DEFAULT_CHANNEL 0
 
 /*
- `AntlrSessionInfo::status`: the parse stopped without a tree, for example
+ The channel of the tokens of a `-> channel(HIDDEN)` lexer rule.
+ */
+#define ANTLR_TOKEN_HIDDEN_CHANNEL 1
+
+/*
+ The index of the default mode of a lexer, for `antlr_lex`.
+ */
+#define ANTLR_LEXER_DEFAULT_MODE 0
+
+/*
+ `AntlrSessionInfo::status`: the call produced its result. A parse tree can
+ contain error nodes, and a token list can omit input that the lexer did
+ not recognize: examine `AntlrSessionInfo::syntax_error_count`.
+ */
+#define ANTLR_STATUS_OK 0
+
+/*
+ `AntlrSessionInfo::status`: the call stopped without a result, for example
  because it reached an arena allocation limit or because an action
  panicked. `AntlrSessionInfo::message` tells the cause.
  */
-#define ANTLR_PARSE_STATUS_FATAL 1
+#define ANTLR_STATUS_FATAL 1
 
 /*
  `AntlrSessionInfo::status`: the grammar ID is not valid.
  */
-#define ANTLR_PARSE_STATUS_INVALID_GRAMMAR 2
+#define ANTLR_STATUS_INVALID_GRAMMAR 2
 
 /*
  `AntlrSessionInfo::status`: the rule index is not valid, or the rule
  cannot start a parse.
  */
-#define ANTLR_PARSE_STATUS_INVALID_RULE 3
+#define ANTLR_STATUS_INVALID_RULE 3
 
 /*
  `AntlrSessionInfo::status`: the input is not valid UTF-8.
  */
-#define ANTLR_PARSE_STATUS_INVALID_UTF8 4
+#define ANTLR_STATUS_INVALID_UTF8 4
 
 /*
  `AntlrSessionInfo::status`: the input pointer is NULL, or the input is
  too large for the 32-bit offsets of tokens.
  */
-#define ANTLR_PARSE_STATUS_INVALID_INPUT 5
+#define ANTLR_STATUS_INVALID_INPUT 5
+
+/*
+ `AntlrSessionInfo::status`: the lexer of the grammar has no mode with the
+ given index.
+ */
+#define ANTLR_STATUS_INVALID_MODE 6
 
 /*
  `AntlrSyntaxError::origin`: the lexer found no token at the input
@@ -102,19 +124,20 @@
 #define ANTLR_ERROR_ORIGIN_PARSER 1
 
 /*
- A parse tree with its arena and diagnostics.
+ A parse tree or a token list, with its arena and diagnostics.
 
- `antlr_parse` creates a session and `antlr_session_free` destroys it. The
- session borrows the input: the input must stay valid and unchanged until
- `antlr_session_free`.
+ `antlr_parse` or `antlr_lex` creates a session, and `antlr_session_free`
+ destroys it. The session borrows the input: the input must stay valid and
+ unchanged until `antlr_session_free`.
 
- After `antlr_parse` returns, the session and its parse tree are read-only.
- Multiple threads can read the same live session and call the read-only
- session, node, and token functions at the same time. A session is not bound
- to the thread that created it. `antlr_session_free` needs exclusive access:
- no thread can read from the session during or after `antlr_session_free`.
+ After `antlr_parse` or `antlr_lex` returns, the session, its parse tree,
+ and its tokens are read-only. Multiple threads can read the same live
+ session and call the read-only session, node, and token functions at the
+ same time. A session is not bound to the thread that created it.
+ `antlr_session_free` needs exclusive access: no thread can read from the
+ session during or after `antlr_session_free`.
  */
-typedef struct AntlrParseSession AntlrParseSession;
+typedef struct AntlrSession AntlrSession;
 
 /*
  A UTF-8 string that is not NUL-terminated. A NULL `ptr` tells that the
@@ -192,7 +215,7 @@ typedef struct AntlrGrammarInfo {
 } AntlrGrammarInfo;
 
 /*
- A token of the parse tree (the runtime type `CommonToken`).
+ A token of a parse tree or a token list (the runtime type `CommonToken`).
  */
 typedef struct AntlrToken {
   /*
@@ -337,7 +360,7 @@ typedef struct AntlrTreeNode {
 } AntlrTreeNode;
 
 /*
- A syntax error that a parse reported.
+ A syntax error that the lexer or the parser reported.
  */
 typedef struct AntlrSyntaxError {
   /*
@@ -377,19 +400,32 @@ typedef struct AntlrSyntaxError {
 } AntlrSyntaxError;
 
 /*
- The result of a parse, which `antlr_session_info` returns.
+ The result of `antlr_parse` or `antlr_lex`, which `antlr_session_info`
+ returns.
 
  All pointers stay valid until `antlr_session_free`.
  */
 typedef struct AntlrSessionInfo {
   /*
-   The parse result: one of the `ANTLR_PARSE_STATUS_*` values.
+   One of the `ANTLR_STATUS_*` values.
    */
   int32_t status;
   /*
-   The root node when `status` is `ANTLR_PARSE_STATUS_OK`, else NULL.
+   The root node when `antlr_parse` gives `ANTLR_STATUS_OK`, else NULL.
    */
   const struct AntlrTreeNode *root;
+  /*
+   The tokens in input order when `antlr_lex` gives `ANTLR_STATUS_OK`,
+   else NULL. The tokens of all channels are in the array, but skipped
+   tokens are not. `tokens[i]->token_index` is `i`. The last token is the
+   first token with the type `ANTLR_TOKEN_EOF`.
+   */
+  const struct AntlrToken *const *tokens;
+  /*
+   The number of entries in `tokens`: more than 0 when `antlr_lex` gives
+   `ANTLR_STATUS_OK`, else 0.
+   */
+  size_t token_count;
   /*
    The source of the tokens that slice the input (see
    `AntlrToken::source`), or NULL.
@@ -405,7 +441,7 @@ typedef struct AntlrSessionInfo {
   size_t syntax_error_count;
   /*
    A description of the problem when `status` is not
-   `ANTLR_PARSE_STATUS_OK`. Absent otherwise.
+   `ANTLR_STATUS_OK`. Absent otherwise.
    */
   struct AntlrStr message;
 } AntlrSessionInfo;
@@ -451,10 +487,31 @@ extern const struct AntlrGrammarInfo *antlr_grammar_info(int32_t grammar_id);
  valid only when `input_len` is 0. Returns NULL only when the parse
  failed in an unexpected way.
  */
-extern struct AntlrParseSession *antlr_parse(int32_t grammar_id,
-                                             uint32_t rule_index,
-                                             const char *input,
-                                             size_t input_len);
+extern struct AntlrSession *antlr_parse(int32_t grammar_id,
+                                        uint32_t rule_index,
+                                        const char *input,
+                                        size_t input_len);
+
+/*
+ Lexes `input_len` bytes of UTF-8 at `input` with the lexer of a
+ grammar of the bundle, from the lexer mode with index `mode`.
+ `ANTLR_LEXER_DEFAULT_MODE` is the default mode of all lexers.
+
+ The lexer recovers from input that it does not recognize, and reports
+ the errors in `AntlrSessionInfo::syntax_errors`. The session borrows
+ the input: keep the input valid and unchanged until
+ `antlr_session_free`.
+
+ Returns a session that `antlr_session_free` must free. The status of
+ the session tells if the lexer produced tokens (see
+ `AntlrSessionInfo::tokens`). A NULL `input` is valid only when
+ `input_len` is 0. Returns NULL only when the lexer failed in an
+ unexpected way.
+ */
+extern struct AntlrSession *antlr_lex(int32_t grammar_id,
+                                      uint32_t mode,
+                                      const char *input,
+                                      size_t input_len);
 
 /*
  Formats the subtree at `node` in LISP form, for example
@@ -464,30 +521,32 @@ extern struct AntlrParseSession *antlr_parse(int32_t grammar_id,
  `antlr_string_free` must free. Returns NULL on failure, when a
  pointer is NULL, or when `session` has no parse tree.
 
- `session` must be NULL or a live session from `antlr_parse`. `node`
- must be NULL or a node of the parse tree of `session`. `out_len` must
- be NULL or valid for writes.
+ `session` must be NULL or a live session from `antlr_parse` or
+ `antlr_lex`. `node` must be NULL or a node of the parse tree of
+ `session`. `out_len` must be NULL or valid for writes.
  */
-extern char *antlr_node_to_string_tree(const struct AntlrParseSession *session,
+extern char *antlr_node_to_string_tree(const struct AntlrSession *session,
                                        const struct AntlrTreeNode *node,
                                        size_t *out_len);
 
 /*
- Returns the result of the parse of `session`. The result stays valid
- until `antlr_session_free`. Returns NULL when `session` is NULL.
+ Returns the result of `session`. The result stays valid until
+ `antlr_session_free`. Returns NULL when `session` is NULL.
 
- `session` must be NULL or a live session from `antlr_parse`.
+ `session` must be NULL or a live session from `antlr_parse` or
+ `antlr_lex`.
  */
-extern const struct AntlrSessionInfo *antlr_session_info(const struct AntlrParseSession *session);
+extern const struct AntlrSessionInfo *antlr_session_info(const struct AntlrSession *session);
 
 /*
- Frees a session, its parse tree, and its diagnostics. After this call,
- all pointers into the session are dangling. A NULL `session` has no
- effect.
+ Frees a session, its parse tree or its tokens, and its diagnostics.
+ After this call, all pointers into the session are dangling. A NULL
+ `session` has no effect.
 
- `session` must be NULL or a live session from `antlr_parse`.
+ `session` must be NULL or a live session from `antlr_parse` or
+ `antlr_lex`.
  */
-extern void antlr_session_free(struct AntlrParseSession *session);
+extern void antlr_session_free(struct AntlrSession *session);
 
 /*
  Computes the line (1-based) and the column (0-based, in Unicode code
@@ -528,9 +587,10 @@ extern const char *antlr_token_text_fallback(const struct AntlrToken *token, siz
 extern void antlr_string_free(char *text, size_t len);
 
 /*
- Sets the arena allocation limit in bytes for the parses that start
- after this call, for all grammars of the bundle. 0 removes the limit.
- A parse that goes above the limit ends with `ANTLR_PARSE_STATUS_FATAL`.
+ Sets the arena allocation limit in bytes for the `antlr_parse` and
+ `antlr_lex` calls that start after this call, for all grammars of the
+ bundle. 0 removes the limit. A call that goes above the limit ends with
+ `ANTLR_STATUS_FATAL`.
 
  Returns false and has no effect when the bundle was built without the
  `arena-allocation-limit` feature of `dbt-antlr-runtime`.

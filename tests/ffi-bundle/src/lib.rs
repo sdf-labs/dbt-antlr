@@ -6,6 +6,9 @@
 //!   recursion, error recovery).
 //! - `keywords`: the split `KeywordsLexer`/`KeywordsParser` grammar (a rule
 //!   with an argument, a token remapped to `EOF`, and an action that panics).
+//!   The lexer has a second mode, tokens on the hidden channel and on a
+//!   custom channel, an action that replaces the token text, and an action
+//!   that panics.
 //!
 //! `gen_grammars.sh` regenerates `src/generated`. `c_smoke_test.sh` links
 //! `c/smoke.c` with the static library of the bundle and runs the result, to

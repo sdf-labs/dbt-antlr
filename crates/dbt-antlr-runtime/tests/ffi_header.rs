@@ -67,6 +67,7 @@ fn header_declares_every_entry_point() {
         "antlr_grammar_lookup",
         "antlr_grammar_info",
         "antlr_parse",
+        "antlr_lex",
         "antlr_node_to_string_tree",
         "antlr_session_info",
         "antlr_session_free",

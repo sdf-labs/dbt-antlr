@@ -14,7 +14,7 @@ use crate::token::{CommonToken, Token};
 
 use super::grammar::AntlrGrammarInfo;
 use super::overlay::{AntlrToken, AntlrTreeNode};
-use super::session::{AntlrParseSession, AntlrSessionInfo};
+use super::session::{AntlrSession, AntlrSessionInfo};
 
 /// The type of [`antlr_abi_version`].
 pub type AbiVersionFn = unsafe extern "C" fn() -> u32;
@@ -23,15 +23,16 @@ pub type GrammarLookupFn = unsafe extern "C" fn(*const c_char, usize) -> i32;
 /// The type of [`antlr_grammar_info`].
 pub type GrammarInfoFn = unsafe extern "C" fn(i32) -> *const AntlrGrammarInfo;
 /// The type of [`antlr_parse`].
-pub type ParseEntryFn =
-    unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrParseSession;
+pub type ParseEntryFn = unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrSession;
+/// The type of [`antlr_lex`].
+pub type LexEntryFn = unsafe extern "C" fn(i32, u32, *const c_char, usize) -> *mut AntlrSession;
 /// The type of [`antlr_node_to_string_tree`].
 pub type NodeToStringTreeFn =
-    unsafe extern "C" fn(*const AntlrParseSession, *const AntlrTreeNode, *mut usize) -> *mut c_char;
+    unsafe extern "C" fn(*const AntlrSession, *const AntlrTreeNode, *mut usize) -> *mut c_char;
 /// The type of [`antlr_session_info`].
-pub type SessionInfoFn = unsafe extern "C" fn(*const AntlrParseSession) -> *const AntlrSessionInfo;
+pub type SessionInfoFn = unsafe extern "C" fn(*const AntlrSession) -> *const AntlrSessionInfo;
 /// The type of [`antlr_session_free`].
-pub type SessionFreeFn = unsafe extern "C" fn(*mut AntlrParseSession);
+pub type SessionFreeFn = unsafe extern "C" fn(*mut AntlrSession);
 /// The type of [`antlr_token_location`].
 pub type TokenLocationFn = unsafe extern "C" fn(*const AntlrToken, *mut u32, *mut i32) -> bool;
 /// The type of [`antlr_token_text_fallback`].
@@ -41,7 +42,7 @@ pub type StringFreeFn = unsafe extern "C" fn(*mut c_char, usize);
 /// The type of [`antlr_set_arena_allocation_limit`].
 pub type SetArenaAllocationLimitFn = unsafe extern "C" fn(usize) -> bool;
 
-// C code uses `AntlrParseSession` only through pointers, as an opaque type.
+// C code uses `AntlrSession` only through pointers, as an opaque type.
 #[allow(improper_ctypes)]
 unsafe extern "C" {
     /// Returns `ANTLR_ABI_VERSION` from the compiled bundle. A client compares
@@ -78,7 +79,28 @@ unsafe extern "C" {
         rule_index: u32,
         input: *const c_char,
         input_len: usize,
-    ) -> *mut AntlrParseSession;
+    ) -> *mut AntlrSession;
+
+    /// Lexes `input_len` bytes of UTF-8 at `input` with the lexer of a
+    /// grammar of the bundle, from the lexer mode with index `mode`.
+    /// `ANTLR_LEXER_DEFAULT_MODE` is the default mode of all lexers.
+    ///
+    /// The lexer recovers from input that it does not recognize, and reports
+    /// the errors in `AntlrSessionInfo::syntax_errors`. The session borrows
+    /// the input: keep the input valid and unchanged until
+    /// `antlr_session_free`.
+    ///
+    /// Returns a session that `antlr_session_free` must free. The status of
+    /// the session tells if the lexer produced tokens (see
+    /// `AntlrSessionInfo::tokens`). A NULL `input` is valid only when
+    /// `input_len` is 0. Returns NULL only when the lexer failed in an
+    /// unexpected way.
+    pub fn antlr_lex(
+        grammar_id: i32,
+        mode: u32,
+        input: *const c_char,
+        input_len: usize,
+    ) -> *mut AntlrSession;
 
     /// Formats the subtree at `node` in LISP form, for example
     /// `(s (e 1) <EOF>)`.
@@ -87,27 +109,29 @@ unsafe extern "C" {
     /// `antlr_string_free` must free. Returns NULL on failure, when a
     /// pointer is NULL, or when `session` has no parse tree.
     ///
-    /// `session` must be NULL or a live session from `antlr_parse`. `node`
-    /// must be NULL or a node of the parse tree of `session`. `out_len` must
-    /// be NULL or valid for writes.
+    /// `session` must be NULL or a live session from `antlr_parse` or
+    /// `antlr_lex`. `node` must be NULL or a node of the parse tree of
+    /// `session`. `out_len` must be NULL or valid for writes.
     pub fn antlr_node_to_string_tree(
-        session: *const AntlrParseSession,
+        session: *const AntlrSession,
         node: *const AntlrTreeNode,
         out_len: *mut usize,
     ) -> *mut c_char;
 
-    /// Returns the result of the parse of `session`. The result stays valid
-    /// until `antlr_session_free`. Returns NULL when `session` is NULL.
+    /// Returns the result of `session`. The result stays valid until
+    /// `antlr_session_free`. Returns NULL when `session` is NULL.
     ///
-    /// `session` must be NULL or a live session from `antlr_parse`.
-    pub fn antlr_session_info(session: *const AntlrParseSession) -> *const AntlrSessionInfo;
+    /// `session` must be NULL or a live session from `antlr_parse` or
+    /// `antlr_lex`.
+    pub fn antlr_session_info(session: *const AntlrSession) -> *const AntlrSessionInfo;
 
-    /// Frees a session, its parse tree, and its diagnostics. After this call,
-    /// all pointers into the session are dangling. A NULL `session` has no
-    /// effect.
+    /// Frees a session, its parse tree or its tokens, and its diagnostics.
+    /// After this call, all pointers into the session are dangling. A NULL
+    /// `session` has no effect.
     ///
-    /// `session` must be NULL or a live session from `antlr_parse`.
-    pub fn antlr_session_free(session: *mut AntlrParseSession);
+    /// `session` must be NULL or a live session from `antlr_parse` or
+    /// `antlr_lex`.
+    pub fn antlr_session_free(session: *mut AntlrSession);
 
     /// Computes the line (1-based) and the column (0-based, in Unicode code
     /// points) of the first character of `token`. A conjured token gets the
@@ -146,9 +170,10 @@ unsafe extern "C" {
     /// its length `len`.
     pub fn antlr_string_free(text: *mut c_char, len: usize);
 
-    /// Sets the arena allocation limit in bytes for the parses that start
-    /// after this call, for all grammars of the bundle. 0 removes the limit.
-    /// A parse that goes above the limit ends with `ANTLR_PARSE_STATUS_FATAL`.
+    /// Sets the arena allocation limit in bytes for the `antlr_parse` and
+    /// `antlr_lex` calls that start after this call, for all grammars of the
+    /// bundle. 0 removes the limit. A call that goes above the limit ends with
+    /// `ANTLR_STATUS_FATAL`.
     ///
     /// Returns false and has no effect when the bundle was built without the
     /// `arena-allocation-limit` feature of `dbt-antlr-runtime`.
@@ -159,6 +184,7 @@ const _: AbiVersionFn = antlr_abi_version;
 const _: GrammarLookupFn = antlr_grammar_lookup;
 const _: GrammarInfoFn = antlr_grammar_info;
 const _: ParseEntryFn = antlr_parse;
+const _: LexEntryFn = antlr_lex;
 const _: NodeToStringTreeFn = antlr_node_to_string_tree;
 const _: SessionInfoFn = antlr_session_info;
 const _: SessionFreeFn = antlr_session_free;
@@ -171,8 +197,9 @@ const _: SetArenaAllocationLimitFn = antlr_set_arena_allocation_limit;
 ///
 /// # Safety
 ///
-/// `session` must be NULL or a live session from `antlr_parse`.
-pub unsafe fn session_info(session: *const AntlrParseSession) -> *const AntlrSessionInfo {
+/// `session` must be NULL or a live session from `antlr_parse` or
+/// `antlr_lex`.
+pub unsafe fn session_info(session: *const AntlrSession) -> *const AntlrSessionInfo {
     // SAFETY: The caller passes NULL or a live session.
     unsafe { session.as_ref() }.map_or(ptr::null(), |session| ptr::from_ref(session.info()))
 }
@@ -181,13 +208,14 @@ pub unsafe fn session_info(session: *const AntlrParseSession) -> *const AntlrSes
 ///
 /// # Safety
 ///
-/// `session` must be NULL or a live session from `antlr_parse`.
-pub unsafe fn session_free(session: *mut AntlrParseSession) {
+/// `session` must be NULL or a live session from `antlr_parse` or
+/// `antlr_lex`.
+pub unsafe fn session_free(session: *mut AntlrSession) {
     if session.is_null() {
         return;
     }
-    // SAFETY: The caller passes a live session, which `antlr_parse` allocated
-    // with `Box::into_raw`.
+    // SAFETY: The caller passes a live session, which `antlr_parse` or
+    // `antlr_lex` allocated with `Box::into_raw`.
     let session = unsafe { Box::from_raw(session) };
     // A panic must not unwind into C. Forget the payload, because its drop
     // can also panic.
@@ -200,18 +228,24 @@ pub unsafe fn session_free(session: *mut AntlrParseSession) {
 ///
 /// # Safety
 ///
-/// `session` must be NULL or a live session from `antlr_parse`. `node` must
-/// be NULL or a node of the parse tree of `session`. `out_len` must be NULL
-/// or valid for writes.
+/// `session` must be NULL or a live session from `antlr_parse` or
+/// `antlr_lex`. `node` must be NULL or a node of the parse tree of
+/// `session`. `out_len` must be NULL or valid for writes.
 pub unsafe fn node_to_string_tree(
-    session: *const AntlrParseSession,
+    session: *const AntlrSession,
     node: *const AntlrTreeNode,
     out_len: *mut usize,
 ) -> *mut c_char {
     // SAFETY: The caller passes NULL or a live session.
-    let Some(grammar) = unsafe { session.as_ref() }.and_then(AntlrParseSession::grammar) else {
+    let Some(session) = (unsafe { session.as_ref() }) else {
         return ptr::null_mut();
     };
+    let Some(grammar) = session.grammar() else {
+        return ptr::null_mut();
+    };
+    if session.info().root.is_null() {
+        return ptr::null_mut();
+    }
     if node.is_null() || out_len.is_null() {
         return ptr::null_mut();
     }

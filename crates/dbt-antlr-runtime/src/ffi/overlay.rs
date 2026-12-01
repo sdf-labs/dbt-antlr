@@ -32,8 +32,14 @@ pub const ANTLR_CHILDREN_INLINE_SLOTS: usize = 3;
 pub const ANTLR_TOKEN_TYPE_BITS: u32 = 22;
 /// The token type of the EOF token.
 pub const ANTLR_TOKEN_EOF: i32 = -1;
+/// The channel of the tokens that a lexer emits by default.
+pub const ANTLR_TOKEN_DEFAULT_CHANNEL: i32 = 0;
+/// The channel of the tokens of a `-> channel(HIDDEN)` lexer rule.
+pub const ANTLR_TOKEN_HIDDEN_CHANNEL: i32 = 1;
+/// The index of the default mode of a lexer, for `antlr_lex`.
+pub const ANTLR_LEXER_DEFAULT_MODE: u32 = 0;
 
-/// A token of the parse tree (the runtime type `CommonToken`).
+/// A token of a parse tree or a token list (the runtime type `CommonToken`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct AntlrToken {
@@ -148,8 +154,11 @@ pub struct AntlrTreeNode {
 }
 
 const _: () = {
+    use crate::lexer::LEXER_DEFAULT_MODE;
     use crate::rule_context::EmptyNodeKind;
-    use crate::token::{CommonToken, TOKEN_EOF, TOKEN_TYPE_BITS};
+    use crate::token::{
+        CommonToken, TOKEN_DEFAULT_CHANNEL, TOKEN_EOF, TOKEN_HIDDEN_CHANNEL, TOKEN_TYPE_BITS,
+    };
     use crate::tree::{
         NodeChildren, ParserRuleContextCommon, TerminalNode, TreeNode, MAX_INLINE_CHILDREN,
     };
@@ -166,6 +175,9 @@ const _: () = {
     assert!(ANTLR_CHILDREN_INLINE_SLOTS == MAX_INLINE_CHILDREN);
     assert!(ANTLR_TOKEN_TYPE_BITS == TOKEN_TYPE_BITS);
     assert!(ANTLR_TOKEN_EOF == TOKEN_EOF);
+    assert!(ANTLR_TOKEN_DEFAULT_CHANNEL == TOKEN_DEFAULT_CHANNEL);
+    assert!(ANTLR_TOKEN_HIDDEN_CHANNEL == TOKEN_HIDDEN_CHANNEL);
+    assert!(ANTLR_LEXER_DEFAULT_MODE as usize == LEXER_DEFAULT_MODE);
 
     assert!(size_of::<AntlrToken>() == size_of::<Tok>());
     assert!(align_of::<AntlrToken>() == align_of::<Tok>());
