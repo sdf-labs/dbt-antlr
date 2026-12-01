@@ -1,7 +1,7 @@
-// Generated from WidenedTrust.g4 by dbt-antlr 0.13
+// Generated from WidenedTrust.g4 by dbt-antlr 0.14
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
-dbt_antlr_runtime::check_version!("0","13");
+dbt_antlr_runtime::check_version!("0","14");
 pub const WidenedTrust_A:i32=1; 
 pub const WidenedTrust_B:i32=2; 
 pub const WidenedTrust_C:i32=3; 
