@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.13.0...dbt-antlr-codegen-v0.14.0) - 2026-12-01
+
+### Added
+
+- *(codegen)* show the version in --help and add -V/--version ([#157](https://github.com/sdf-labs/dbt-antlr/pull/157))
+
+### Other
+
+- stamp generated files with the dbt-antlr version ([#155](https://github.com/sdf-labs/dbt-antlr/pull/155))
+
 ## [0.13.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.12.0...dbt-antlr-codegen-v0.13.0) - 2026-12-01
 
 ### Added
