@@ -172,8 +172,8 @@ fn quiet_prints_only_the_errors() {
 fn help_text_lists_the_static_lexer_dfa_flag() {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let error = cli::run(&["--help".to_owned()], &mut stdout, &mut stderr)
-        .expect_err("--help prints the usage and stops");
+    cli::run(&["--help".to_owned()], &mut stdout, &mut stderr).expect("--help prints the usage");
+    let usage = String::from_utf8(stdout).expect("usage is UTF-8");
     for flag in [
         "--static-lexer-dfa",
         "--static-parser-dfa",
@@ -182,10 +182,7 @@ fn help_text_lists_the_static_lexer_dfa_flag() {
         "--profile-decisions",
         "-q, --quiet",
     ] {
-        assert!(
-            error.to_string().contains(flag),
-            "usage lists {flag}: {error}"
-        );
+        assert!(usage.contains(flag), "usage lists {flag}: {usage}");
     }
 }
 

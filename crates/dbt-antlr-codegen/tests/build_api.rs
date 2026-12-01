@@ -55,9 +55,20 @@ fn generates_the_same_files_as_the_emission_api() {
 
 #[test]
 fn missing_out_dir_is_a_config_error() {
-    // `cargo test` does not set OUT_DIR, so generation without an explicit
-    // output directory must fail with the configuration error here.
-    assert!(std::env::var_os("OUT_DIR").is_none());
+    // This package has a build script, so cargo sets OUT_DIR for the test
+    // run. Run this test again in a child process without OUT_DIR.
+    if std::env::var_os("OUT_DIR").is_some() {
+        let test = "missing_out_dir_is_a_config_error";
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary path"))
+            .args([test, "--exact", "--test-threads=1"])
+            .env_remove("OUT_DIR")
+            .output()
+            .expect("the test binary runs");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        assert!(stdout.contains("1 passed"), "{stdout}");
+        return;
+    }
     let grammar = grammars_dir().join("CSV.g4");
     let result = Config::new(&grammar).generate();
     assert!(matches!(result, Err(EmitError::Config(_))));

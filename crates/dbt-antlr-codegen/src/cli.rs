@@ -41,12 +41,19 @@
 //!   -q, --quiet                   print only error diagnostics on stderr: no warnings
 //!                                 and no transform notes (the summary line stays)
 //!   -v, --verbose                 show full --explain details
+//!   -h, --help                    print this help with the version and exit
+//!   -V, --version                 print the version and exit
 //! ```
 
 use std::io::Write;
 use std::path::PathBuf;
 
 use miette::{Context as _, IntoDiagnostic as _};
+
+const VERSION_LINE: &str = concat!(
+    "dbt-antlr-codegen ",
+    env!("DBT_ANTLR_CODEGEN_BUILD_VERSION")
+);
 
 const USAGE: &str = "\
 usage: dbt-antlr-codegen [OPTIONS] <grammar.g4>
@@ -86,7 +93,17 @@ usage: dbt-antlr-codegen [OPTIONS] <grammar.g4>
   -q, --quiet                   print only error diagnostics on stderr: no warnings
                                 and no transform notes (the summary line stays)
   -v, --verbose                 show full --explain details
+  -h, --help                    print this help with the version and exit
+  -V, --version                 print the version and exit
 ";
+
+/// What the command line asks for.
+#[derive(Debug)]
+enum Command {
+    Run(Box<CliArgs>),
+    Help,
+    Version,
+}
 
 /// Parsed command line.
 #[derive(Debug)]
@@ -129,7 +146,7 @@ enum ExplainInput {
     Batch(PathBuf),
 }
 
-fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<CliArgs> {
+fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Command> {
     let mut grammar = None;
     let mut out_dir = PathBuf::from(".");
     let mut lib_dirs = Vec::new();
@@ -233,7 +250,8 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<CliArg
             "--strict" => strict = true,
             "-q" | "--quiet" => quiet = true,
             "-v" | "--verbose" => verbose = true,
-            "-h" | "-help" | "--help" => return Err(miette::miette!("{USAGE}")),
+            "-h" | "-help" | "--help" => return Ok(Command::Help),
+            "-V" | "--version" => return Ok(Command::Version),
             _ if arg.starts_with("-D") => ignored.push(arg),
             _ if arg.starts_with('-') && arg.len() > 1 => {
                 miette::bail!("unknown option {arg}\n{USAGE}");
@@ -286,7 +304,7 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<CliArg
             "expected at most one --explain-file or --explain-batch reading from stdin (-)\n{USAGE}"
         );
     }
-    Ok(CliArgs {
+    Ok(Command::Run(Box::new(CliArgs {
         grammar,
         out_dir,
         lib_dirs,
@@ -310,7 +328,7 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<CliArg
         strict,
         quiet,
         verbose,
-    })
+    })))
 }
 
 fn value_after(option: &str, args: &[String], index: &mut usize) -> miette::Result<String> {
@@ -341,7 +359,11 @@ pub fn run(
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> miette::Result<()> {
-    let cli = parse_args(args, stderr)?;
+    let cli = match parse_args(args, stderr)? {
+        Command::Run(cli) => cli,
+        Command::Help => return write!(stdout, "{VERSION_LINE}\n\n{USAGE}").into_diagnostic(),
+        Command::Version => return writeln!(stdout, "{VERSION_LINE}").into_diagnostic(),
+    };
     if cli.has_explain() {
         return run_explain(&cli, stdout, stderr);
     }
@@ -630,14 +652,78 @@ fn run_explain(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_args;
+    use super::{Command, parse_args};
 
-    fn parse(args: &[&str]) -> miette::Result<super::CliArgs> {
+    fn parse_command(args: &[&str]) -> miette::Result<Command> {
         let mut stderr = Vec::new();
         parse_args(
             &args.iter().map(ToString::to_string).collect::<Vec<_>>(),
             &mut stderr,
         )
+    }
+
+    fn parse(args: &[&str]) -> miette::Result<super::CliArgs> {
+        match parse_command(args)? {
+            Command::Run(cli) => Ok(*cli),
+            command => panic!("expected a run, got {command:?}"),
+        }
+    }
+
+    fn run(args: &[&str]) -> String {
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        super::run(
+            &args.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            &mut stdout,
+            &mut stderr,
+        )
+        .expect("the run succeeds");
+        assert!(stderr.is_empty(), "nothing on stderr");
+        String::from_utf8(stdout).expect("stdout is UTF-8")
+    }
+
+    #[test]
+    fn version_flags_print_one_version_line() {
+        let expected = format!(
+            "dbt-antlr-codegen {}\n",
+            env!("DBT_ANTLR_CODEGEN_BUILD_VERSION")
+        );
+        assert_eq!(run(&["--version"]), expected);
+        assert_eq!(run(&["-V", "T.g4"]), expected);
+    }
+
+    #[test]
+    fn help_starts_with_the_version_line() {
+        for flag in ["-h", "-help", "--help"] {
+            let help = run(&[flag]);
+            let (header, usage) = help.split_once("\n\n").expect("a header line");
+            assert_eq!(header, super::VERSION_LINE);
+            assert_eq!(usage, super::USAGE);
+        }
+    }
+
+    #[test]
+    fn the_build_version_starts_with_a_release_version() {
+        let version = env!("DBT_ANTLR_CODEGEN_BUILD_VERSION");
+        let (release, _) = version.split_once('-').unwrap_or((version, ""));
+        let parts = release.split('.').collect::<Vec<_>>();
+        assert_eq!(parts.len(), 3, "{version}");
+        assert!(
+            parts
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
+            "{version}"
+        );
+    }
+
+    #[test]
+    fn an_explain_input_can_look_like_a_flag() {
+        let cli =
+            parse(&["--static-dfa-only", "--explain", "--version", "T.g4"]).expect("flags parse");
+        assert_eq!(
+            cli.explain,
+            vec![super::ExplainInput::Text("--version".to_owned())]
+        );
     }
 
     #[test]
@@ -807,8 +893,11 @@ mod tests {
     fn define_options_are_ignored_with_a_warning() {
         let mut stderr = Vec::new();
         let args = vec!["-Dlanguage=Rust".to_owned(), "T.g4".to_owned()];
-        let cli = parse_args(&args, &mut stderr).expect("-D option parses");
-        assert_eq!(cli.grammar, std::path::PathBuf::from("T.g4"));
+        let command = parse_args(&args, &mut stderr).expect("-D option parses");
+        assert!(
+            matches!(&command, Command::Run(cli) if cli.grammar == std::path::Path::new("T.g4")),
+            "{command:?}"
+        );
         let warning = String::from_utf8(stderr).expect("warning is utf-8");
         assert!(warning.contains("ignoring option -Dlanguage=Rust"));
     }
