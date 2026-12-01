@@ -32,8 +32,9 @@ g4-parser, then dbt-antlr-codegen).
 3. The same workflow run regenerates the checked-in recognizers (the
    `dbt-antlr-g4-parser` front-end, the runtime test goldens, and
    `tests/ffi-bundle`) on the release branch and commits any diff. The version
-   bump changes the `check_version!` stamps in freshly generated recognizers,
-   so this step keeps the version, the stamps, and the checked-in files
+   bump changes the `check_version!` stamps and the `Generated ... by
+   dbt-antlr <major>.<minor>` header lines in freshly generated recognizers, so this
+   step keeps the version, the stamps, and the checked-in files
    synchronized when the release PR merges.
 4. Wait for the checks on the release PR before merging. GitHub does not
    run `pull_request` workflows on PRs opened by `GITHUB_TOKEN`

@@ -7,16 +7,16 @@ for SQL-like languages.
 
 - `crates/dbt-antlr-codegen` — the tool: `.g4` loading, semantics, ATN
   construction, and code generation. The emission layer (`src/emission/`) renders
-  recognizers for the `dbt-antlr-runtime` runtime from a minijinja template that
-  mirrors the Java tool's `Rust.stg`; the `dbt-antlr-codegen` binary is the
-  Java-tool-like command line (`-o`, `-lib`, `-visitor`, `-no-listener`).
+  recognizers for the `dbt-antlr-runtime` runtime from minijinja templates
+  (`templates/dbt/`); the `dbt-antlr-codegen` binary is the command line
+  (`-o`, `-lib`, `-visitor`, `-no-listener`, `--ffi`, ...).
 - `crates/dbt-antlr-g4-parser` — the `.g4` grammar front-end.
 - `crates/dbt-antlr-runtime` — our ANTLR4 runtime for Rust, plus the optional
   C ABI (`src/ffi/`, `include/antlr.h`, behind `features = ["ffi"]`) over
   parse trees and token lists for shared libraries and foreign-language
   bindings.
-- `tests/runtime-testsuite` — harness and vendored post-rendered corpus for the
-  official ANTLR runtime conformance suite.
+- `tests/runtime-testsuite` — harness and vendored post-rendered corpus of the
+  ANTLR runtime conformance suite.
 - `tests/ffi-bundle` — a multi-grammar FFI bundle of test grammars, for the
   C ABI tests.
 
@@ -33,8 +33,8 @@ BSD-3-Clause licensed:
   Parr and contributors) — the original parser generator and the definition of
   the semantics this toolchain reimplements. Our runtime crate is a fork of the
   [dbt-antlr-runtime fork](https://github.com/sdf-labs/antlr4) of ANTLR 4, and our
-  conformance testing uses the official ANTLR runtime test suite and `.interp`
-  fixtures produced by the official Java tool.
+  conformance tests started from the ANTLR runtime test suite and its `.interp`
+  fixtures.
 - **[antlr4rust](https://github.com/rrevenantt/antlr4rust)** (Konstantin
   Anisimov, Alex Snaps, and contributors) — the original ANTLR4 runtime for
   Rust, from which the `dbt-antlr-runtime` runtime crate descends (see

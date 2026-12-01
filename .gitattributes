@@ -1,3 +1,8 @@
 # The repo is full of byte-exact fixtures (goldens, .interp files, insta
 # snapshots); always check text out with LF, even on Windows.
 * text=auto eol=lf
+
+# Checked-in generator output: collapse it in GitHub diffs and exclude it from
+# the language statistics.
+**/src/generated/** linguist-generated=true
+**/tests/gen/** linguist-generated=true

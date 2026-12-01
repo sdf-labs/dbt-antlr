@@ -12,7 +12,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::emission::lexer_factory::ANTLR_VERSION;
 use crate::emission::model::{
     ListenerFileContext, ListenerFileModel, NamedActionsModel, VisitorFileContext, VisitorFileModel,
 };
@@ -47,7 +46,6 @@ pub(crate) fn build_tree_walk_file_contexts(
     let named_actions = collect_unscoped_named_actions(unit);
     let listener_file = ListenerFileModel {
         grammar_file_name: grammar_file_name.to_owned(),
-        antlr_version: ANTLR_VERSION.to_owned(),
         grammar_name: grammar_name.to_owned(),
         parser_name: recognizer_name(grammar_name),
         listener_names: listener_names.clone(),
@@ -55,7 +53,6 @@ pub(crate) fn build_tree_walk_file_contexts(
     };
     let visitor_file = VisitorFileModel {
         grammar_file_name: grammar_file_name.to_owned(),
-        antlr_version: ANTLR_VERSION.to_owned(),
         grammar_name: grammar_name.to_owned(),
         parser_name: recognizer_name(grammar_name),
         visitor_names: listener_names,

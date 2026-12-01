@@ -1,49 +1,66 @@
 # dbt-antlr-runtime
-[![Crate](https://flat.badgen.net/crates/v/dbt-antlr-runtime)](https://crates.io/crates/dbt-antlr-runtime/0.1.0)
-[![docs](https://flat.badgen.net/badge/docs.rs/v2.0.0)](https://docs.rs/dbt-antlr-runtime/0.1.0)
 
+[![Crate](https://flat.badgen.net/crates/v/dbt-antlr-runtime)](https://crates.io/crates/dbt-antlr-runtime)
+[![docs](https://flat.badgen.net/badge/docs.rs/dbt-antlr-runtime)](https://docs.rs/dbt-antlr-runtime)
 
-> **NOTE**:
->
-> This is dbt Lab's fork of the
-> [antlr4rust](https://github.com/antlr4rust/antlr4) runtime for Rust
-> programming language, intended for use in
-> [dbt-fusion](https://github.com/dbt-labs/dbt-fusion) and other dbt projects.
-> Everything here is UNDER CONSTRUCTION, and subject to change. Specifically, as
-> of version 0.1.0, all documentations are outdated and will be updated in the
-> future. Please reach out to us if you want to use or contribute to this
-> project, and we will be happy to help you get started.
+The runtime library for the lexers and parsers that
+[`dbt-antlr-codegen`](https://crates.io/crates/dbt-antlr-codegen) generates
+from ANTLR v4 grammars. It contains the token streams, the ATN simulators,
+the arena-allocated parse trees, and the listener and visitor support that the
+generated code needs.
 
-## ANTLR4 Tool(parser generator)
+## Usage
 
-Can be built using maven, or downloaded from [github.com/sdf-labs/antlr4](https://github.com/sdf-labs/dbt-antlr/releases/)
+Generate the recognizers with `dbt-antlr-codegen`, either from a build script
+or with the command line tool. See the
+[`dbt-antlr-codegen` README](https://crates.io/crates/dbt-antlr-codegen) for
+all options.
 
-### Usage
-
-You should use the ANTLR4 "tool" to generate a parser, that will use the ANTLR 
-runtime located here. You can run it with the following command:
-```bash
-dbt-antlr -Dlanguage=Rust MyGrammar.g4
-```
-For a full list of antlr4 tool options, please visit the 
-[tool documentation page](https://github.com/antlr/antlr4/blob/master/doc/tool-options.md).
-
-You can also see [build.rs](build.rs) as an example of `build.rs` configuration 
-to rebuild parser automatically if grammar file was changed.
-
-Then add following to `Cargo.toml` of the crate from which generated parser 
-is going to be used:
-```toml 
+```toml
 [dependencies]
-dbt-antlr-runtime = "0.1.0"
+dbt-antlr-runtime = "0.12"
+
+[build-dependencies]
+dbt-antlr-codegen = { version = "0.12", default-features = false, features = ["generator"] }
 ```
-  
 
-  
-## Licence
+```rust,no_run
+// build.rs
+fn main() {
+    dbt_antlr_codegen::Config::new("grammar/MyGrammar.g4")
+        .generate()
+        .expect("grammar generation failed");
+}
+```
 
-BSD 3-clause. 
-Unless you explicitly state otherwise, 
-any contribution intentionally submitted for inclusion in this project by you
-shall be licensed as above, without any additional terms or conditions.
+Or install the command and generate the files once:
 
+```bash
+cargo install dbt-antlr-codegen
+dbt-antlr-codegen -o src/generated -visitor MyGrammar.g4
+```
+
+## Version compatibility
+
+Each generated recognizer contains a `check_version!` stamp that names the
+runtime version that `dbt-antlr-codegen` was built against. The stamp accepts a
+runtime with the same major version and the same or a later minor version.
+If the check fails, the build stops with a compile-time error. Update the
+runtime dependency or generate the parser again.
+
+## Features
+
+- `ffi` — a C ABI over parse trees and token lists (`src/ffi/`,
+  `include/antlr.h`), for shared libraries and bindings in other languages.
+  Generate the grammar descriptions with `dbt-antlr-codegen --ffi`.
+- `recursion-limit` — a limit on the parser rule recursion depth.
+- `arena-allocation-limit` — a limit on the size of the parse tree arena.
+- `perf-counters` — counters for profiling. Do not use this feature in
+  production builds.
+
+## License
+
+BSD 3-clause. See [`LICENSE.txt`](LICENSE.txt).
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in this project by you shall be licensed as above,
+without any additional terms or conditions.

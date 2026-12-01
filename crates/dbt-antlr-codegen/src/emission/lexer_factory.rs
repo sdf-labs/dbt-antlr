@@ -17,10 +17,6 @@ use crate::grammar::atn::{CompiledLexer, encode_lexer_atn};
 use crate::grammar::model::{Block, ElementKind, GrammarUnit, RecognizerModel, Rule};
 use std::fmt::Write as _;
 
-/// Version string the generated `fileHeader` comment reports; matches the
-/// `Tool.VERSION` of the dbt ANTLR fork that produced the golden files.
-pub(crate) const ANTLR_VERSION: &str = "4.13.2";
-
 /// Reserved words of `RustTarget`; `escapeIfNeeded` appends `_`.
 const RUST_RESERVED_WORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
@@ -127,7 +123,6 @@ pub(crate) fn build_lexer_file_context(
     LexerFileContext {
         lexer_file: OutputFileModel {
             grammar_file_name: grammar_file_name.to_owned(),
-            antlr_version: ANTLR_VERSION.to_owned(),
         },
         lexer,
         named_actions: collect_named_actions(unit, "lexer"),

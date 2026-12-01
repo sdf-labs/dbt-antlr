@@ -1,4 +1,4 @@
-// Generated from CSV.g4 by ANTLR 4.13.2
+// Generated from CSV.g4 by dbt-antlr 0.13
 use dbt_antlr_runtime::token::{CommonToken, Token};
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::tree::*;

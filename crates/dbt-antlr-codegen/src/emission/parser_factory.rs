@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::emission::action_translator::{ActionScope, LabelDef, split_action, translate_action};
 use crate::emission::lexer_factory::{
-    ANTLR_VERSION, capitalize, collect_named_actions, escape_if_needed, rule_context_struct_name,
+    capitalize, collect_named_actions, escape_if_needed, rule_context_struct_name,
     target_string_literal_from_string, token_constants, translate_literal_names,
     translate_symbolic_names,
 };
@@ -121,7 +121,6 @@ pub(crate) fn build_parser_file_context(
     Ok(ParserFileContext {
         file: ParserFileModel {
             grammar_file_name: grammar_file_name.to_owned(),
-            antlr_version: ANTLR_VERSION.to_owned(),
             grammar_name: grammar_name.to_owned(),
             gen_listener,
             gen_visitor,

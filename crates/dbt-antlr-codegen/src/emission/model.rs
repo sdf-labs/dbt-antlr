@@ -40,10 +40,6 @@ pub struct LexerFileContext {
 pub struct OutputFileModel {
     /// Grammar file name as shown in the `fileHeader` comment.
     pub grammar_file_name: String,
-    /// Version string of the Java tool the templates imitate
-    /// (`Tool.VERSION` of the dbt fork).
-    #[serde(rename = "ANTLRVersion")]
-    pub antlr_version: String,
 }
 
 /// Named actions (`@header`, `@members`, ...) spliced into the output.
@@ -124,8 +120,6 @@ pub struct ListenerFileContext {
 #[serde(rename_all = "camelCase")]
 pub struct ListenerFileModel {
     pub grammar_file_name: String,
-    #[serde(rename = "ANTLRVersion")]
-    pub antlr_version: String,
     pub grammar_name: String,
     /// Recognizer name, for example `CSVParser`.
     pub parser_name: String,
@@ -154,8 +148,6 @@ pub struct VisitorFileContext {
 #[serde(rename_all = "camelCase")]
 pub struct VisitorFileModel {
     pub grammar_file_name: String,
-    #[serde(rename = "ANTLRVersion")]
-    pub antlr_version: String,
     pub grammar_name: String,
     /// Recognizer name, for example `CSVParser`.
     pub parser_name: String,
@@ -240,8 +232,6 @@ pub struct ParserFileContext {
 #[serde(rename_all = "camelCase")]
 pub struct ParserFileModel {
     pub grammar_file_name: String,
-    #[serde(rename = "ANTLRVersion")]
-    pub antlr_version: String,
     /// Grammar name (`CSV`), used for the listener/visitor `use` lines and
     /// the `TreeWalker` name.
     pub grammar_name: String,
@@ -881,8 +871,6 @@ pub struct LexerModel {
 #[serde(rename_all = "camelCase")]
 pub struct FfiFileContext {
     pub grammar_file_name: String,
-    #[serde(rename = "ANTLRVersion")]
-    pub antlr_version: String,
     /// Grammar name (`CSV`), as [`ParserFileModel::grammar_name`].
     pub grammar_name: String,
     /// Parser recognizer name, for example `CSVParser`.
