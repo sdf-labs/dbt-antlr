@@ -219,6 +219,7 @@ pub struct LexerATNConfig<'ephemeral> {
                                   // passed_through_non_greedy_decision: bool,
 }
 
+const _: () = assert!(align_of::<LexerActionExecutor<'static>>() >= 2);
 impl Debug for LexerATNConfig<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), Error> {
         f.write_fmt(format_args!(

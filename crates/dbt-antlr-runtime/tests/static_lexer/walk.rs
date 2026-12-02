@@ -10,7 +10,7 @@
 //! must match exactly. A deterministic fragment fuzzer makes the escape
 //! edges fire often; per-grammar assertions on the escape and restart
 //! counters keep the differential honest.
-#![cfg(feature = "static-dfa-build")]
+#![cfg(all(feature = "static-dfa-build", not(target_family = "wasm")))]
 
 use std::any::Any;
 use std::borrow::Cow;

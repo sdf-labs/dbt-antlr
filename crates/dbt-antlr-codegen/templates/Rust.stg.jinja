@@ -727,7 +727,7 @@ ANTLRError::no_alt(&mut {{ self() }}.base)
 {%- endmacro -%}
 {#- Produces smaller code only when bits.tokens contains more than two items. -#}
 {%- macro bitsetBitfieldComparison(s, bits, parser) -%}
-({{ testShiftInRange(offsetShift(s.varName, bits.shift)) }} && ((1usize << {{ offsetShift(s.varName, bits.shift) }}) & {{ bits.calculated }}) != 0)
+({{ testShiftInRange(offsetShift(s.varName, bits.shift)) }} && ((1u64 << {{ offsetShift(s.varName, bits.shift) }}) & {{ bits.calculated }}) != 0)
 {%- endmacro -%}
 {#- Subtracts a nonzero offset from the shift amount. -#}
 {%- macro offsetShift(shiftAmount, offset) -%}

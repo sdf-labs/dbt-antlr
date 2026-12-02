@@ -30,9 +30,10 @@
 //! [`empty_delta_ns`] and [`probe_pair_ns`] are the two constants that takes,
 //! and they are not the same number. See their docs.
 //!
-//! `tsc` is x86-64 only. Elsewhere it falls back to `cpu`.
+//! `tsc` is x86-64 only. Other non-Wasm targets fall back to `cpu`. On Wasm
+//! targets, this module always compiles to the no-op implementation.
 
-#[cfg(feature = "perf-counters")]
+#[cfg(all(feature = "perf-counters", not(target_family = "wasm")))]
 mod enabled {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::LazyLock;
@@ -232,7 +233,7 @@ mod enabled {
     }
 }
 
-#[cfg(not(feature = "perf-counters"))]
+#[cfg(not(all(feature = "perf-counters", not(target_family = "wasm"))))]
 mod enabled {
     //! The same surface with nothing behind it. Every function is
     //! `#[inline(always)]` and empty, and [`Accumulator`] is zero-sized, so a
@@ -317,5 +318,6 @@ pub use enabled::*;
 /// branch folds away with it.
 #[inline(always)]
 pub fn collecting() -> bool {
-    cfg!(feature = "perf-counters") && !matches!(clock(), Clock::Off)
+    cfg!(all(feature = "perf-counters", not(target_family = "wasm")))
+        && !matches!(clock(), Clock::Off)
 }

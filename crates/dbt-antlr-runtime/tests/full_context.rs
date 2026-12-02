@@ -15,8 +15,11 @@ mod gen {
     pub mod loopvetoparser;
 }
 
+#[cfg(not(target_family = "wasm"))]
 use std::sync::mpsc;
+#[cfg(not(target_family = "wasm"))]
 use std::thread;
+#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
@@ -28,25 +31,34 @@ use dbt_antlr_runtime::{Arena, InputStream};
 use crate::gen::loopvetolexer::LoopVetoLexer;
 use crate::gen::loopvetoparser::LoopVetoParser;
 
+fn parse_send_inline(input: &str) -> Result<String, String> {
+    Arena::with(|arena| {
+        let lexer = LoopVetoLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(input));
+        let mut parser = LoopVetoParser::new(arena, CommonTokenStream::new(lexer));
+        parser
+            .send()
+            .map(|tree| string_tree(tree, parser.get_rule_names()))
+            .map_err(|error| format!("{error:?}"))
+    })
+}
+
 /// Parses `input` with `send` as the parse entry. The parse runs on a separate
 /// thread, so that a prediction that does not stop fails the test.
+#[cfg(not(target_family = "wasm"))]
 fn parse_send(input: &'static str) -> String {
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {
-        let tree = Arena::with(|arena| {
-            let lexer = LoopVetoLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(input));
-            let mut parser = LoopVetoParser::new(arena, CommonTokenStream::new(lexer));
-            parser
-                .send()
-                .map(|tree| string_tree(tree, parser.get_rule_names()))
-                .map_err(|error| format!("{error:?}"))
-        });
-        let _ = sender.send(tree);
+        let _ = sender.send(parse_send_inline(input));
     });
     match receiver.recv_timeout(Duration::from_secs(10)) {
         Ok(tree) => tree.unwrap_or_else(|error| panic!("{input:?}: {error}")),
         Err(_) => panic!("{input:?}: the prediction did not stop"),
     }
+}
+
+#[cfg(target_family = "wasm")]
+fn parse_send(input: &'static str) -> String {
+    parse_send_inline(input).unwrap_or_else(|error| panic!("{input:?}: {error}"))
 }
 
 #[test]

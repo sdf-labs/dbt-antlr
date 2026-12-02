@@ -410,7 +410,7 @@ where
 		recog.base.set_state(138);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		while (((_la) & !0x3f) == 0 && ((1usize << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT {
+		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT {
 			{
 			{
 			recog.base.set_state(135);
@@ -1721,7 +1721,7 @@ where
 		recog.base.set_state(274);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		while (((_la) & !0x3f) == 0 && ((1usize << _la) & 7405574) != 0) {
+		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405574) != 0) {
 			{
 			{
 			recog.base.set_state(271);
@@ -1888,7 +1888,7 @@ where
 		recog.base.set_state(282);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		if (((_la) & !0x3f) == 0 && ((1usize << _la) & 7405568) != 0) {
+		if (((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0) {
 			{
 			recog.base.set_state(281);
 			recog.ruleModifiers()?;
@@ -2480,7 +2480,7 @@ where
 			recog.base.set_state(350); 
 			recog.err_handler.sync(&mut recog.base)?;
 			_la = recog.base.input.la(1);
-			if !((((_la) & !0x3f) == 0 && ((1usize << _la) & 7405568) != 0)) {break}
+			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) {break}
 		}
 		}
 		})
@@ -2550,7 +2550,7 @@ where
 		{
 		recog.base.set_state(352);
 		_la = recog.base.input.la(1);
-		if { !((((_la) & !0x3f) == 0 && ((1usize << _la) & 7405568) != 0)) } {
+		if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) } {
 			recog.err_handler.recover_inline(&mut recog.base)?;
 		}
 		else {
@@ -3078,7 +3078,7 @@ where
 		        	recog.base.set_state(400); 
 		        	recog.err_handler.sync(&mut recog.base)?;
 		        	_la = recog.base.input.la(1);
-		        	if !((((_la) & !0x3f) == 0 && ((1usize << _la) & 2314) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1usize << (_la - 33)) & 147457) != 0)) {break}
+		        	if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2314) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) {break}
 		        }
 		        }}
 		    ANTLRv4Parser_SEMI |ANTLRv4Parser_RPAREN |ANTLRv4Parser_RARROW |ANTLRv4Parser_OR  => {
@@ -3154,7 +3154,7 @@ where
 		        recog.base.set_state(407);
 		        recog.err_handler.sync(&mut recog.base)?;
 		        _la = recog.base.input.la(1);
-		        if ((((_la - 40)) & !0x3f) == 0 && ((1usize << (_la - 40)) & 11) != 0) {
+		        if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 		        	{
 		        	recog.base.set_state(406);
 		        	recog.ebnfSuffix()?;
@@ -3170,7 +3170,7 @@ where
 		        recog.base.set_state(411);
 		        recog.err_handler.sync(&mut recog.base)?;
 		        _la = recog.base.input.la(1);
-		        if ((((_la - 40)) & !0x3f) == 0 && ((1usize << (_la - 40)) & 11) != 0) {
+		        if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 		        	{
 		        	recog.base.set_state(410);
 		        	recog.ebnfSuffix()?;
@@ -3686,7 +3686,7 @@ where
 		        	recog.base.set_state(462); 
 		        	recog.err_handler.sync(&mut recog.base)?;
 		        	_la = recog.base.input.la(1);
-		        	if !((((_la) & !0x3f) == 0 && ((1usize << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1usize << (_la - 33)) & 147457) != 0)) {break}
+		        	if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) {break}
 		        }
 		        }}
 		    ANTLRv4Parser_SEMI |ANTLRv4Parser_RPAREN |ANTLRv4Parser_OR |ANTLRv4Parser_POUND  => {
@@ -4186,7 +4186,7 @@ where
 		recog.base.set_state(516);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		if ((((_la - 40)) & !0x3f) == 0 && ((1usize << (_la - 40)) & 11) != 0) {
+		if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 			{
 			recog.base.set_state(515);
 			recog.blockSuffix()?;

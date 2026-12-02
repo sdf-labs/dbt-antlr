@@ -70,6 +70,9 @@
 //!   for `antlr_parse` calls that start after it. `antlr_lex` does not
 //!   apply the limit.
 
+#[cfg(not(target_pointer_width = "64"))]
+compile_error!("the `ffi` feature of `dbt-antlr-runtime` only supports 64-bit targets");
+
 mod abi;
 mod grammar;
 mod lex;

@@ -5,6 +5,7 @@
 
 use dbt_antlr_runtime::vocabulary::{Vocabulary, VocabularyImpl};
 use std::sync::Arc;
+#[cfg(not(target_family = "wasm"))]
 use std::thread;
 
 /// Test that Vocabulary trait object implements Send and Sync
@@ -35,6 +36,7 @@ fn test_vocabulary_impl_send_sync() {
 }
 
 /// Test cross-thread usage of Vocabulary
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn test_vocabulary_cross_thread() {
     let vocab = Arc::new(VocabularyImpl::from_token_names(&[
@@ -60,6 +62,7 @@ fn test_vocabulary_cross_thread() {
 }
 
 /// Test Vocabulary in lazy_static context
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn test_vocabulary_lazy_static() {
     use std::sync::LazyLock;
@@ -113,6 +116,7 @@ fn test_vocabulary_panic_safe() {
 }
 
 /// Test Vocabulary ownership transfer between threads
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn test_vocabulary_ownership_transfer() {
     let vocab = VocabularyImpl::from_token_names(&[Some("TRANSFER_TOKEN"), Some("EOF")]);

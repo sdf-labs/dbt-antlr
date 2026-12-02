@@ -176,6 +176,41 @@ jobs:
       - name: Run static dfa runtime conformance suite
         run: cargo run -p runtime-testsuite --color never -- --static-lexer-dfa --static-parser-dfa
 
+  wasm32:
+    name: wasm32 runtime check + test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Install stable toolchain with wasm32 targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,wasm32-wasip1
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm32
+
+      - name: Install wasmtime
+        uses: bytecodealliance/actions/wasmtime/setup@v1
+
+      - name: cargo check (wasm32-unknown-unknown)
+        env:
+          RUSTFLAGS: -D warnings
+        run: |
+          cargo check -p dbt-antlr-runtime --lib --target wasm32-unknown-unknown
+          cargo check -p dbt-antlr-runtime --lib --features "arena-allocation-limit,recursion-limit,atn-dump,static-dfa-build,perf-counters,stacker" --target wasm32-unknown-unknown
+
+      - name: cargo test (wasm32-wasip1)
+        env:
+          RUSTFLAGS: -D warnings
+          CARGO_TARGET_WASM32_WASIP1_RUNNER: wasmtime
+        run: |
+          cargo test -p dbt-antlr-runtime --target wasm32-wasip1
+          cargo test -p dbt-antlr-runtime --features "arena-allocation-limit,recursion-limit,atn-dump,static-dfa-build,perf-counters,stacker" --target wasm32-wasip1
+
   # Release PRs are opened by GITHUB_TOKEN, so they never trigger
   # pull_request workflows; the Release-plz workflow dispatches this
   # workflow onto the release branch instead. workflow_dispatch check runs
@@ -184,7 +219,7 @@ jobs:
   ci-status:
     name: ci status
     if: always() && github.event_name == 'workflow_dispatch'
-    needs: [quality, unittests, release-tests, bootstrap, runtime-testsuite]
+    needs: [quality, unittests, release-tests, bootstrap, runtime-testsuite, wasm32]
     runs-on: ubuntu-latest
     permissions:
       statuses: write

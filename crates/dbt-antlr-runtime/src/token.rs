@@ -246,13 +246,27 @@ pub struct CommonToken<'input> {
 const _: () = {
     use std::mem::offset_of;
 
-    assert!(size_of::<CommonToken<'static>>() == 24);
-    assert!(align_of::<CommonToken<'static>>() == 8);
     assert!(offset_of!(CommonToken<'static>, source) == 0);
-    assert!(offset_of!(CommonToken<'static>, type_and_channel) == 8);
-    assert!(offset_of!(CommonToken<'static>, start) == 12);
-    assert!(offset_of!(CommonToken<'static>, stop) == 16);
-    assert!(offset_of!(CommonToken<'static>, token_index) == 20);
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert!(size_of::<CommonToken<'static>>() == 24);
+        assert!(align_of::<CommonToken<'static>>() == 8);
+        assert!(offset_of!(CommonToken<'static>, type_and_channel) == 8);
+        assert!(offset_of!(CommonToken<'static>, start) == 12);
+        assert!(offset_of!(CommonToken<'static>, stop) == 16);
+        assert!(offset_of!(CommonToken<'static>, token_index) == 20);
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    {
+        assert!(size_of::<CommonToken<'static>>() == 20);
+        assert!(align_of::<CommonToken<'static>>() == 4);
+        assert!(offset_of!(CommonToken<'static>, type_and_channel) == 4);
+        assert!(offset_of!(CommonToken<'static>, start) == 8);
+        assert!(offset_of!(CommonToken<'static>, stop) == 12);
+        assert!(offset_of!(CommonToken<'static>, token_index) == 16);
+    }
 };
 
 impl<'input> CommonToken<'input> {
@@ -576,7 +590,10 @@ mod tests {
 
     #[test]
     fn test_common_token_size_and_lazy_line_index() {
+        #[cfg(target_pointer_width = "64")]
         assert_eq!(size_of::<CommonToken<'static>>(), 24);
+        #[cfg(target_pointer_width = "32")]
+        assert_eq!(size_of::<CommonToken<'static>>(), 20);
 
         let input_text = "alpha\nbeta は!\ngamma";
         Arena::with(|arena| {
