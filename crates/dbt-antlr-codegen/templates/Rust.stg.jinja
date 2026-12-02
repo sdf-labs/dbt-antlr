@@ -1,82 +1,60 @@
 {#-
 ======================================================================
-Rust.stg.jinja — minijinja port of the dbt ANTLR fork's `Rust.stg`
-(tool/resources/org/antlr/v4/tool/templates/codegen/Rust/Rust.stg).
+Rust.stg.jinja — minijinja template of the dbt emission layer.
 
-STG -> Jinja mapping conventions:
+Template conventions:
 
-  <x.y>                          ->  {{ x.y }}
-  <if(c)> ... <elseif(d)> ... <else> ... <endif>
-                                 ->  {% if c %} ... {% elif d %} ... {% else %} ... {% endif %}
-  <list:{x | body}; separator="s"> -> {% for x in list %}body{{ "s" if not loop.last }}{% endfor %}
-  <list; separator=", ", wrap, anchor>
-                                 ->  {{ list | wrap_list(", ", <start-col>, "<indent>", <anchor-col>) }}
-                                     (replicates ST4 AutoIndentWriter wrapping at the
-                                      ANTLR line width of 72 columns)
-  <list:{x | body}; wrap>        ->  {% for x in list %}{{ ST_WRAP }}body{% endfor %}
-                                     (wrap without anchor: the mark becomes a newline
-                                      plus the line's indentation at column >= 72)
-  <RustTypeMap.(t)>              ->  {{ rust_type(t) }}
-  <rustTypeInitMap.(t)>          ->  {{ rust_type_init(t) }}
-  <name; format="cap">           ->  {{ name | cap }}
-  <Name(args)>                   ->  {{ Name(args) }}  (macro call)
+  attribute access               ->  {{ x.y }}
+  conditional                    ->  {% if c %} ... {% elif d %} ... {% else %} ... {% endif %}
+  separator loop                 ->  {% for x in list %}body{{ "s" if not loop.last }}{% endfor %}
+  wrapping list                  ->  {{ list | wrap_list(", ", <start-col>, "<indent>", <anchor-col>) }}
+                                     (wraps at the line width of 72 columns and pads
+                                      the wrapped lines to the anchor column)
+  wrapping list without anchor  ->  {% for x in list %}{{ ST_WRAP }}body{% endfor %}
+                                     (a mark becomes a newline plus the line's
+                                      indentation once the column reaches 72)
+  type map                       ->  {{ rust_type(t) }}
+  initial-value map              ->  {{ rust_type_init(t) }}
+  capitalize                     ->  {{ name | cap }}
+  macro call                     ->  {{ Name(args) }}
 
-Whitespace notes (matching ST4 behavior):
+Whitespace notes:
 
-  - The environment enables trim_blocks + lstrip_blocks, which matches ST4's
-    stripping of the newline after <if>/<else>/<endif> and of the whitespace
-    before those tags.
-  - A line holding only an expression that renders empty disappears in ST4
-    (indent + newline are suppressed); here those spots are written as
-    {% if value %}...{% endif %} guards.
-  - ST4 indents every non-empty line of a value rendered on an indented line
-    (AutoIndentWriter INDENT); here the call sites apply the st_indent filter.
-  - ST4 scopes attributes dynamically, so nested templates see the enclosing
-    template's arguments (for example `namedActions`, `file`). Jinja macros
-    do not: the affected macros take those values as extra trailing
-    arguments.
-  - Escaped STG delimiters: \< and \> in Rust.stg are plain < and > here.
-
-Template names, argument lists, and relative order mirror the Rust.stg
-templates they port. The lexer subset covers milestones 4.1/4.2; the
-parser subset (milestone 4.3) covers the CSV.g4 construct space (plain
-rules, EBNF closures, LL(1) choices, context structs/getters).
+  - The environment enables trim_blocks + lstrip_blocks, so the newline after
+    {% if %}/{% else %}/{% endif %} and the whitespace before those tags do
+    not reach the output.
+  - A line that holds only an expression with an empty value must not leave a
+    line behind; those spots use {% if value %}...{% endif %} guards.
+  - A value that spans several lines gets its indentation from the st_indent
+    filter at the call site.
+  - Jinja macros do not scope attributes dynamically, so a nested macro
+    receives the enclosing values (for example `namedActions`, `file`) as
+    extra trailing arguments.
 
 Parser-specific notes:
 
-  - The `self()` template is kept under its original name: unlike older
-    minijinja versions, 2.24 accepts `self` as a macro name (verified by
-    probe).
-  - ST4 renders model objects through templates selected by class name
-    (OutputModelWalker); here the `Op`/`Getter`/`Decl` dispatcher macros
-    switch on the model `kind` tag instead. Note that in ST4,
-    `parser.funcs` resolves to the raw *model* objects (the `parser`
-    formal argument), while `<funcs>` renders walked templates; here both
-    read the same model data, with macros playing the walker's role.
-  - The parser ATN is emitted in the vendored packed format: the parser
-    file uses `PackedSerializedATN` (packed u32 words decoded by
-    `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`) in place
-    of Rust.stg's `SerializedATN` (Java i32 words + `ATNDeserializer`),
-    and imports the packed deserializer instead of the Java-word one.
-  - `cases` is ported without the `wrap` option (72-column wrapping of
-    long match arms is not needed by the covered grammars).
-  - Labels/action chunks are rejected by the factory, so label-aware
-    branches of `LabelsAssign`, `InvokeRule` argument chunks, and
-    `AltLabelStructDecl` are not exercised yet.
-  - Milestone 4.4 adds left-recursive rules: `LeftRecursiveRuleFunction`,
-    `SemPred` (the `recRuleAltPredicate` form), the `recRule*` macros, and
-    the `InvokeRule` `_rec` precedence suffix.
-  - Milestone 4.5 adds the `ListenerFile`/`BaseListenerFile`/`VisitorFile`/
-    `BaseVisitorFile` templates; the root dispatch selects them via the
-    top-level `kind` tag of the render context (the `Op` dispatcher's
-    class-name convention applied to the four file models, which share the
-    `(file, header, namedActions)` formal arguments). The dead STG
-    `ListenerDispatchMethod`/`VisitorDispatchMethod` templates (unreferenced
-    in Rust.stg) are not ported.
+  - The `self()` macro keeps its name: minijinja 2.24 accepts `self` as a
+    macro name (verified by probe).
+  - The `Op`/`Getter`/`Decl` dispatcher macros switch on the model `kind`
+    tag. The parser file passes model data to these macros directly.
+  - The parser ATN uses the packed format: the parser file uses
+    `PackedSerializedATN` (packed u32 words decoded by
+    `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`), not
+    the `i32` serialized ATN words and `ATNDeserializer`.
+  - `cases` renders without the `wrap` option (72-column wrapping of long
+    match arms is not needed by the covered grammars).
+  - The label-aware branches of `LabelsAssign`, `InvokeRule` argument chunks,
+    and `AltLabelStructDecl` are not exercised yet.
+  - Left-recursive rules use `LeftRecursiveRuleFunction`, `SemPred` (the
+    `recRuleAltPredicate` form), the `recRule*` macros, and the `InvokeRule`
+    `_rec` precedence suffix.
+  - The `ListenerFile`/`BaseListenerFile`/`VisitorFile`/`BaseVisitorFile`
+    templates are selected by the top-level `kind` tag of the render context
+    and share the `(file, header, namedActions)` formal arguments.
 ======================================================================
 -#}
-{#- RustTypeMap ::= [ ... ] -> the rust_type() function registered on the
-    environment; rustTypeInitMap ::= [ ... ] -> rust_type_init(). -#}
+{#- The attribute type maps -> the rust_type() and rust_type_init() functions
+    registered on the environment. -#}
 {%- macro ParserFile(file, parser, namedActions) -%}
 {{ fileHeader(file.grammarFileName) }}
 {% if namedActions.header %}{{ namedActions.header }}
@@ -89,9 +67,8 @@ use super::{{ file.grammarName | lower }}visitor::*;
 
 {% endif %}{{ Parser(parser, parser.funcs, parser.atn, parser.sempredFuncs, none, file, namedActions) }}
 {%- endmacro -%}
-{#- ListenerFile: `file.listenerLabelRuleNames[lname]` is the STG
-    `<file.listenerLabelRuleNames.(lname)>` map lookup (undefined when the
-    name is a plain rule name). -#}
+{#- ListenerFile: `file.listenerLabelRuleNames[lname]` is the map lookup
+    (undefined when the name is a plain rule name). -#}
 {%- macro ListenerFile(file, header, namedActions) -%}
 {{ fileHeader(file.grammarFileName) }}
 {% if header %}{{ header }}
@@ -120,12 +97,10 @@ where
 }
 {{ "" }}
 {%- endmacro -%}
-{#- BaseListenerFile: convenience supertrait with empty default bodies.
-    Deviation from the STG original: the upstream template emits an
-    undeclared `'input` lifetime and misses the `Tok` parameter, so the
-    generated file never compiled; this version mirrors ListenerFile. When
-    `header` is absent the two blank lines around the STG `<if(header)>`
-    collapse to one. -#}
+{#- BaseListenerFile: convenience supertrait with empty default bodies. It
+    has the same shape as ListenerFile, with the declared lifetimes and the
+    `Tok` parameter. When `header` is absent, the two blank lines around the
+    header guard collapse to one. -#}
 {%- macro BaseListenerFile(file, header, namedActions) -%}
 {{ fileHeader(file.grammarFileName) }}
 {% if header %}{{ header }}
@@ -411,9 +386,9 @@ where
 	}
 }
 {%- endmacro -%}
-{#- RuleTypeForAlt: `parser`/`file` are the dynamic-scoping trailing args.
-    The provideCopyFrom (alt-label) branch is ported but unexercised until
-    milestone 4.6; the factory rejects alt labels for now. -#}
+{#- RuleTypeForAlt: `parser`/`file` are the extra trailing arguments. The
+    provideCopyFrom (alt-label) branch is not exercised yet; the factory
+    rejects alt labels for now. -#}
 {%- macro RuleTypeForAlt(currentRule, ruleCtx, altLabelCtxs, parser, file) -%}
 {% if ruleCtx.provideCopyFrom %}
 #[derive(Debug)]
@@ -478,10 +453,10 @@ where
 	}
 }
 {%- endmacro -%}
-{#- LeftRecursiveRuleFunction: `parser`/`file` replace
-    ST4 dynamic scoping. The `<code>`/`<postamble>`/`<namedActions.after>`
-    lines sit at 3 tabs here (unlike `RuleFunction`, where postamble and
-    after share one 12-space line). -#}
+{#- LeftRecursiveRuleFunction: `parser`/`file` are the extra trailing
+    arguments. The code, postamble, and `namedActions.after` lines sit at 3
+    tabs here (unlike `RuleFunction`, where postamble and after share one
+    12-space line). -#}
 {%- macro LeftRecursiveRuleFunction(currentRule, args, code, locals, ruleCtx, altLabelCtxs, namedActions, finallyAction, postamble, exceptions, parser, file) -%}
 //------------------- {{ currentRule.name }} ----------------
 {{ RuleTypeForAlt(currentRule, ruleCtx, altLabelCtxs, parser, file) }}
@@ -555,8 +530,8 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentOuterMostAltCodeBlock.al
 {% endfor %}	_ => {}
 }
 {%- endmacro -%}
-{#- LL1OptionalBlockSingleAlt: the STG `followExpr` argument appears only in
-    a commented-out else branch; not ported. -#}
+{#- LL1OptionalBlockSingleAlt: the `followExpr` argument appears only in a
+    commented-out else branch; it is not used. -#}
 {%- macro LL1OptionalBlockSingleAlt(choice, expr, alts, preamble, error, parser, file) -%}
 {{ self() }}.base.set_state({{ choice.stateNumber }});
 {{ sync(parser) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
@@ -737,38 +712,37 @@ loop {
 	if _alt=={{ choice.exitAlt }} || _alt==INVALID_ALT { break }
 }
 {%- endmacro -%}
-{#- Sync(s) is not ported: the model has no standalone Sync op (sync calls
-    are inlined in the choice blocks, as in Rust.stg). -#}
+{#- There is no standalone Sync op: the sync calls are inlined in the choice
+    blocks. -#}
 {%- macro ThrowNoViableAlt(t) -%}
 ANTLRError::no_alt(&mut {{ self() }}.base)
 {%- endmacro -%}
 {%- macro TestSetInline(s, parser) -%}
 {% for bits in s.bitsets %}{% if bits.tokens | length > 2 %}{{ bitsetBitfieldComparison(s, bits, parser) }}{% else %}{{ bitsetInlineComparison(s, bits, parser) }}{% endif %}{{ " || " if not loop.last }}{% endfor %}
 {%- endmacro -%}
-{#- Java language spec 15.19 - shift operators mask operands rather than overflow to 0... need range test -#}
+{#- A shift amount must stay below 64, so that the bitfield shift is in
+    range. -#}
 {%- macro testShiftInRange(shiftAmount) -%}
 (({{ shiftAmount }}) & !0x3f) == 0
 {%- endmacro -%}
-{#- produces smaller bytecode only when bits.tokens contains more than two items -#}
+{#- Produces smaller code only when bits.tokens contains more than two items. -#}
 {%- macro bitsetBitfieldComparison(s, bits, parser) -%}
 ({{ testShiftInRange(offsetShift(s.varName, bits.shift)) }} && ((1usize << {{ offsetShift(s.varName, bits.shift) }}) & {{ bits.calculated }}) != 0)
 {%- endmacro -%}
-{#- isZero ::= ["0":true, default:false] -#}
+{#- Subtracts a nonzero offset from the shift amount. -#}
 {%- macro offsetShift(shiftAmount, offset) -%}
 {% if offset != 0 %}({{ shiftAmount }} - {{ offset }}){% else %}{{ shiftAmount }}{% endif %}
 {%- endmacro -%}
-{#- produces more efficient bytecode when bits.tokens contains at most two items -#}
+{#- Produces faster code when bits.tokens contains at most two items. -#}
 {%- macro bitsetInlineComparison(s, bits, parser) -%}
 {% for ttype in bits.tokens %}{{ s.varName }}=={{ parser.grammarName }}_{{ ttype.name }}{{ " || " if not loop.last }}{% endfor %}
 {%- endmacro -%}
-{#- cases: the STG `wrap` option (no `anchor`) is replicated with the
-    ST_WRAP mark before each element, resolved against absolute columns
-    after the render. -#}
+{#- cases: wrapping without an anchor uses the ST_WRAP mark before each
+    element, resolved against absolute columns after the render. -#}
 {%- macro cases(tokens, parser) -%}
 {% for t in tokens %}{{ ST_WRAP }}{{ parser.grammarName }}_{{ t.name }} {{ "|" if not loop.last }}{% endfor %}
 {%- endmacro -%}
-{#- InvokeRule: `r.precedence` is the STG `r.ast.options.p`; argument
-    chunks (`argExprsChunks`) are not ported until milestone 4.6. -#}
+{#- InvokeRule: `r.precedence` is the precedence option of the reference. -#}
 {%- macro InvokeRule(r, parser) -%}
 {{ self() }}.base.set_state({{ r.stateNumber }});
 {{ LabelsAssign(r.labels, self() ~ "." ~ r.escapedName ~ ("_rec" if r.precedence is not none else "") ~ "(" ~ (r.precedence if r.precedence is not none else "") ~ ("," if (r.precedence is not none and r.argExprsChunks) else "") ~ Chunks(r.argExprsChunks) ~ ")?", parser) }}
@@ -777,8 +751,8 @@ ANTLRError::no_alt(&mut {{ self() }}.base)
 {{ self() }}.base.set_state({{ m.stateNumber }});
 {{ LabelsAssign(m.labels, self() ~ ".base.match_token(" ~ parser.grammarName ~ "_" ~ m.escapedName ~ ",&mut " ~ self() ~ ".err_handler)?", parser) }}
 {%- endmacro -%}
-{#- LabelsAssign: the labels branch renders one `ctx_mut_action` per label
-    (each followed by a space, like the STG anonymous-subtemplate body). -#}
+{#- LabelsAssign: the labels branch renders one `ctx_mut_action` per label,
+    each followed by a space. -#}
 {%- macro LabelsAssign(labels, assign, parser) -%}
 {% if labels %}let tmp = {{ assign }};
 {% for l in labels %}{{ ctx_mut_action(l, "." ~ l.escapedName ~ " = Some(tmp);") }} {{ "\n" if not loop.last }}{% endfor %}{% else %}{{ assign }};{% endif %}
@@ -816,8 +790,8 @@ if !({{ "{" }}{{ Chunks(p.chunks) }}{{ "}" }}) {
 {%- macro CaptureNextToken(d) -%}
 {{ d.varName }} = {{ self() }}.base.input.lt(1).unwrap();
 {%- endmacro -%}
-{#- ACTION STUFF: the Action op renders its translated chunks verbatim;
-    the Chunk dispatcher mirrors the chunk-class template dispatch. -#}
+{#- ACTION STUFF: the Action op renders its translated chunks verbatim; the
+    Chunk dispatcher selects the chunk template by `kind` tag. -#}
 {%- macro Action(a, chunks) -%}
 {{ Chunks(chunks) }}
 {%- endmacro -%}
@@ -855,7 +829,7 @@ if !({{ "{" }}{{ Chunks(p.chunks) }}{{ "}" }}) {
 {%- endif -%}
 {%- endmacro -%}
 {#- ctx/ctx_action/ctx_mut_action: the correctly-typed context struct
-    pointer of an action chunk (STG `ctx` family). -#}
+    pointer of an action chunk. -#}
 {%- macro ctx(actionChunk) -%}
 {{ self() }}.ctx().unwrap().as_rule_context::<{{ actionChunk.ctx.escapedName }}<TF::Tok>>().unwrap()
 {%- endmacro -%}
@@ -872,9 +846,8 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {%- macro CaptureNextTokenType(d) -%}
 {{ d.varName }} = {{ self() }}.base.input.la(1);
 {%- endmacro -%}
-{#- Op/Ops dispatch on the `kind` tag of the serde model enums; they mirror
-    the Java OutputModelWalker's template-by-class-name dispatch (there is no
-    STG counterpart). -#}
+{#- Op/Ops dispatch on the `kind` tag of the serde model enums: every `kind`
+    maps to one template macro. -#}
 {%- macro Op(op, parser, file) -%}
 {%- if op.kind == "CodeBlockForOuterMostAlt" -%}
 {{ CodeBlockForOuterMostAlt(op, op.locals, op.preamble, op.ops, parser, file) }}
@@ -944,18 +917,17 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {{ CaptureNextTokenType(op) }}
 {%- endif -%}
 {%- endmacro -%}
-{#- Ops: ST4 `<ops; separator="\n">` semantics (Interpreter.writeIterator):
-    the separator is written before an element only once a previous element
-    has rendered non-empty output, so a leading empty op (the empty action
-    the left-recursion transform prepends) produces no line at all while an
-    empty op between two non-empty ones produces a blank line. -#}
+{#- Ops: the separator is written before an element only once a previous
+    element has rendered non-empty output, so a leading empty op (the empty
+    action the left-recursion transform prepends) produces no line at all
+    while an empty op between two non-empty ones produces a blank line. -#}
 {%- macro Ops(ops, parser, file) -%}
 {% set seen = namespace(value=false) %}{% for op in ops %}{% set rendered = Op(op, parser, file) %}{% if seen.value %}{{ "\n" }}{% endif %}{{ rendered }}{% if rendered != "" %}{% set seen.value = true %}{% endif %}{% endfor %}
 {%- endmacro -%}
-{#- StructDecl: `parser`/`file` replace ST4 dynamic
-    scoping; the STG formal args ctorAttrs/attrs/getters/dispatchMethods/
-    interfaces/extensionMembers/signatures are read from the `struct` model
-    (`dispatchMethods`/`interfaces` are unused by Rust.stg). -#}
+{#- StructDecl: `parser`/`file` are the extra trailing arguments; the
+    ctorAttrs/attrs/getters/dispatchMethods/interfaces/extensionMembers/
+    signatures fields are read from the `struct` model (`dispatchMethods` and
+    `interfaces` are unused). -#}
 {%- macro StructDecl(struct, parser, file) -%}
 {% if struct.provideCopyFrom or struct.ctorAttrs or struct.attrs or struct.attributeDecls %}
 pub type {{ struct.escapedName }}<'input, 'arena, Tok = CommonToken<'input>> = BaseParserRuleContext<'input, 'arena, {{ struct.escapedName }}Ext<'input, 'arena, Tok>, {{ parser.name }}NodeKind, Tok>;
@@ -1011,8 +983,8 @@ where
 {% endif %}{% if struct.extensionMembers %}{{ struct.extensionMembers | st_indent("    ") }}
 {% endif %}}
 {%- endmacro -%}
-{#- AltLabelStructDecl: like StructDecl, `parser`/`file`/`currentRule`
-    replace ST4 dynamic scoping. -#}
+{#- AltLabelStructDecl: like StructDecl, with `parser`/`file`/`currentRule`
+    as the extra trailing arguments. -#}
 {%- macro AltLabelStructDecl(struct, parser, file, currentRule) -%}
 {{ "" }}
 pub type {{ struct.escapedName }}<'input, 'arena, Tok = CommonToken<'input>> = BaseParserRuleContext<'input, 'arena, {{ struct.escapedName }}Ext<'input, 'arena, Tok>, {{ parser.name }}NodeKind, Tok>;
@@ -1218,10 +1190,9 @@ _tset{{ id }}
 {{ label }}
 {%- endmacro -%}
 {#- used for left-recursive rules -#}
-{#- recRuleAltPredicate: in the Java tool this text is materialized into the
-    transformed rule's sempred text (LeftRecursiveRuleAnalyzer); here the
-    factory synthesizes the same text (`recog.precpred(None, <opPrec>)`) for
-    the SemPred op and the sempred function entries. -#}
+{#- recRuleAltPredicate: the factory synthesizes this text
+    (`recog.precpred(None, <opPrec>)`) for the SemPred op and for the sempred
+    function entries. -#}
 {%- macro recRuleAltPredicate(ruleName, opPrec) -%}
 recog.precpred(None, {{ opPrec }})
 {%- endmacro -%}
@@ -1230,9 +1201,9 @@ let tmp = {{ self() }}.input.lt(-1);
 {{ self() }}.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
 {%- endmacro -%}
 {#- recRuleAltStartAction: with no label the macro output ends in a trailing
-    newline, which is what produces the blank line before the following op
-    (ST4 strips the newline after the `<if(label)>`/`<endif>` line pair but
-    keeps the one ending the `_prevctx` line). -#}
+    newline, which produces the blank line before the following op. The
+    newline after the label guard is stripped, but the one that ends the
+    `_prevctx` line stays. -#}
 {%- macro recRuleAltStartAction(ruleName, ctxName, label, isListLabel) -%}
 /*recRuleAltStartAction*/
 let tmp = {{ ctxName }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
@@ -1243,9 +1214,8 @@ let _prevctx = {{ self() }}.push_new_recursion_context(tmp.into(), _startState, 
 {% endif %}});
 {% endif %}
 {%- endmacro -%}
-{#- recRuleLabeledAltStartAction and recRuleReplaceContext are ported but
-    unexercised until milestone 4.6 (alt labels); the factory rejects alt
-    labels for now. -#}
+{#- recRuleLabeledAltStartAction and recRuleReplaceContext are not exercised
+    yet (alt labels); the factory rejects alt labels for now. -#}
 {%- macro recRuleLabeledAltStartAction(ruleName, currentAltLabel, label, isListLabel) -%}
 /*recRuleLabeledAltStartAction*/
 let tmp = {{ ruleName | cap }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
@@ -1371,11 +1341,11 @@ static _STATIC_LEXER_TABLE_WORDS: [u32; {{ model.words | length }}] = [
 {%- macro initValue(typeName) -%}
 {{ rust_type_init(typeName) }}
 {%- endmacro -%}
-{#- PackedSerializedATN replaces the STG SerializedATN for parsers: the
-    parser file embeds the packed parser-ATN u32 words (PATN v3) decoded by
-    PackedATNDeserializer, instead of Java i32 words + ATNDeserializer. A
-    `--static-parser-dfa` parser also embeds its static parser DFA tables in
-    the `_STATIC_PARSER_TABLE_*` statics, attached beside the ATN. -#}
+{#- PackedSerializedATN: the parser file embeds the packed parser-ATN u32
+    words (PATN v3) decoded by PackedATNDeserializer, not the `i32` serialized
+    ATN words with ATNDeserializer. A `--static-parser-dfa` parser also embeds
+    its static parser DFA tables in the `_STATIC_PARSER_TABLE_*` statics,
+    attached beside the ATN. -#}
 {%- macro PackedSerializedATN(model) -%}
 {% if model.staticTables %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new_with_static_parser_tables(&_ATN, &_STATIC_PARSER_TABLES));
 {% else %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));

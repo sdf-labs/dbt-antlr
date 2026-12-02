@@ -835,7 +835,6 @@ impl<'a> BindingCollector<'a> {
 }
 
 fn canonical_lexer_command_name(name: &str) -> Option<&'static str> {
-    // ANTLR target templates expose these exact initial-cap aliases.
     match name {
         "skip" | "Skip" => Some("skip"),
         "more" | "More" => Some("more"),

@@ -74,10 +74,9 @@ pub(super) type GuardRoots = HashMap<(i32, i32), BTreeSet<i32>>;
 
 /// A closed config set with the taints of the paths that produced it.
 ///
-/// The configs are *not* merged here: like the reference Java tool, the
-/// closure keeps every distinct `(state, alt, context)` it produced, and the
-/// contexts are merged only once the set is finished (see
-/// [`Closure::config_set`]). Merging during the closure would feed
+/// The configs are *not* merged here: the closure keeps every distinct
+/// `(state, alt, context)` it produced, and the contexts are merged only once
+/// the set is finished (see [`Closure::config_set`]). Merging during the closure would feed
 /// analysis-only merged contexts back into the closure, and the successor sets
 /// would stop corresponding to the states the runtime actually visits.
 pub(super) struct ClosedSet<'a> {
@@ -1303,10 +1302,9 @@ impl<'atn, 'a> Closure<'atn, 'a> {
     /// context. Equal widened contexts can stand for different real stacks,
     /// so the dropped config can be the only viable one.
     fn apply_precedence_filter(&mut self, closed: ClosedSet<'a>) -> ClosedSet<'a> {
-        // Merge the contexts first (as the reference Java tool does): the
-        // filter compares alternative 1's context against every other
-        // alternative's, so it has to see the same merged contexts the runtime
-        // start state would hold.
+        // Merge the contexts first: the filter compares alternative 1's context
+        // against every other alternative's, so it has to see the same merged
+        // contexts the runtime start state would hold.
         let closed = self.canonical_set(closed);
         let mut states_from_alt1: HashMap<i32, PredictionContextRef<'a>> = HashMap::new();
         for config in &closed.configs {

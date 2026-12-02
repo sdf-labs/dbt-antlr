@@ -160,8 +160,9 @@ fn dump_state(out: &mut String, state: &ATNState) {
     let mut transitions: Vec<&Transition> = state.get_transitions().iter().collect();
     if state.state_type() == ATNStateType::RuleStop {
         // Rule-return edges are synthesized by the deserializers. Their order
-        // is an artifact of construction order (Java-word edge order vs packed
-        // sorted-by-source order) and carries no semantics, so normalize it.
+        // is an artifact of construction order (the `i32` serialized ATN edge
+        // order vs the packed sorted-by-source order) and carries no
+        // semantics, so normalize it.
         transitions.sort_by_key(|tr| tr.get_target().get_state_number());
     }
     for tr in transitions {

@@ -690,9 +690,9 @@ fn decision_report_value(
 
 /// Per-decision `LL(1)` disjointness, indexed by decision number.
 ///
-/// `grammar::atn::analysis` already computes the Java `AnalysisPipeline.disjoint`
-/// fast path from the grammar graph; the ATN decision numbers are the graph
-/// state numbers, so the vector is a direct lookup.
+/// The grammar analysis (`grammar::atn::analysis`) already computes the
+/// LL(1)-disjoint fast path from the grammar graph; the ATN decision numbers
+/// are the graph state numbers, so the vector is a direct lookup.
 pub(super) fn ll1_disjointness(compiled: &CompiledParser) -> Vec<bool> {
     let by_state = compiled
         .analysis
@@ -758,8 +758,8 @@ fn block_has_action(block: &Block) -> bool {
     })
 }
 
-/// The display name of one token type, as the Java tool prints it: the string
-/// literal, then the token name, then the numeric type.
+/// The display name of one token type: the string literal, then the token
+/// name, then the numeric type.
 fn token_display_name(recognizer: &RecognizerModel, token_type: i32) -> String {
     let Ok(index) = usize::try_from(token_type) else {
         return "EOF".to_owned();

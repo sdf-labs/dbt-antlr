@@ -3,12 +3,9 @@
 //! Builds the dbt listener/visitor output models from a compiled parser
 //! grammar unit.
 //!
-//! This is a port of the Java tool's `ListenerFile`/`VisitorFile`
-//! constructors (`BaseListenerFile`/`BaseVisitorFile` reuse them): the
-//! `listenerNames`/`visitorNames` sets and the `*LabelRuleNames` maps,
-//! including the `Rule.getAltLabels`/`LeftRecursiveRule.getAltLabels`
-//! label enumeration. The listener/visitor models do not depend on the
-//! parser walk.
+//! The builders fill the `listenerNames`/`visitorNames` sets and the
+//! `*LabelRuleNames` maps, including the enumeration of the alt labels of
+//! each rule. The listener/visitor models do not depend on the parser walk.
 
 use std::collections::BTreeMap;
 
@@ -26,8 +23,7 @@ pub(crate) struct TreeWalkFileContexts {
 }
 
 /// Builds the listener/visitor/base-listener/base-visitor render contexts
-/// for one parser unit, the Java `buildListenerFile`/`buildVisitorFile` and
-/// base variants.
+/// for one parser unit.
 ///
 /// `grammar_name` is the authored grammar name (`CSV`); for a combined
 /// grammar the parser unit is named after the recognizer (`CSVParser`), so
@@ -98,7 +94,7 @@ fn recognizer_name(grammar_name: &str) -> String {
 /// The `listenerNames` set and `listenerLabelRuleNames` map: for each rule
 /// in declaration order, either the rule name (rules without alt labels) or
 /// the alt labels (rules with alt-specific contexts). Duplicated labels
-/// across rules are deduplicated like the Java `LinkedHashSet`.
+/// across rules are deduplicated.
 fn listener_names(unit: &GrammarUnit) -> (Vec<String>, BTreeMap<String, String>) {
     let mut names: Vec<String> = Vec::new();
     let mut label_rule_names = BTreeMap::new();
@@ -120,18 +116,16 @@ fn listener_names(unit: &GrammarUnit) -> (Vec<String>, BTreeMap<String, String>)
     (names, label_rule_names)
 }
 
-/// `Rule.getAltLabels` / `LeftRecursiveRule.getAltLabels`: the labels of the
-/// rule's outer alternatives in the Java iteration order. Empty when the
-/// rule has no labeled alternatives (the Java methods return `null` then).
+/// The labels of the rule's outer alternatives, in a fixed order. Empty when
+/// the rule has no labeled alternatives.
 pub(crate) fn alt_labels(rule: &Rule) -> Vec<String> {
     if rule.left_recursion.is_some() {
-        // `LeftRecursiveRule.getAltLabels` collects the labels of the
-        // deleted primary and operator alternatives (the rewritten rule
-        // itself is unlabeled) into a `HashMap`: primary alternatives in
-        // source order, then operator alternatives in source order, then
-        // iterated in `HashMap` bucket order. A `put` with an existing key
-        // keeps the first insertion position, so repeated labels appear
-        // once.
+        // A left-recursive rule: collect the labels of the deleted primary
+        // and operator alternatives (the rewritten rule itself is unlabeled)
+        // into a hash map: primary alternatives in source order, then
+        // operator alternatives in source order, then iterated in bucket
+        // order. A put with an existing key keeps the first insertion
+        // position, so repeated labels appear once.
         let mut insertion_order = Vec::new();
         for alternative in &rule.block.alternatives {
             for element in &alternative.elements {
@@ -148,8 +142,8 @@ pub(crate) fn alt_labels(rule: &Rule) -> Vec<String> {
         }
         java_hash_map_iteration_order(insertion_order)
     } else {
-        // `Rule.getAltLabels`: a `LinkedHashMap` in alternative order, so
-        // repeated labels appear once at their first position.
+        // Labels in alternative order, so repeated labels appear once at
+        // their first position.
         let mut labels = Vec::new();
         for alternative in &rule.block.alternatives {
             if let Some(label) = &alternative.label
@@ -162,10 +156,10 @@ pub(crate) fn alt_labels(rule: &Rule) -> Vec<String> {
     }
 }
 
-/// The iteration order of a Java 8+ `HashMap` with the given keys inserted
-/// in order: buckets ordered by `spread(hashCode) & (capacity - 1)`, keys
-/// within one bucket in insertion order. The table starts at capacity 16
-/// and doubles when the size exceeds 3/4 of the capacity.
+/// The iteration order of a hash map with the given keys inserted in order:
+/// buckets ordered by `spread(hashCode) & (capacity - 1)`, keys within one
+/// bucket in insertion order. The table starts at capacity 16 and doubles
+/// when the size exceeds 3/4 of the capacity.
 fn java_hash_map_iteration_order(keys: Vec<String>) -> Vec<String> {
     let mut capacity = 16_usize;
     while keys.len() > capacity * 3 / 4 {
@@ -179,9 +173,9 @@ fn java_hash_map_iteration_order(keys: Vec<String>) -> Vec<String> {
     keyed.into_iter().map(|(_, key)| key).collect()
 }
 
-/// `HashMap.hash(key) & (capacity - 1)` for a `String` key.
+/// The bucket of a string key: `hash(key) & (capacity - 1)`.
 fn java_hash_map_bucket(key: &str, capacity: usize) -> usize {
-    // `String.hashCode` works on UTF-16 code units with i32 overflow.
+    // The string hash works on UTF-16 code units and wraps on i32 overflow.
     let mut hash: u32 = 0;
     for unit in key.encode_utf16() {
         hash = hash.wrapping_mul(31).wrapping_add(u32::from(unit));
@@ -191,7 +185,7 @@ fn java_hash_map_bucket(key: &str, capacity: usize) -> usize {
 }
 
 /// `ListenerFile`'s `namedActions`: the scope-less named actions of the
-/// grammar. The `Rust.stg` listener/visitor templates do not read them; the
+/// grammar. The listener/visitor templates do not read them; the
 /// model carries them for template-signature fidelity.
 fn collect_unscoped_named_actions(unit: &GrammarUnit) -> NamedActionsModel {
     let mut model = NamedActionsModel::default();

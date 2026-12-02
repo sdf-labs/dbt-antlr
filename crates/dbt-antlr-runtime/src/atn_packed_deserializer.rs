@@ -2,7 +2,7 @@
 //!
 //! The packed format is the index-addressed parser ATN encoding defined by
 //! the `antlr-rust-runtime` crate (`atn::parser_atn`). Generated parsers can
-//! embed packed words directly instead of the Java serialized `i32` stream
+//! embed packed words directly instead of the `i32` serialized ATN words
 //! that [`crate::atn_deserializer::ATNDeserializer`] reads. Both paths build
 //! the same [`ATN`] graph.
 //!

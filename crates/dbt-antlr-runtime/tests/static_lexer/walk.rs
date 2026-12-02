@@ -836,8 +836,8 @@ fn recursive_rule_escapes_match_lazy() {
     assert!(escapes > 0, "the recursion escapes are crossed");
     check(&fixture, GrammarKind::RecursiveRule, &deep);
 
-    // `.` matches both ends of the Unicode range: the wildcard transition is
-    // inclusive, like the Java reference.
+    // `.` matches both ends of the Unicode range, because the wildcard
+    // transition is inclusive.
     let top = "/**\0\u{10FFFF}*/";
     let Outcome::Completed(snap) = run(
         &fixture,

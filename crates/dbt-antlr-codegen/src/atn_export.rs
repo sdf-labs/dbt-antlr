@@ -26,7 +26,7 @@ pub struct GrammarAtnData {
     /// The words are the packed form of the compiled parser ATN. Read them
     /// with `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`.
     pub parser_packed_words: Option<Vec<u32>>,
-    /// Java-format serialized lexer ATN words, when this unit has a lexer.
+    /// The `i32` serialized lexer ATN words, when this unit has a lexer.
     ///
     /// The words are the serialized form of the compiled lexer ATN. Read them
     /// with `dbt_antlr_runtime::atn_deserializer::ATNDeserializer`.

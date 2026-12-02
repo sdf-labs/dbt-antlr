@@ -1303,7 +1303,7 @@ fn the_take_path_of_an_enclosing_invocation_mirrors_the_take() {
 /// `pred=predicate?` is the canonical optional-postfix shape, and the
 /// `set expr '=' expr` caller is where skip genuinely wins. The grammar has
 /// one postfix decision, with no take-rule fire and 8 guarded takes, as the
-/// reference Java tool reports.
+/// pinned fixture reports.
 #[test]
 fn optional_postfix_shapes_are_guarded() {
     let path = grammars_dir().join("parser").join("GuardExpr.g4");
@@ -1326,7 +1326,7 @@ fn optional_postfix_shapes_are_guarded() {
         .count();
     assert_eq!(fires, 0);
     let guarded: usize = results.iter().map(DecisionOutcome::guarded_states).sum();
-    assert_eq!(guarded, 8, "matching the reference Java tool");
+    assert_eq!(guarded, 8, "matching the pinned fixture");
     assert!(!shaped[0].is_fully_static(), "a guard may defer");
     let table = shaped[0].table.as_ref().expect("the hybrid table is kept");
     assert!(!table.guard_danger().is_empty(), "the guard can trip");

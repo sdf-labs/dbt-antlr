@@ -460,9 +460,8 @@ fn embedded_rule_attributes_keep_potentially_referenced_ladder_contexts() {
         .expect("optimization manifest should be emitted");
     assert!(manifest.contains("\"changed\": False"), "{manifest}");
     // No compile check here: the `returns` clause type is outside the
-    // template's `rustTypeInitMap`, so the emitted context initializer is
-    // the Java tool's `null` placeholder (faithful to the upstream
-    // `Rust.stg`); such attribute types never compiled in this emission
+    // emitter's attribute-type map, so the context initializer is a `null`
+    // placeholder. Attribute types like this never compiled in this emission
     // layer. The transform-level guarantees above are what this test pins.
 }
 

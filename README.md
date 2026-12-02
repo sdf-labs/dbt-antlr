@@ -8,7 +8,7 @@ for SQL-like languages.
 - `crates/dbt-antlr-codegen` — the tool: `.g4` loading, semantics, ATN
   construction, and code generation. The emission layer (`src/emission/`) renders
   recognizers for the `dbt-antlr-runtime` runtime from minijinja templates
-  (`templates/dbt/`); the `dbt-antlr-codegen` binary is the command line
+  (`templates/`); the `dbt-antlr-codegen` binary is the command line
   (`-o`, `-lib`, `-visitor`, `-no-listener`, `--ffi`, ...).
 - `crates/dbt-antlr-g4-parser` — the `.g4` grammar front-end.
 - `crates/dbt-antlr-runtime` — our ANTLR4 runtime for Rust, plus the optional

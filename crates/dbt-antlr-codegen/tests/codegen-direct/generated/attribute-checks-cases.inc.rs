@@ -1,4 +1,4 @@
-// Checked-in regression cases derived from upstream parameterized action checks.
+// Checked-in regression cases for parameterized action checks.
 
 case!(
     testattributechecks_testmembersactions_0ffd5d262e,

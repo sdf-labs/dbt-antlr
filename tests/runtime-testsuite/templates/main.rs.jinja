@@ -1,9 +1,7 @@
 {#-
   Per-case `src/main.rs` driver for the runtime conformance sweep.
 
-  Hand port of the upstream runtime-testsuite helper template
-  `helpers/src/main.rs.stg`. Attribute defaults mirror upstream
-  `RuntimeTests.test` and `RuntimeRunner.writeRecognizerFile`:
+  Defaults for the context attributes:
 
   - Parser tests import `<G>Lexer`, `<G>Parser`, the listener, and the visitor.
   - Prediction mode is `LL` unless a descriptor flag overrides it.

@@ -25,10 +25,9 @@ pub enum InterpreterNodeKind {
 }
 
 /// Extension data of [InterpreterRuleContext]: the backing field for
-/// `get_rule_index`, see Java's `InterpreterRuleContext`, plus the backing
-/// field for `get_alt_number`/`set_alt_number`, see the ANTLR tool's
-/// `GrammarInterpreterRuleContext` (`outerAltNum`). The alt number stays
-/// [INVALID_ALT] unless something (e.g.
+/// `get_rule_index`, plus the backing field for
+/// `get_alt_number`/`set_alt_number`. The alt number stays [INVALID_ALT]
+/// unless something (e.g.
 /// [crate::parser_interpreter::ParserInterpreter::set_track_alt_numbers])
 /// sets it.
 #[derive(Debug)]

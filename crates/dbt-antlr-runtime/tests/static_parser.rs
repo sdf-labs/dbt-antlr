@@ -167,8 +167,8 @@ fn exact_ambiguity_resolves_to_the_min_alternative() {
     });
 }
 
-/// Collects `syntax_error` notifications in Java's `ConsoleErrorListener`
-/// format: `line <line>:<column> <msg>`.
+/// Collects `syntax_error` notifications in the format
+/// `line <line>:<column> <msg>`.
 #[derive(Clone, Default)]
 struct CollectingErrorListener {
     messages: std::rc::Rc<std::cell::RefCell<Vec<String>>>,

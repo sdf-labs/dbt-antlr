@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! Port of the Java tool's `ActionTranslator` string-substitution pipeline
-//! (`tool/src/org/antlr/v4/codegen/ActionTranslator.java`) together with the
-//! `ActionSplitter.g` filter lexer it is driven by.
+//! Translation of embedded `.g4` actions into Rust attribute references.
 //!
-//! The splitter is a hand-rolled scanner over the action text that reproduces
-//! the ANTLR3 filter-lexer semantics of `ActionSplitter.g` (maximal munch,
-//! rule-priority tie-breaking, `\\$` escapes, `$` not followed by an ID start
-//! passing through as text; there is no string/char-literal state, so `$x`
-//! inside `"..."` is translated, matching the Java tool). The translator
-//! turns the split events into [`ActionChunkModel`]s exactly like the Java
-//! `ActionSplitterListener` methods (`attr`, `qualifiedAttr`, `setAttr`,
-//! `text`), resolving `$x` / `$x.y` references against the attribute scopes
-//! of the enclosing outer-most alternative.
+//! A hand-rolled scanner splits the action text into events with the
+//! semantics of a filter lexer: maximal munch, rule-priority tie-breaking,
+//! `\\$` escapes, and `$` not followed by an ID start passing through as
+//! text. There is no string or char-literal state, so `$x` inside `"..."` is
+//! translated. The translator turns the split events into
+//! [`ActionChunkModel`]s (`attr`, `qualifiedAttr`, `setAttr`, `text`),
+//! resolving `$x` / `$x.y` references against the attribute scopes of the
+//! enclosing outer-most alternative.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,14 +17,12 @@ use crate::emission::lexer_factory::escape_if_needed;
 use crate::emission::model::{ActionChunkModel, ChunkContextModel};
 use crate::error::EmitError;
 
-/// Predefined rule properties (`Rule.predefinedRulePropertiesDict`), the
-/// `PREDEFINED_RULE` attribute dictionary.
+/// The attribute dictionary of the predefined rule properties.
 const RULE_PROPERTIES: [&str; 5] = ["parser", "text", "start", "stop", "ctx"];
-/// Predefined token properties (the `TOKEN` attribute dictionary behind
-/// `LabelType.TOKEN_LABEL`).
+/// The attribute dictionary of the predefined token properties.
 const TOKEN_PROPERTIES: [&str; 7] = ["text", "type", "line", "index", "pos", "channel", "int"];
 
-/// The label dictionary of an outer-most alternative (`LabelElementPair`).
+/// The label dictionary of an outer-most alternative.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum LabelDef {
     /// `x=e` on a rule reference; carries the referenced rule name.
@@ -40,10 +35,9 @@ pub(crate) enum LabelDef {
     TokenList,
 }
 
-/// The attribute scopes the action translator resolves against: the Java
-/// `Alternative` of the enclosing outer-most alternative (token/rule
-/// references, label definitions) plus the rule- and grammar-level
-/// dictionaries.
+/// The attribute scopes the action translator resolves against: the token
+/// and rule references and the label definitions of the enclosing outer-most
+/// alternative, plus the rule- and grammar-level dictionaries.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ActionScope {
     /// Token references of the outer-most alternative (`alt.tokenRefs`
@@ -62,10 +56,10 @@ pub(crate) struct ActionScope {
     /// Return-value names of every rule of the grammar (for `$x.y` where
     /// `x` is a rule reference or rule label).
     pub rule_retvals: BTreeMap<String, BTreeSet<String>>,
-    /// All rule names of the grammar (`factory.getGrammar().getRule`).
+    /// All rule names of the grammar.
     pub rule_names: BTreeSet<String>,
     /// Token references also referenced in actions of the alternative
-    /// (`alt.tokenRefsInActions` keys, the `ActionSniffer` output); the
+    /// (`alt.tokenRefsInActions` keys, from the action sniffer); the
     /// implicit-label trigger.
     pub token_refs_in_actions: BTreeSet<String>,
     /// Rule references also referenced in actions of the alternative
@@ -112,7 +106,7 @@ impl ActionScope {
     }
 }
 
-/// The `AttributeDict.DictType` cases `ActionTranslator` switches on.
+/// The attribute dictionary cases the translator switches on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum AttributeKind {
     Arg,
@@ -126,8 +120,8 @@ const fn unsupported(message: String) -> EmitError {
     EmitError::Unsupported(message)
 }
 
-/// The events of the `ActionSplitter.g` filter lexer; the Java
-/// `ActionSplitterListener` methods without the model-building behavior.
+/// The events of the action splitter: text, `$x`, `$x.y`, `$x = rhs;`, and
+/// their non-local variants.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum SplitEvent {
     /// `text`: a run of random text (comments included).
@@ -185,7 +179,7 @@ fn scan_assignment<'a>(
 }
 
 /// Splits an action body (already trimmed of its enclosing `{...}`) into
-/// splitter events, the `ActionSplitter.getActionTokens` drive.
+/// splitter events.
 pub(crate) fn split_action(action: &str) -> Vec<SplitEvent> {
     let bytes = action.as_bytes();
     let mut events = Vec::new();
@@ -280,7 +274,7 @@ pub(crate) fn split_action(action: &str) -> Vec<SplitEvent> {
             i += 1 + next.len_utf8();
         } else if c == b'\\' {
             // A lone trailing backslash matches no TEXT alternative; the
-            // ANTLR3 filter lexer drops it (no-viable-alternative recovery).
+            // filter lexer drops it (no-viable-alternative recovery).
             i += 1;
         } else if c == b'$' {
             // {\!isIDStartChar(input.LA(2))}? => '$'
@@ -302,11 +296,10 @@ fn flush_text(events: &mut Vec<SplitEvent>, text: &mut String) {
     }
 }
 
-/// Translates one embedded action body into chunks: the Java
-/// `ActionTranslator.translateAction` (the body arrives without its
-/// enclosing braces) with `rf` fixed to the current rule function.
+/// Translates one embedded action body into chunks. The body arrives without
+/// its enclosing braces.
 ///
-/// `node_ctx` is the escaped name of the `StructDecl` the action lives in
+/// `node_ctx` is the escaped name of the context struct the action lives in
 /// (the alt-label context for actions in labeled alternatives, else the
 /// rule context); `rule_ctx` is the escaped name of the rule's own context
 /// struct (`rf.ruleCtx`, used by `RetValueRef`).
@@ -370,9 +363,9 @@ impl Translator<'_> {
         ChunkContextModel::new(self.node_ctx)
     }
 
-    /// `ActionTranslator.attr`. The checks run in the Java order and are
-    /// intentionally not exclusive (the Java method does not return after
-    /// the attribute branch).
+    /// The `$x` attribute reference. The checks are intentionally not
+    /// exclusive: the token-reference branch also runs after the attribute
+    /// branch.
     fn attr(&self, chunks: &mut Vec<ActionChunkModel>, x: &str) {
         if let Some(kind) = self.scope.resolve_to_attribute(x) {
             match kind {
@@ -395,8 +388,8 @@ impl Translator<'_> {
                 AttributeKind::PredefinedRule => {
                     chunks.push(self.this_rule_property_ref(x));
                 }
-                // `Rule.resolveToAttribute` never yields a token attribute;
-                // the Java switch's default branch does nothing.
+                // This resolution never yields a token attribute, so emit
+                // nothing here.
                 AttributeKind::Token => {}
             }
         }
@@ -433,7 +426,7 @@ impl Translator<'_> {
         }
     }
 
-    /// `ActionTranslator.qualifiedAttr`.
+    /// The `$x.y` qualified attribute reference.
     fn qualified_attr(
         &self,
         chunks: &mut Vec<ActionChunkModel>,
@@ -492,8 +485,7 @@ impl Translator<'_> {
             Some(LabelDef::Token) => TOKEN_PROPERTIES
                 .contains(&y)
                 .then_some(AttributeKind::Token),
-            // List labels have no predefined scope here (the Java
-            // `getPredefinedScope` returns null for the list label types).
+            // List labels have no predefined scope here.
             Some(LabelDef::RuleList(_) | LabelDef::TokenList) | None => None,
         }
     }
@@ -596,8 +588,7 @@ mod tests {
     use super::*;
 
     /// The events of one action as `(kind, text)` pairs for compact
-    /// assertions; the expected values were probed against the Java
-    /// `ActionSplitter` of the dbt tool jar.
+    /// assertions; the expected values match the pinned oracle.
     fn events(action: &str) -> Vec<String> {
         split_action(action)
             .into_iter()
@@ -631,8 +622,8 @@ mod tests {
             events("// $x\n$y;"),
             ["text(\"// $x\\n\")", "attr(y)", "text(\";\")"]
         );
-        // `$` inside a string literal IS translated (the Java splitter has
-        // no string state).
+        // `$` inside a string literal IS translated (the splitter has no
+        // string state).
         assert_eq!(
             events("\"$notattr\" + $real;"),
             [

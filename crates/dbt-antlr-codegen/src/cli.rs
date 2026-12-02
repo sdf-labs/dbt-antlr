@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! Command-line interface of the dbt emission layer, mirroring the Java
-//! ANTLR tool's argument syntax:
+//! Command-line interface of the dbt emission layer:
 //!
 //! ```text
 //! dbt-antlr-codegen [OPTIONS] <grammar.g4>

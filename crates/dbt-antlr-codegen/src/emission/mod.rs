@@ -3,11 +3,9 @@
 //! Emission layer generating Rust recognizers for the `dbt-antlr-runtime` runtime.
 //!
 //! Generated text comes from the minijinja template
-//! `templates/dbt/Rust.stg.jinja`, which mirrors the Java tool's `Rust.stg`.
-//! The output model ([`model`]) mirrors the Java `codegen.model` classes; the
-//! factories ([`lexer_factory`], [`parser_factory`]) mirror the Java
-//! `OutputModelController` / `LexerFactory` / `ParserFactory` walks on top of
-//! the `grammar` analysis layer.
+//! `templates/Rust.stg.jinja`. The output model ([`model`]) holds the data
+//! that the templates read; the factories ([`lexer_factory`],
+//! [`parser_factory`]) build that model from the `grammar` analysis layer.
 //!
 //! Public entry point of the emission layer: generate Rust recognizer
 //! sources for the `dbt-antlr-runtime` runtime from `.g4` grammars.
@@ -36,8 +34,7 @@ use crate::optimization::{OptimizationOptions, OptimizationPlan};
 /// One generated source file.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EmittedFile {
-    /// File name as the Java tool's `RustTarget` derives it (lowercased
-    /// recognizer name plus `.rs`).
+    /// File name (generator-derived: lowercased recognizer name plus `.rs`).
     pub name: String,
     /// Generated file content
     pub content: String,
@@ -79,14 +76,9 @@ fn bare_file_name(grammar_path: &Path) -> String {
 /// Emits the lexer source files for the grammars rooted at `grammar_path`.
 ///
 /// A combined grammar yields one file for its implicit lexer (for example
-/// `csvlexer.rs`); a lexer grammar yields one file for itself
-/// (`xmllexer.rs`). Imported grammar units are compiled but not emitted,
-/// matching the Java tool's single-input behavior.
-///
-/// Deviation from the Java tool: the `fileHeader` comment uses the bare file
-/// name of `grammar_path` instead of the path verbatim as passed on the
-/// command line, so the output does not depend on the caller's working
-/// directory.
+/// `csvlexer.rs`); a standalone lexer grammar yields one file for itself
+/// (`xmllexer.rs`). Any additional imported grammar units are compiled but not
+/// emitted.
 ///
 /// # Errors
 ///
@@ -300,8 +292,8 @@ pub fn emit_listener_visitor_files(
     Ok(files)
 }
 
-/// Renders the listener/visitor files of one parser unit, in the Java
-/// `CodeGenPipeline` order: listener, base listener, visitor, base visitor.
+/// Renders the listener/visitor files of one parser unit in pipeline order:
+/// listener, base listener, visitor, base visitor.
 fn emit_tree_walk_files(
     unit: &crate::grammar::model::GrammarUnit,
     grammar_name: &str,

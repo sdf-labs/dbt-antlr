@@ -2,11 +2,9 @@
 // Copyright (c) 2026 Bo Lin
 //! Builds the dbt lexer output model from a compiled lexer grammar unit.
 //!
-//! This is a port of the Java tool's lexer-path model construction:
-//! `OutputModelController.buildLexerOutputModel`,
-//! `OutputModelController.buildLexerRuleActions`, and the `Lexer`,
-//! `LexerFile`, and `Recognizer` model constructors, built on the vendored
-//! `grammar` analysis layer instead of the Java `Grammar` object.
+//! The builders collect the token constants, the rule names, the
+//! vocabularies, the named actions, and the embedded actions and sempreds
+//! of one lexer unit, and they serialize its ATN.
 
 use crate::emission::model::{
     ActionChunkModel, ChunkContextModel, IndexedActionModel, LexerFileContext, LexerModel,
@@ -17,7 +15,7 @@ use crate::grammar::atn::{CompiledLexer, encode_lexer_atn};
 use crate::grammar::model::{Block, ElementKind, GrammarUnit, RecognizerModel, Rule};
 use std::fmt::Write as _;
 
-/// Reserved words of `RustTarget`; `escapeIfNeeded` appends `_`.
+/// Reserved words of the Rust target; [`escape_if_needed`] appends `_`.
 const RUST_RESERVED_WORDS: &[&str] = &[
     "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
     "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
@@ -26,7 +24,7 @@ const RUST_RESERVED_WORDS: &[&str] = &[
     "override", "priv", "try", "typeof", "unsized", "virtual", "yield",
 ];
 
-/// `Target.escapeIfNeeded` for the Rust target.
+/// `escape_if_needed` for the Rust target.
 pub(crate) fn escape_if_needed(identifier: &str) -> String {
     if RUST_RESERVED_WORDS.contains(&identifier) {
         format!("{identifier}_")
@@ -52,7 +50,7 @@ pub(crate) fn token_constants(recognizer: &RecognizerModel) -> Vec<TokenConstant
         .collect()
 }
 
-/// `Utils.capitalize`: uppercases the first character.
+/// Uppercases the first character.
 pub(crate) fn capitalize(text: &str) -> String {
     let mut chars = text.chars();
     let Some(first) = chars.next() else {
@@ -61,7 +59,7 @@ pub(crate) fn capitalize(text: &str) -> String {
     first.to_uppercase().chain(chars).collect()
 }
 
-/// `Target.getRuleFunctionContextStructName`: `CsvFileContext`.
+/// The context struct name of a rule: `CsvFileContext`.
 pub(crate) fn rule_context_struct_name(rule_name: &str) -> String {
     format!("{}Context", capitalize(rule_name))
 }
@@ -129,8 +127,7 @@ pub(crate) fn build_lexer_file_context(
     }
 }
 
-/// Collects the embedded actions and sempreds of one lexer rule, mirroring
-/// `OutputModelController.buildLexerRuleActions`.
+/// Collects the embedded actions and sempreds of one lexer rule.
 fn collect_rule_functions(
     recognizer: &RecognizerModel,
     rule: &Rule,
@@ -179,7 +176,7 @@ fn collect_rule_functions(
 }
 
 /// Walks a rule body in source order and collects embedded actions and
-/// sempredicates, the way the Java tool's `Rule.actions` list is populated.
+/// sempredicates.
 fn collect_block_actions(
     block: &Block,
     actions: &mut Vec<(crate::grammar::model::ActionId, String)>,
@@ -199,7 +196,7 @@ fn collect_block_actions(
 
 /// Collects the grammar's named actions for the template's
 /// `namedActions.*` lookups. `scope` is `lexer` or `parser`; unscoped
-/// actions apply to both, like the Java tool's `Grammar.namedActions`.
+/// actions apply to both.
 pub(crate) fn collect_named_actions(unit: &GrammarUnit, scope: &str) -> NamedActionsModel {
     let mut model = NamedActionsModel::default();
     for action in &unit.actions {
@@ -220,8 +217,8 @@ pub(crate) fn collect_named_actions(unit: &GrammarUnit, scope: &str) -> NamedAct
     model
 }
 
-/// `Recognizer.translateTokenStringsToTarget` for literal names: ANTLR
-/// literals become `"'<escaped>'"`; trailing `None` entries are trimmed.
+/// Translates literal names: a grammar literal becomes `"'<escaped>'"`;
+/// trailing `None` entries are trimmed.
 pub(crate) fn translate_literal_names(literal_names: &[Option<String>]) -> Vec<Option<String>> {
     let translated = literal_names
         .iter()
@@ -257,9 +254,9 @@ fn trim_trailing_nones(mut names: Vec<Option<String>>) -> Vec<Option<String>> {
     names
 }
 
-/// `Target.getTargetStringLiteralFromANTLRStringLiteral` with
-/// `addQuotes=false, escapeSpecial=true`: returns the escaped content of an
-/// ANTLR string literal without surrounding quotes.
+/// Escapes the content of an ANTLR string literal with
+/// `addQuotes=false, escapeSpecial=true`: the escaped content without the
+/// surrounding quotes.
 fn target_string_literal_from_antlr_literal(literal: &str) -> String {
     let mut out = String::new();
     let chars = literal.chars().collect::<Vec<_>>();
@@ -328,7 +325,7 @@ fn parse_unicode_escape(chars: &[char], u_index: usize) -> (u32, usize) {
     (u32::from_str_radix(&digits, 16).unwrap_or(0xFFFD), index)
 }
 
-/// `Target.getTargetStringLiteralFromString` with `quoted=true`.
+/// Escapes `text` as a quoted string literal (`quoted=true`).
 pub(crate) fn target_string_literal_from_string(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
@@ -355,13 +352,13 @@ pub(crate) fn target_string_literal_from_string(text: &str) -> String {
     out
 }
 
-/// `Target.shouldUseUnicodeEscapeForCodePointInDoubleQuotedString`.
+/// Whether a code point needs a unicode escape in a double-quoted string.
 const fn should_use_unicode_escape(code_point: u32) -> bool {
     code_point < 0x20 || code_point == 0x5C || code_point >= 0x7F
 }
 
-/// `Target.appendUnicodeEscapedCodePoint` for the Rust target, which does not
-/// override the default `\uXXXX` formatting.
+/// Appends the `\uXXXX` escape of a code point; the Rust target uses the
+/// default formatting.
 fn append_unicode_escaped_code_point(out: &mut String, code_point: u32, escape: bool) {
     if escape {
         out.push('\\');

@@ -720,8 +720,8 @@ mod tests {
     use super::*;
     use crate::atn_state::ATNStateRef;
 
-    /// The wildcard matches the whole vocabulary range, bounds included (the
-    /// Java reference: `symbol >= min && symbol <= max`).
+    /// The wildcard matches the whole vocabulary range, bounds included, that
+    /// is `symbol >= min && symbol <= max`.
     #[test]
     fn wildcard_matches_the_vocabulary_range_inclusive() {
         let wildcard = WildcardTransition::create(ATNStateRef::invalid());

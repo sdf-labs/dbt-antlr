@@ -20,8 +20,7 @@ const RUNTIME_PACKAGE: &str = "dbt-antlr-runtime";
 /// Cargo target name of the runtime lib: hyphens of [`RUNTIME_PACKAGE`] become
 /// underscores, and the build messages report targets, not packages.
 const RUNTIME_CRATE: &str = "dbt_antlr_runtime";
-/// Guard against a single pathological case stalling the whole sweep; the
-/// upstream JVM harness bounds execution the same way.
+/// A limit so one pathological case cannot stall the whole sweep.
 const RUN_TIMEOUT: Duration = Duration::from_secs(300);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -319,9 +318,9 @@ fn prebuild_generator(args: &Args) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("cargo did not report the dbt-antlr executable"))
 }
 
-/// Builds the `dbt-antlr-runtime` runtime once and locates its rlib from cargo's
-/// JSON artifact messages (mirrors `RustRunner.initRuntime`), honoring any
-/// `CARGO_TARGET_DIR` redirection.
+/// Builds the `dbt-antlr-runtime` runtime once and locates its rlib from
+/// cargo's JSON artifact messages, honoring any `CARGO_TARGET_DIR`
+/// redirection.
 ///
 /// Both sweep modes use this same build: neither static walker is
 /// feature-gated, so generated `--static-lexer-dfa`/`--static-parser-dfa` code
@@ -620,8 +619,24 @@ fn absolutize(base: &Path, path: PathBuf) -> PathBuf {
 }
 
 fn usage() -> String {
-    "usage: runtime-testsuite [--corpus PATH] [--case Group/Name] [--group Group] [--limit N] [--jobs N] [--keep] [--work-dir PATH] [--static-lexer-dfa] [--static-parser-dfa] [--workspace-root PATH]\n\nDefaults: corpus tests/runtime-testsuite/corpus (vendored post-rendered cases, see corpus/README.md); work dir $TMPDIR/dbt-antlr-runtime-testsuite (mirrors upstream, which stages every test under java.io.tmpdir), keyed -static-lexer-dfa in --static-lexer-dfa mode; --jobs min(cores, 8)\n\n--static-lexer-dfa generates every case with --static-lexer-dfa (static lexer DFA tables) and runs the same expected outputs, so the whole corpus doubles as a static-vs-adaptive lexer differential. Descriptors flagged showDFA are skipped in this mode: they print the lazily interned lexer DFA cache, which the static walker does not populate — they introspect the adaptive engine, not lexer behavior (the lexer analogue of upstream's parser static-DFA skips). --static-parser-dfa generates every case with --static-parser-dfa (static parser SLL DFA tables and the D5 escape handoff) and runs the same expected outputs, so the corpus doubles as a parser differential; showDiagnosticErrors/traceATN descriptors are skipped because they print the adaptive ATN simulation the tables bypass."
-        .to_owned()
+    concat!(
+        "usage: runtime-testsuite [--corpus PATH] [--case Group/Name] [--group Group] [--limit N] ",
+        "[--jobs N] [--keep] [--work-dir PATH] [--static-lexer-dfa] [--static-parser-dfa] ",
+        "[--workspace-root PATH]\n\n",
+        "Defaults: corpus tests/runtime-testsuite/corpus (vendored post-rendered cases, see ",
+        "corpus/README.md); work dir $TMPDIR/dbt-antlr-runtime-testsuite, keyed -static-lexer-dfa ",
+        "in --static-lexer-dfa mode; --jobs min(cores, 8)\n\n",
+        "--static-lexer-dfa generates every case with --static-lexer-dfa (static lexer DFA ",
+        "tables) and runs the same expected outputs, so the whole corpus doubles as a ",
+        "static-vs-adaptive lexer differential. Descriptors flagged showDFA are skipped in this ",
+        "mode: they print the lazily interned lexer DFA cache, which the static walker does not ",
+        "populate — they introspect the adaptive engine, not lexer behavior. --static-parser-dfa ",
+        "generates every case with --static-parser-dfa (static parser SLL DFA tables and the D5 ",
+        "escape handoff) and runs the same expected outputs, so the corpus doubles as a parser ",
+        "differential; showDiagnosticErrors/traceATN descriptors are skipped because they print ",
+        "the adaptive ATN simulation the tables bypass.",
+    )
+    .to_owned()
 }
 
 #[derive(Debug, Default)]
@@ -677,8 +692,8 @@ impl Descriptor {
         self.flag_lines().any(|flag| flag == "traceATN")
     }
 
-    /// Upstream defaults to `LL` unless a `predictionMode=...` flag says
-    /// otherwise (`RuntimeTestDescriptorParser`).
+    /// The default is `LL` unless a `predictionMode=...` flag says
+    /// otherwise.
     fn prediction_mode(&self) -> String {
         self.flag_lines()
             .find_map(|flag| flag.strip_prefix("predictionMode="))
@@ -854,8 +869,8 @@ fn section_name(line: &str) -> Option<&str> {
     }
 }
 
-/// Mirrors the upstream descriptor parser's section trimming and triple-quote
-/// handling so expected stdout/stderr bytes compare correctly.
+/// Trims sections and handles triple quotes, so expected stdout/stderr bytes
+/// compare correctly.
 fn normalize_section_value(value: &str) -> String {
     let trimmed = value.trim();
     if trimmed.starts_with("\"\"\"") {
@@ -897,14 +912,14 @@ fn grammar_name(grammar: &str) -> io::Result<String> {
     Ok(first_line[start + "grammar ".len()..stop].to_owned())
 }
 
-/// Classifies descriptors the upstream harness itself skips for the Rust
-/// target via the `[skip]` section (`RuntimeTestDescriptor.ignore`). In
-/// `static_lexer_dfa` mode, `showDFA` lexer descriptors are additionally skipped:
-/// their expected output includes a dump of the DFA cache the adaptive
-/// lexer simulator interns on demand, and the static walker never interns
-/// those states (a fully static lexer elides the ATN entirely). The dump
-/// inspects adaptive-engine internals, so the descriptor has no
-/// static-mode meaning; token output of those grammars still gets
+/// Returns the reason to skip a descriptor, or `None` when it runs. A
+/// `[skip]` section that lists the Rust target skips the descriptor. In
+/// `static_lexer_dfa` mode, `showDFA` lexer descriptors are additionally
+/// skipped: their expected output includes a dump of the DFA cache the
+/// adaptive lexer simulator interns on demand, and the static walker never
+/// interns those states (a fully static lexer elides the ATN entirely). The
+/// dump inspects adaptive-engine internals, so the descriptor has no
+/// static-mode meaning. Token output of those grammars still gets
 /// differential coverage from their non-`showDFA` siblings.
 fn skip_reason(
     descriptor: &Descriptor,
@@ -992,9 +1007,9 @@ fn harness_io(stage: &'static str) -> impl Fn(io::Error) -> Failure {
 }
 
 /// Runs the prebuilt generator on the root grammar and lets its loader
-/// resolve delegate grammars from the case directory. Mirrors the
-/// upstream tool invocation: `-visitor` for parser tests, listener on by
-/// default, output into `src/` next to the harness `main.rs`.
+/// resolve delegate grammars from the case directory. It passes `-visitor` for
+/// parser tests, leaves the listener on by default, and writes output into
+/// `src/` next to the harness `main.rs`.
 fn generate_rust(
     context: &SweepContext<'_>,
     case_dir: &Path,
@@ -1042,9 +1057,8 @@ fn write_main_rs(case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure
         .map_err(harness_io("main.rs write"))
 }
 
-/// Per-case `src/main.rs` driver, a hand port of the upstream
-/// `runtime-testsuite/resources/org/antlr/v4/test/runtime/helpers/src/main.rs.stg`.
-/// The template documents the attributes it consumes.
+/// Per-case `src/main.rs` driver. The template documents the attributes it
+/// consumes.
 const MAIN_RS_TEMPLATE: &str = include_str!("../templates/main.rs.jinja");
 
 /// Renders the per-case `src/main.rs` through [`MAIN_RS_TEMPLATE`].
@@ -1136,8 +1150,8 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
 }
 
 /// Writes `[input]` to `input.txt`, runs the case binary with that path as
-/// argv[1] (like upstream `RuntimeRunner.execute`), and compares stdout and
-/// stderr exactly against `[output]` and `[errors]`.
+/// argv[1], and compares stdout and stderr exactly against `[output]` and
+/// `[errors]`.
 fn execute_case(case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure> {
     let input_path = case_dir.join("input.txt");
     fs::write(&input_path, &descriptor.input).map_err(harness_io("input write"))?;
