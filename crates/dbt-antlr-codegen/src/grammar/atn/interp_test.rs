@@ -435,8 +435,7 @@ mod tests {
         )
     }
 
-    /// Collects `syntax_error` notifications in Java's `ConsoleErrorListener`
-    /// format: `line <line>:<column> <msg>`.
+    /// Collects `syntax_error` notifications as `line <line>:<column> <msg>`.
     #[derive(Clone, Default)]
     struct CollectingErrorListener {
         messages: Rc<RefCell<Vec<String>>>,
@@ -463,11 +462,10 @@ mod tests {
         }
     }
 
-    /// Port of the ANTLR tool's
-    /// `GrammarParserInterpreter.BailButConsumeErrorStrategy`, used by the
-    /// lookahead-tree drives: bail out of the current rule at the first
-    /// error (no inline recovery, no `sync` consumption) but consume the
-    /// offending token so it lands in the parse tree as an error node.
+    /// Error strategy for the lookahead-tree drives: bail out of the current
+    /// rule at the first error (no inline recovery, no `sync` consumption)
+    /// but consume the offending token so it lands in the parse tree as an
+    /// error node.
     struct BailButConsumeErrorStrategy<'input, 'arena, TF, P>
     where
         TF: dbt_antlr_runtime::token_factory::TokenFactory<'input, 'arena>,
@@ -547,7 +545,7 @@ mod tests {
             .find_map(|child| first_rule(child, rule_index))
     }
 
-    /// Java's `Utils.escapeWhitespace(text, false)`.
+    /// Replaces newline, carriage return, and tab with escape sequences.
     fn escape_whitespace(text: &str) -> String {
         text.replace('\n', "\\n")
             .replace('\r', "\\r")
@@ -1277,13 +1275,13 @@ mod tests {
                 })
                 .take(20)
                 .collect::<Vec<_>>();
-            // Structural detail for debugging: dbt-antlr-runtime ATN dumps of both
-            // word streams (no vendored runtime involved).
+            // Structural detail for debugging: dbt-antlr-runtime ATN dumps of
+            // both word streams.
             let actual_atn = ATNDeserializer::new(None).deserialize(&mut actual.as_slice().iter());
             let expected_atn =
                 ATNDeserializer::new(None).deserialize(&mut expected.as_slice().iter());
             panic!(
-                "direct lexer ATN differs from Java fixture: actual length {}, expected length {}, first differences {differences:?}\nactual dump:\n{}\nexpected dump:\n{}",
+                "direct lexer ATN differs from the fixture: actual length {}, expected length {}, first differences {differences:?}\nactual dump:\n{}\nexpected dump:\n{}",
                 actual.len(),
                 expected.len(),
                 dbt_antlr_runtime::atn_dump::dump_atn(&actual_atn),
@@ -1297,7 +1295,7 @@ mod tests {
         assert_eq!(
             dbt_antlr_runtime::atn_dump::dump_atn(&fixture_atn),
             dbt_antlr_runtime::atn_dump::dump_atn(compiled.atn),
-            "compiled lexer ATN differs from the Java fixture ATN",
+            "compiled lexer ATN differs from the fixture ATN",
         );
         assert_complete_interp(
             &serialize_interp(&compiled.semantic.recognizer, actual),
@@ -1384,16 +1382,16 @@ mod tests {
         let actual = serialize_parser(&compiled.graph);
 
         assert_eq!(actual, expected);
-        // The compiled ATN is built directly, while the fixture comes from the
-        // Java word stream, so compare them structurally through
-        // dbt-antlr-runtime ATN dumps (the same check dbt-antlr-runtime's own
+        // The compiler builds the ATN directly, while the fixture supplies
+        // the serialized `i32` ATN words. Compare both structurally through
+        // dbt-antlr-runtime ATN dumps (the same check that dbt-antlr-runtime's
         // packed-equivalence tests use).
         let compiled_dump = dbt_antlr_runtime::atn_dump::dump_atn(compiled.atn);
         let java_atn = ATNDeserializer::new(None).deserialize(&mut expected.iter());
         assert_eq!(
             compiled_dump,
             dbt_antlr_runtime::atn_dump::dump_atn(&java_atn),
-            "compiled parser ATN differs from the Java fixture ATN",
+            "compiled parser ATN differs from the fixture ATN",
         );
         // The word stream does not carry rule return edges, which the reader
         // synthesizes again, so compare the compiled ATN with its own packed
@@ -1521,7 +1519,7 @@ mod tests {
                 .rule_names
                 .iter()
                 .position(|name| name == start_rule)
-                .expect("upstream start rule should exist");
+                .expect("fixture start rule should exist");
 
             let left_recursive_alt_numbers = left_recursive_alt_numbers(compiled);
             let rule_names = compiled
@@ -1814,12 +1812,12 @@ mod tests {
             predicates: Vec<ObservedLexerPredicate>,
         }
 
-        /// Lexer recognizer data mirroring dbt-antlr-runtime's `LexerInterpreterExt`,
-        /// plus the recording hooks the lexer-action cases need: Java's
-        /// `LexerInterpreter` inherits no-op `Recognizer.sempred`/`action`,
-        /// while the upstream `TestLexerActions` cases run generated lexers
-        /// whose actions/predicates record events. This extension point
-        /// reproduces those generated hooks on top of `BaseLexer`.
+        /// Lexer recognizer data based on dbt-antlr-runtime's
+        /// `LexerInterpreterExt`, plus the recording hooks that the
+        /// lexer-action cases need. The interpreter has no-op
+        /// `Recognizer.sempred` and `Recognizer.action` methods, while a
+        /// generated lexer records each action and predicate event. This
+        /// extension point adds those hooks on top of `BaseLexer`.
         struct HookedLexerExt {
             grammar_file_name: &'static str,
             rule_names: &'static [&'static str],
@@ -2064,15 +2062,15 @@ mod tests {
         }
 
         macro_rules! tool_case {
-            // Cases whose baseline pins behavior the pinned dbt-antlr4 2.0.0 tool itself does not
-            // implement (its own tool test is @Disabled) run ignored,
-            // mirroring the Java suite.
+            // Some cases pin behavior that the pinned dbt-antlr4 2.0.0 tool
+            // does not implement, and the tool disables its own test. These
+            // cases run ignored, to keep parity with the pinned fixtures.
             (ignore: $name:ident, $fixture:literal, $roots:expr, $case:expr $(,)?) => {
                 mod $name {
                     use super::*;
 
                     #[test]
-                    #[ignore = "disabled in the upstream tool test (see .inc.rs comment)"]
+                    #[ignore = "disabled in the reference fixture (see .inc.rs comment)"]
                     fn matches_java() {
                         assert_tool_case($fixture, $roots, $case);
                     }
@@ -2201,13 +2199,12 @@ mod tests {
             });
         }
 
-        /// Mirrors TestATNLexerInterpreter.getTokenTypes: drives
-        /// `LexerATNSimulator.match` directly instead of `Lexer.nextToken`.
-        /// `nextToken` sets `hitEOF` once the input is exhausted and from then
-        /// on only emits EOF, so it can never match a rule like
-        /// `DONE : EOF ;` after other input; the tool test can, because it
-        /// calls `match` while LA(1) is still EOF. Tokens whose rule carries a
-        /// `skip` command are dropped, matching `nextToken`.
+        /// Drives `LexerATNSimulator.match` directly instead of
+        /// `Lexer.nextToken`. `nextToken` sets `hitEOF` once the input is
+        /// exhausted and from then on only emits EOF, so it can never match a
+        /// rule like `DONE : EOF ;` after other input. This function can,
+        /// because it calls `match` while LA(1) is still EOF. Tokens whose
+        /// rule carries a `skip` command are dropped, as `nextToken` does.
         fn snapshot_token_types_via_match(
             compiled: &super::super::super::lexer::CompiledLexer,
             input: &str,
@@ -2253,13 +2250,13 @@ mod tests {
             let lexer = lexer_named(&compilation, "L");
             for check in checks {
                 if let Some(expected) = check.expected {
-                    // Mirrors TestATNLexerInterpreter.getTokenTypes: drive
-                    // LexerATNSimulator.match directly. Lexer.nextToken sets
-                    // hitEOF once the input is exhausted and then only emits
-                    // EOF, so it can never match a rule like `DONE : EOF ;`
-                    // after other tokens; the tool test can, because it calls
-                    // match while LA(1) is still EOF. Tokens whose rule
-                    // carries a `skip` command are dropped, as nextToken does.
+                    // Drive `LexerATNSimulator.match` directly.
+                    // `Lexer.nextToken` sets `hitEOF` once the input is
+                    // exhausted and then only emits EOF, so it can never match
+                    // a rule like `DONE : EOF ;` after other tokens. This
+                    // path can, because it calls `match` while LA(1) is still
+                    // EOF. Tokens whose rule carries a `skip` command are
+                    // dropped, as `nextToken` does.
                     let token_names = snapshot_token_types_via_match(lexer, check.input);
                     assert_eq!(
                         token_names.as_slice(),
@@ -2298,7 +2295,7 @@ mod tests {
             assert_eq!(
                 java_token_lines(&interpreted.stream.tokens),
                 expected_tokens,
-                "{fixture_name}: Java token stream",
+                "{fixture_name}: fixture token stream",
             );
             assert!(
                 interpreted.stream.errors.is_empty(),
@@ -2732,9 +2729,9 @@ mod tests {
                 .position(|decision_state| *decision_state == target)
         }
 
-        /// Java's `RuleContext.getSourceInterval`: token index of the start
-        /// token and of the stop token, or `start - 1` when the rule matched
-        /// the empty string (no stop token).
+        /// Source interval as the token index of the start token and of the
+        /// stop token, or `start - 1` when the rule matched the empty string
+        /// (no stop token).
         fn source_interval(
             rule: &dbt_antlr_runtime::interpreter_rule_context::InterpreterNode<'_, '_>,
         ) -> String {
@@ -2835,7 +2832,7 @@ mod tests {
 
         fn assert_diagnostic(fixture_name: &str, code: &str, line: usize, message: &str) {
             let error = compile_fixture(fixture_name, &["T.g4"])
-                .expect_err("upstream invalid grammar should fail");
+                .expect_err("invalid fixture grammar should fail");
             let [diagnostic] = error.diagnostics() else {
                 panic!("{fixture_name} should report exactly one diagnostic: {error:#?}");
             };
@@ -3080,7 +3077,7 @@ mod tests {
     fn assert_atn_construction_error(fixture_name: &str, code: &str) {
         let root = fixture_root(fixture_name);
         let error = compile_fixture(fixture_name, &[&root])
-            .expect_err("upstream invalid grammar should fail");
+            .expect_err("invalid fixture grammar should fail");
         let diagnostic = error
             .diagnostics()
             .iter()
@@ -4415,7 +4412,7 @@ mod tests {
             for (actual, expected) in actual.iter().zip(expected) {
                 assert!(
                     rust_code_matches(expected.java_code, actual.code),
-                    "{fixture_name}: Java error({}) does not match Rust code {}: {actual:#?}",
+                    "{fixture_name}: oracle error({}) does not match Rust code {}: {actual:#?}",
                     expected.java_code,
                     actual.code,
                 );
@@ -4635,7 +4632,7 @@ mod tests {
             for (actual, expected) in actual.iter().zip(expected) {
                 assert!(
                     rust_code_matches(expected.java_code, actual.code),
-                    "{fixture_name}: Java error({}) does not match Rust code {}: {actual:#?}",
+                    "{fixture_name}: oracle error({}) does not match Rust code {}: {actual:#?}",
                     expected.java_code,
                     actual.code,
                 );
@@ -4685,19 +4682,18 @@ mod tests {
                 .expect("tool syntax meta fixture");
             assert!(
                 manifest.contains("\"AllErrorCodesDistinct\""),
-                "{fixture_name}: wrong Java source binding",
+                "{fixture_name}: wrong oracle source binding",
             );
 
             let oracle =
                 std::fs::read_to_string(fixture(fixture_name).join("oracle/java-error-types.tsv"))
-                    .expect("Java ErrorType oracle");
+                    .expect("ErrorType oracle");
             let oracle_entries = oracle
                 .lines()
                 .map(|line| {
-                    let (code, name) = line.split_once('\t').expect("Java ErrorType oracle record");
+                    let (code, name) = line.split_once('\t').expect("ErrorType oracle record");
                     (
-                        code.parse::<u32>()
-                            .expect("Java ErrorType oracle numeric code"),
+                        code.parse::<u32>().expect("ErrorType oracle numeric code"),
                         name,
                     )
                 })
@@ -4708,15 +4704,15 @@ mod tests {
             for &(code, name) in expected {
                 assert!(
                     oracle_entries.contains(&(code, name)),
-                    "{fixture_name}: missing Java error type {name}={code}",
+                    "{fixture_name}: missing oracle error type {name}={code}",
                 );
                 assert!(
                     codes.insert(code),
-                    "{fixture_name}: duplicate Java code {code}"
+                    "{fixture_name}: duplicate oracle code {code}"
                 );
                 assert!(
                     names.insert(name),
-                    "{fixture_name}: duplicate Java error type {name}"
+                    "{fixture_name}: duplicate oracle error type {name}"
                 );
             }
         }
@@ -4980,7 +4976,7 @@ mod tests {
         expected: &[ExpectedSemanticDiagnostic],
     ) {
         let error = compile_fixture(fixture_name, &[root])
-            .expect_err("upstream invalid grammar should fail semantic analysis");
+            .expect_err("invalid fixture grammar should fail semantic analysis");
         assert_eq!(
             error.diagnostics().len(),
             expected.len(),
@@ -5123,7 +5119,7 @@ mod tests {
         .count()
             + 1;
         panic!(
-            "complete direct .interp differs from Java fixture {} at byte {} (line {}): actual {:?}, expected {:?}",
+            "complete direct .interp differs from fixture {} at byte {} (line {}): actual {:?}, expected {:?}",
             expected_path.display(),
             first_difference,
             line,

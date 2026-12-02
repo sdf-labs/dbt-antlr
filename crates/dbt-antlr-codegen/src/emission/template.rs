@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! minijinja environment for the dbt emission layer.
+//! minijinja environment for the emission layer.
 //!
 //! The template source is embedded into the binary with `include_str!`.
 //! When the `DBT_RUST_TEMPLATE` environment variable is set, the file at
 //! that path is read instead, so template edits do not need a Rust rebuild
 //! during development.
 //!
-//! The environment mirrors the ST4 machinery `Rust.stg` relies on:
+//! The environment provides these filters and functions to the template:
 //!
-//! - `cap` filter — ST4 `format="cap"`.
-//! - `rust_type` / `rust_type_init` functions — the `RustTypeMap` and
-//!   `rustTypeInitMap` dictionaries.
-//! - `st_quote` / `st_vocab_entry` filters — the `{r | "<r>"}` and
-//!   `{t | Some(<t>)}; null="None"` anonymous subtemplates.
-//! - `st_indent` filter — ST4's `AutoIndentWriter` indentation of every
-//!   non-empty line of a value rendered on an indented line.
-//! - `wrap_list` filter — ST4's `separator="...", wrap, anchor` line wrapping
-//!   against the ANTLR line width of 72 columns.
+//! - `cap` — uppercases the first character of a value.
+//! - `rust_type` / `rust_type_init` — map a grammar attribute type to its
+//!   Rust type and to its initial value.
+//! - `st_quote` — wraps a value in double quotes.
+//! - `st_vocab_entry` — renders a value as `Some(<value>)`, or `None` for a
+//!   missing value.
+//! - `st_indent` — prefixes every non-empty line of a value with the given
+//!   indentation.
+//! - `wrap_list` — separates the elements of a list and wraps the line at
+//!   72 columns.
 
 use minijinja::{Environment, Error, Value};
 
@@ -26,10 +27,10 @@ use minijinja::{Environment, Error, Value};
 pub const TEMPLATE_PATH_ENV_VAR: &str = "DBT_RUST_TEMPLATE";
 
 /// The template source embedded at compile time.
-const EMBEDDED_TEMPLATE: &str = include_str!("../../templates/dbt/Rust.stg.jinja");
+const EMBEDDED_TEMPLATE: &str = include_str!("../../templates/Rust.stg.jinja");
 
 /// The template of the `<parser>_ffi.rs` grammar description.
-const FFI_TEMPLATE: &str = include_str!("../../templates/dbt/Ffi.rs.jinja");
+const FFI_TEMPLATE: &str = include_str!("../../templates/Ffi.rs.jinja");
 
 /// Major and minor version of `dbt-antlr-codegen` that the header of each
 /// generated file reports. The patch version is not included, so a patch
@@ -40,12 +41,12 @@ const CODEGEN_VERSION: &str = concat!(
     env!("CARGO_PKG_VERSION_MINOR")
 );
 
-/// Line width the ANTLR code generator configures on its ST4 writer.
+/// Line width that the generated code wraps at.
 const LINE_WIDTH: usize = 72;
 
-/// Marks an ST4 `wrap` point (without `anchor`) in rendered output. The
-/// template emits it through the `ST_WRAP` global; [`resolve_wraps`] turns
-/// it into a line break or drops it once absolute columns are known.
+/// Marks a wrap point (without `anchor`) in rendered output. The template
+/// emits it through the `ST_WRAP` global; [`resolve_wraps`] turns it into a
+/// line break or drops it once absolute columns are known.
 const WRAP_MARK: char = '\u{E000}';
 
 /// Resolves the template source for this render.
@@ -93,7 +94,7 @@ pub fn render_template(ctx: &Value) -> Result<String, Error> {
     Ok(resolve_wraps(&template.render(ctx)?))
 }
 
-/// Renders `templates/dbt/Ffi.rs.jinja` (`<parser>_ffi.rs`) with `ctx`.
+/// Renders `templates/Ffi.rs.jinja` (`<parser>_ffi.rs`) with `ctx`.
 ///
 /// # Errors
 ///
@@ -113,9 +114,9 @@ fn rust_str_filter(value: &str) -> String {
     format!("{value:?}")
 }
 
-/// Resolves the [`WRAP_MARK`] wrap points like ST4's `AutoIndentWriter`:
-/// when the line has reached [`LINE_WIDTH`], a mark becomes a newline plus
-/// the indentation of the current line; otherwise it is dropped.
+/// Resolves the [`WRAP_MARK`] wrap points: when the line has reached
+/// [`LINE_WIDTH`], a mark becomes a newline plus the indentation of the
+/// current line; otherwise it is dropped.
 fn resolve_wraps(text: &str) -> String {
     if !text.contains(WRAP_MARK) {
         return text.to_owned();
@@ -151,7 +152,7 @@ fn resolve_wraps(text: &str) -> String {
     out
 }
 
-/// ST4 `format="cap"`: uppercases the first character.
+/// Uppercases the first character of `value`.
 fn cap_filter(value: &Value) -> String {
     let text = value.to_string();
     let mut chars = text.chars();
@@ -161,13 +162,13 @@ fn cap_filter(value: &Value) -> String {
     first.to_uppercase().chain(chars).collect()
 }
 
-/// ST4 anonymous subtemplate `{r | "<r>"}`.
+/// Wraps `value` in double quotes.
 fn st_quote_filter(value: &Value) -> String {
     format!("\"{value}\"")
 }
 
-/// ST4 `{t | Some(<t>)}; null="None"`; the value already carries its Rust
-/// string-literal quoting.
+/// Renders `Some(<value>)`, or `None` for a missing value; the value already
+/// carries its Rust string-literal quoting.
 fn st_vocab_entry_filter(value: &Value) -> String {
     if value.is_none() {
         "None".to_owned()
@@ -195,8 +196,7 @@ fn token_info_name(value: &Value) -> String {
         .map_or_else(|_| value.to_string(), |name| name.to_string())
 }
 
-/// ST4 `AutoIndentWriter` indentation: prefixes every non-empty line of the
-/// value with `indent`.
+/// Prefixes every non-empty line of the value with `indent`.
 fn st_indent_filter(value: &Value, indent: &str) -> String {
     let text = value.to_string();
     text.split('\n')
@@ -211,7 +211,7 @@ fn st_indent_filter(value: &Value, indent: &str) -> String {
         .join("\n")
 }
 
-/// ST4 `<list; separator=", ", wrap, anchor>` against a line width of 72.
+/// Joins `items` with `separator` and wraps at [`LINE_WIDTH`].
 ///
 /// `items` are the pre-rendered elements, `separator` is written verbatim
 /// between elements, `start_col` is the column at which the first element
@@ -258,7 +258,7 @@ fn wrap_list_filter(
     out
 }
 
-/// The `RustTypeMap` dictionary of `Rust.stg`.
+/// The Rust type of a grammar attribute type.
 fn rust_type_function(type_name: &str) -> String {
     match type_name {
         "int" => "i32".to_owned(),
@@ -267,7 +267,6 @@ fn rust_type_function(type_name: &str) -> String {
     }
 }
 
-/// The `rustTypeInitMap` dictionary of `Rust.stg`.
 fn rust_type_init_function(type_name: &str) -> String {
     match type_name {
         "int" | "long" => "0".to_owned(),

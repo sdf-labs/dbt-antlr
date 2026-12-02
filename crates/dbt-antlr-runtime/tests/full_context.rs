@@ -5,8 +5,7 @@
 //! A call of the left-recursive `send` rule of `LoopVeto.g4` as the parse
 //! entry predicts its operator loop with full-context simulation, and the
 //! simulation reaches the end of input with configs that merged an empty
-//! path into other stacks. The expected trees are the output of the Java
-//! runtime.
+//! path into other stacks.
 
 #[rustfmt::skip]
 mod gen {

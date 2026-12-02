@@ -141,8 +141,8 @@ pub(crate) fn compile_check(crate_name: &str, files: &[(String, String)], module
 
 /// Asserts the ATN embedded in `actual` (always packed u32 words) builds the
 /// same graph as the ATN embedded in `golden`, which may be in either
-/// encoding: Java i32 words (pre-swap goldens) or packed u32 words
-/// (post-swap goldens, where this still proves emission determinism).
+/// encoding: `i32` serialized ATN words (pre-swap goldens) or packed u32
+/// words (post-swap goldens, where this still proves emission determinism).
 pub(crate) fn assert_atn_graphs_equivalent(golden: &str, actual: &str, context: &str) {
     use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
     use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;

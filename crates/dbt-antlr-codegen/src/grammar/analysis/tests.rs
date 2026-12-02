@@ -2,9 +2,6 @@
 // Copyright (c) 2026 Bo Lin
 //! Classifier tests over the golden grammar corpus.
 //!
-//! The expected categories are the ones the reference `antlr4.base2` classifier
-//! reports for the same grammars (`-Xdecision-report`).
-//!
 //! These are the tests of the classifier itself: its categories, its witness
 //! pass, and its attempt sequence. They moved here with the classifier. The
 //! tests of the table construction went on with `DecisionTableBuilder` in
@@ -117,7 +114,7 @@ fn golden_corpus_categories_match_the_reference_classifier() {
         ("VisitorCalc.g4", &[Category::LLK, Category::LR_PRECEDENCE]),
         ("ReferenceToATN.g4", &[Category::HYBRID, Category::LL1]),
         // The shared-descent group of `expr ';' | expr '.'` cures every
-        // conflict of the first decision, as upstream.
+        // conflict of the first decision.
         (
             "Perf.g4",
             &[

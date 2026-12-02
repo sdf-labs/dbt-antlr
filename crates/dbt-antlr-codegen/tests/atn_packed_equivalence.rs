@@ -2,8 +2,8 @@
 //! Differential ATN equivalence tests.
 //!
 //! Tier 1 (always runs) compares the packed-ATN deserializer against the
-//! proven Java-word deserializer on the dbt-antlr-runtime golden grammars, using the
-//! `.interp` files produced by the Java ANTLR tool as oracles.
+//! proven `i32` serialized-ATN deserializer on the dbt-antlr-runtime golden
+//! grammars, using the checked-in `.interp` files as oracles.
 //!
 //! Tier 2 (runs only with `ATN_SWEEP=1`) sweeps the codegen fixture corpus
 //! the same way.
@@ -32,7 +32,7 @@ const COMBINED_GRAMMARS: [&str; 6] = [
 /// Fixture directories the sweep skips, with the reason for each skip.
 /// Every entry names a negative fixture: the grammar is intentionally
 /// invalid and the codegen pipeline rejects it, so there is no compiled ATN
-/// to compare against the Java `.interp` oracle. The sweep re-checks that
+/// to compare against the `.interp` oracle. The sweep re-checks that
 /// compilation of a skipped fixture still fails.
 const SKIP: [(&str, &str); 15] = [
     (
@@ -145,7 +145,7 @@ fn parse_interp_atn(path: &Path) -> Vec<i32> {
         .collect()
 }
 
-/// Deserializes Java-format ATN words with the proven deserializer.
+/// Deserializes `i32` serialized ATN words with the proven deserializer.
 fn java_word_atn(words: &[i32]) -> ATN {
     ATNDeserializer::new(None).deserialize(&mut words.iter())
 }

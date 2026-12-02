@@ -1534,7 +1534,7 @@ const fn ranges_overlap(
     left_start <= right_stop && right_start <= left_stop
 }
 
-/// Serializes a runtime lexer [`ATN`] into the Java-format word stream that
+/// Serializes a runtime lexer [`ATN`] into the `i32` serialized ATN words that
 /// generated lexers embed.
 ///
 /// The words are produced on demand, at emission or export time, never during

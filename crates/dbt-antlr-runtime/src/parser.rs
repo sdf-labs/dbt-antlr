@@ -45,11 +45,9 @@ where
 
     /// Current rule context, or `None` when the parser is not inside a rule.
     ///
-    /// Java has no equivalent accessor: `ParserATNSimulator.adaptivePredict`
-    /// takes the outer context as an explicit parameter, and the tool's
-    /// interpreter tests pass `ParserRuleContext.EMPTY`. This accessor lets
     /// [crate::parser_atn_simulator::ParserATNSimulator::adaptive_predict]
-    /// treat a missing context as Java's `ParserRuleContext.EMPTY`.
+    /// reads the outer context through this accessor, and treats `None` as the
+    /// empty context (invoking state -1, no parent).
     fn get_current_context(&self) -> Option<&'arena TreeNode<'input, 'arena, Self::Node, TF::Tok>>;
 
     fn consume(
@@ -586,13 +584,11 @@ where
     Input: TokenStream<'input, 'arena, TF>,
     Node: NodeKindType<'arena, TF::Tok>,
 {
-    /// Replaces the input token stream, mirroring Java's
-    /// `Parser.setTokenStream`.
+    /// Replaces the input token stream.
     ///
-    /// Unlike Java, this does not seek the old stream back to 0 or reset
-    /// parser state; it is intended for swapping in a fresh stream before any
-    /// rule invocation, as the ANTLR tool's interpreter tests do when they
-    /// reuse one parser (and its decision DFAs) across several inputs.
+    /// It does not seek the old stream back to 0 or reset parser state. It is
+    /// intended for a fresh stream before any rule invocation, so one parser
+    /// (and its decision DFAs) can parse several inputs.
     pub fn set_input_stream(&mut self, input: Input) {
         self.input = input;
     }

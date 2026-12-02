@@ -77,8 +77,6 @@ use crate::tree::TreeNode;
 /// simulation, we will again retry the ATN simulation using full context mode.
 /// This is slow because we can't save the results and have to "interpret" the
 /// ATN each time we get that input.</p>
-///
-/// **For more info see Java version**
 #[derive(Debug)]
 pub struct ParserATNSimulator<'sim> {
     base: BaseATNSimulator<'sim, ATNConfigSet<'sim>>,
@@ -906,8 +904,8 @@ impl<'sim> ParserATNSimulator<'sim> {
             return configs;
         }
 
-        // can just remove instead of creating new instance because we own configs
-        // it significantly differs from java version though
+        // We own `configs`, so we can remove in place instead of creating a
+        // new instance.
         let mut result = MutableATNConfigSet::new(merge_cache.scratch, configs.full_context());
         for c in configs.into_iter() {
             let state = c.get_state();

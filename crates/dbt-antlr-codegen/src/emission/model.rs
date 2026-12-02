@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! serde-serializable output model for the dbt emission layer.
+//! serde-serializable output model for the emission layer.
 //!
-//! The structs mirror the Java tool's `org.antlr.v4.codegen.model` classes
-//! (`OutputFile`, `LexerFile`, `Lexer`, `ParserFile`, `Parser`, `Recognizer`,
-//! `RuleFunction`, `CodeBlockForAlt`, the `Choice` hierarchy, the `srcop`
-//! and `decl` classes, `RuleActionFunction`, `RuleSempredFunction`,
-//! `SerializedATN`). Field names serialize in the camelCase shape the
-//! `Rust.stg` templates use (`lexer.name`, `lexer.escapedName`,
-//! `file.grammarFileName`, ...), so template expressions read like the
-//! original STG attribute references.
+//! There is one struct per generated file and per rule function. The fields
+//! hold the data that the templates read, and they serialize in camelCase
+//! (`lexer.name`, `lexer.escapedName`, `file.grammarFileName`, ...), so
+//! template expressions read like attribute references.
 //!
-//! Where the Java model exposes a `Map` keyed by name (`tokens`,
-//! `actionFuncs`, `sempredFuncs`), the structs here use a list of key/value
-//! pairs, which is what minijinja iterates naturally. Heterogeneous model
-//! children (block ops, choice alternatives, declarations) are
-//! internally-tagged enums consumed by the template's `Op`/`Getter`
-//! dispatcher macros, mirroring the Java `OutputModelWalker`'s
-//! template-by-class-name dispatch.
+//! Where a region of the model is keyed by name (`tokens`, `actionFuncs`,
+//! `sempredFuncs`), the structs hold a list of key/value pairs, which is
+//! what minijinja iterates naturally. Heterogeneous model children (block
+//! ops, choice alternatives, declarations) are internally-tagged enums that
+//! the template's `Op`/`Getter` dispatcher macros select on the `kind` tag.
 
 use std::collections::BTreeMap;
 
@@ -34,11 +28,11 @@ pub struct LexerFileContext {
     pub named_actions: NamedActionsModel,
 }
 
-/// Mirrors `OutputFile` (the parts the lexer templates read).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputFileModel {
-    /// Grammar file name as shown in the `fileHeader` comment.
+    /// Grammar file name as shown in the `fileHeader` comment: bare filename
+    /// only, so the output is not dependent on the caller's working directory.
     pub grammar_file_name: String,
 }
 
@@ -58,9 +52,9 @@ pub struct NamedActionsModel {
     /// Rule-level `@after` action (parser rule functions only).
     pub after: Option<String>,
 }
+
 /// The translated rule-level named actions (`@init`, `@after`) of one rule
-/// function: Java `RuleFunction.namedActions`, whose values are `Action`
-/// models (translated chunks).
+/// function, as translated action chunks.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleNamedActionsModel {
@@ -68,7 +62,7 @@ pub struct RuleNamedActionsModel {
     pub after: Option<Vec<ActionChunkModel>>,
 }
 
-/// One entry of the Java `Recognizer.tokens` map (`name -> token type`).
+/// One token constant (`name -> token type`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenConstantModel {
@@ -76,8 +70,7 @@ pub struct TokenConstantModel {
     pub value: i32,
 }
 
-/// One numbered embedded action or sempred: the `index -> text` pairs of the
-/// Java `RuleActionFunction.actions` map.
+/// One numbered embedded action or sempred: an `index -> chunks` pair.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndexedActionModel {
@@ -85,7 +78,7 @@ pub struct IndexedActionModel {
     pub chunks: Vec<ActionChunkModel>,
 }
 
-/// Mirrors `RuleActionFunction`/`RuleSempredFunction`.
+/// The numbered embedded actions or sempredicates of one rule function.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleActionFunctionModel {
@@ -93,7 +86,7 @@ pub struct RuleActionFunctionModel {
     pub escaped_name: String,
     pub ctx_type: String,
     pub rule_index: usize,
-    /// The `r.factory.g.lexer` check of the `RuleSempredFunction` template.
+    /// Whether the grammar is a lexer grammar (`r.factory.g.lexer`).
     pub is_lexer: bool,
     pub actions: Vec<IndexedActionModel>,
 }
@@ -101,9 +94,8 @@ pub struct RuleActionFunctionModel {
 /// Root render context: the formal arguments of the `ListenerFile` and
 /// `BaseListenerFile` templates.
 ///
-/// The `kind` tag selects the template, like the `Op` dispatcher's
-/// class-name dispatch (`BaseListenerFile` reuses the `ListenerFile` model
-/// in the Java tool).
+/// The `kind` tag selects the template: `BaseListenerFile` reuses the
+/// `ListenerFile` model.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListenerFileContext {
@@ -115,7 +107,6 @@ pub struct ListenerFileContext {
     pub named_actions: NamedActionsModel,
 }
 
-/// Mirrors `ListenerFile`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListenerFileModel {
@@ -124,7 +115,7 @@ pub struct ListenerFileModel {
     /// Recognizer name, for example `CSVParser`.
     pub parser_name: String,
     /// The `listenerNames` set: rule names, or the alt labels for rules with
-    /// alt-specific contexts, in the Java tool's iteration order.
+    /// alt-specific contexts, in a fixed deterministic order.
     pub listener_names: Vec<String>,
     /// The `listenerLabelRuleNames` map: alt label to its defining rule.
     pub listener_label_rule_names: BTreeMap<String, String>,
@@ -143,7 +134,6 @@ pub struct VisitorFileContext {
     pub named_actions: NamedActionsModel,
 }
 
-/// Mirrors `VisitorFile`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VisitorFileModel {
@@ -157,22 +147,16 @@ pub struct VisitorFileModel {
     pub visitor_label_rule_names: BTreeMap<String, String>,
 }
 
-/// Mirrors `SerializedATN`.
-///
-/// The words are serialized from the compiled runtime ATN at emission time, not
-/// during compilation.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SerializedAtnModel {
-    /// Java-format serialized ATN words.
     pub serialized: Vec<i32>,
 }
 
 /// Static lexer DFA table payload of a `--static-lexer-dfa` lexer build.
 ///
-/// Materialized through the emission templates as the `_STATIC_LEXER_TABLE_*`
-/// statics and, when `omit_atn` is true (set when every mode fully resolves, no
-/// escape edges), elide the `_serializedATN`/`_ATN` statics entirely.
+/// `words` are materialized into the `_STATIC_LEXER_TABLE_*` fields; `omit_atn`
+/// governs whether to elide the `_serializedATN`/`_ATN` fields entirely.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StaticLexerTablesModel {
@@ -193,8 +177,8 @@ impl StaticLexerTablesModel {
 
 /// Packed parser-ATN words of the vendored packed format (`PATN` v3).
 ///
-/// This intentionally replaces the Java `SerializedATN` model for parsers:
-/// generated parsers embed the packed u32 words and decode them with
+/// Generated parsers embed the packed u32 words instead of the `i32` serialized
+/// ATN, which are decoded at runtime by
 /// `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -226,21 +210,19 @@ pub struct ParserFileContext {
     pub named_actions: NamedActionsModel,
 }
 
-/// Mirrors `ParserFile` (plus the `OutputFile` base fields the templates
-/// read).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParserFileModel {
     pub grammar_file_name: String,
-    /// Grammar name (`CSV`), used for the listener/visitor `use` lines and
+    /// Grammar name (e.g. `CSV`), used for the listener/visitor `use` lines and
     /// the `TreeWalker` name.
     pub grammar_name: String,
     pub gen_listener: bool,
     pub gen_visitor: bool,
 }
 
-/// One entry of the Java `Parser.rules` collection (`name` + `index`),
-/// rendered as the `RULE_<name>` constants.
+/// One entry of the `rules` collection (`name` + `index`), rendered as the
+/// `RULE_<name>` constants.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleRefModel {
@@ -248,7 +230,7 @@ pub struct RuleRefModel {
     pub index: usize,
 }
 
-/// Mirrors `Parser` (and its `Recognizer` base class).
+/// The parser recognizer model.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ParserModel {
@@ -264,13 +246,14 @@ pub struct ParserModel {
     pub funcs: Vec<RuleFunctionModel>,
     pub sempred_funcs: Vec<RuleActionFunctionModel>,
     pub atn: PackedAtnModel,
-    /// True when `--static-dfa-only` omits `err_handler.sync` calls in choice blocks.
+    /// Whether to omit `err_handler.sync` calls in choice blocks. Currently set
+    /// only by `--static-dfa-only` mode (see also
+    /// https://github.com/sdf-labs/dbt-antlr/issues/128)
     pub omit_sync: bool,
 }
 
-/// Mirrors `RuleFunction`. When `left_recursive` is set, the template
-/// renders `LeftRecursiveRuleFunction` instead (the Java walker picks the
-/// template by the `LeftRecursiveRuleFunction` subclass).
+/// One parser rule function. When `left_recursive` is set, the template
+/// renders the left-recursive variant instead.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleFunctionModel {
@@ -301,8 +284,8 @@ pub struct RuleFunctionModel {
     pub exceptions: Vec<String>,
 }
 
-/// One token of a lookahead set, as the `Choice.TokenInfo` pairs the
-/// templates render (`<parser.grammarName>_<t.name>`).
+/// One token of a lookahead set, rendered by the templates as
+/// `<parser.grammarName>_<t.name>`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenInfoModel {
@@ -310,27 +293,27 @@ pub struct TokenInfoModel {
     pub name: String,
 }
 
-/// The `choice` attribute of the choice-block ops; fields of the Java
-/// `Choice`/`LL1Choice`/`LL1Loop`/`Loop` hierarchy the templates read.
+/// The `choice` attribute of the choice-block ops: the fields that the
+/// templates read to predict and drive a decision.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChoiceModel {
     /// The `ast.atnState.stateNumber` of the block or EBNF root.
     pub state_number: i32,
     pub decision: i32,
-    /// `Loop.exitAlt`.
+    /// The alternative that exits the loop.
     pub exit_alt: i32,
-    /// `LL1Loop.blockStartStateNumber` / `Loop.blockStartStateNumber`.
+    /// The state number of the block start.
     pub block_start_state_number: i32,
-    /// `LL1Loop.loopBackStateNumber` / `Loop.loopBackStateNumber`.
+    /// The state number of the loop-back edge.
     pub loop_back_state_number: i32,
     /// Whether the EBNF root is greedy (`choice.ast.greedy`).
     pub greedy: bool,
-    /// `LL1Choice.altLook`: one sorted token list per alternative. Empty
-    /// for non-LL(1) choices.
+    /// The lookahead set: one sorted token list per alternative. Empty for
+    /// choices that are not LL(1).
     pub alt_look: Vec<Vec<TokenInfoModel>>,
-    /// `Choice.tableCanDefer`: whether the static table prediction can return
-    /// no alternative and has to fall back to `adaptive_predict`.
+    /// Whether the static table prediction can return no alternative and
+    /// has to fall back to `adaptive_predict`.
     pub table_can_defer: bool,
 }
 
@@ -366,7 +349,7 @@ pub struct DescentTailModel {
     pub tokens: Vec<TokenInfoModel>,
 }
 
-/// One bitset window of `TestSetInline.Bitset`.
+/// One bitset window of an inline test set.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BitsetModel {
@@ -376,8 +359,8 @@ pub struct BitsetModel {
 }
 
 /// The `ctx` attribute of action chunks and op labels: only the
-/// `escapedName` of the owning `StructDecl` is read by the `Rust.stg`
-/// templates (`actionChunk.ctx.escapedName`).
+/// `escapedName` of the owning context struct is read by the templates
+/// (`actionChunk.ctx.escapedName`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChunkContextModel {
@@ -392,24 +375,22 @@ impl ChunkContextModel {
     }
 }
 
-/// One label of a `LabeledOp` (`InvokeRule`/`MatchToken`/`MatchSet`/
-/// `MatchNotSet`/`Wildcard`): the `Decl` fields the `LabelsAssign` template
-/// reads (`l.escapedName`, `l.ctx.escapedName`).
+/// One label of a labeled op (`InvokeRule`, `MatchToken`, `MatchSet`,
+/// `MatchNotSet`, `Wildcard`). Read by the `LabelsAssign` template
+/// (`l.escapedName`, `l.ctx.escapedName`).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpLabelModel {
     pub name: String,
     pub escaped_name: String,
-    /// The context struct the label decl was routed to (`Decl.ctx`).
+    /// The context struct the label decl was routed to.
     pub ctx: ChunkContextModel,
 }
 
-/// The chunks of a translated embedded action: the Java
-/// `codegen.model.chunk` classes.
+/// The chunks of a translated embedded action.
 ///
-/// The `kind` tag drives the template's `Chunk` dispatcher, mirroring the
-/// class-name dispatch. Variant fields serialize camelCase like the
-/// `Rust.stg` attribute references.
+/// The `kind` tag drives the template's `Chunk` dispatcher. Variant fields
+/// serialize to camelCase for the template attribute references.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum ActionChunkModel {
@@ -532,20 +513,18 @@ pub enum ActionChunkModel {
     },
 }
 
-/// The ops of rule code blocks, alternatives, and choice preambles: the
-/// Java `SrcOp` hierarchy.
+/// The ops of rule code blocks, alternatives, and choice preambles.
 ///
-/// The `kind` tag drives the template's `Op` dispatcher, which mirrors the
-/// `OutputModelWalker` class-name dispatch. Variant fields serialize
-/// camelCase like the `Rust.stg` attribute references (`op.stateNumber`,
-/// `op.altLabel`, ...).
+/// The `kind` tag drives the template's `Op` dispatcher. Variant fields
+/// serialize to camelCase for the template attribute references
+/// (`op.stateNumber`, `op.altLabel`, ...).
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum SrcOpModel {
     CodeBlockForOuterMostAlt {
-        /// `CodeBlockForOuterMostAlt.alt.altNum`.
+        /// The number of the outer-most alternative.
         alt_num: usize,
-        /// `CodeBlockForOuterMostAlt.altLabel`.
+        /// The alt label of the outer-most alternative.
         alt_label: Option<String>,
         locals: Vec<DeclModel>,
         preamble: Vec<Self>,
@@ -644,12 +623,12 @@ pub enum SrcOpModel {
         escaped_name: String,
         state_number: i32,
         ctx_name: String,
-        /// The `r.ast.options.p` precedence option: `Some` on references to
-        /// left-recursive rules (`0` for external references), which renders
-        /// the `_rec` suffix and the precedence argument.
+        /// The precedence option: `Some` on references to left-recursive
+        /// rules (`0` for external references), which renders the `_rec`
+        /// suffix and the precedence argument.
         precedence: Option<u32>,
         labels: Vec<OpLabelModel>,
-        /// `InvokeRule.argExprsChunks`: the translated call arguments.
+        /// The translated call arguments (`argExprsChunks`).
         arg_exprs_chunks: Vec<ActionChunkModel>,
     },
     MatchToken {
@@ -662,7 +641,7 @@ pub enum SrcOpModel {
     /// list label: pushes the op's first label value onto the list.
     AddToLabelList {
         label: OpLabelModel,
-        /// `Target.escapeIfNeeded(getListLabel(label))`.
+        /// The escaped name of the list label.
         list_name: String,
     },
     MatchSet {
@@ -701,10 +680,9 @@ pub enum SrcOpModel {
         /// The predicate text as a target string literal (with quotes), used
         /// in the failure message.
         predicate: String,
-        /// `SemPred.failChunks`: the translated `fail={...}` option.
+        /// The translated `fail={...}` option (`failChunks`).
         fail_chunks: Option<Vec<ActionChunkModel>>,
-        /// `SemPred.msg`: the `fail='...'` option as a target string literal
-        /// (with quotes).
+        /// The `fail='...'` option as a target string literal (with quotes).
         msg: Option<String>,
     },
     /// The `recRuleSetStopToken` action injected into left-recursive rule
@@ -719,8 +697,7 @@ pub enum SrcOpModel {
     /// recursive reference (`e1` in `e1=e '+' e2=e`), when any.
     RecRuleAltStartAction {
         rule_name: String,
-        /// Capitalized rule name (`Utils.capitalize`), without the `Context`
-        /// suffix.
+        /// Capitalized rule name, without the `Context` suffix.
         ctx_name: String,
         label: Option<String>,
         is_list_label: bool,
@@ -731,7 +708,7 @@ pub enum SrcOpModel {
     /// recursive reference (`a` in `a=e op='*' b=e`), when any.
     RecRuleLabeledAltStartAction {
         rule_name: String,
-        /// The alternative's alt label (`altInfo.altLabel`).
+        /// The alternative's alt label.
         current_alt_label: String,
         label: Option<String>,
         is_list_label: bool,
@@ -750,9 +727,9 @@ pub enum SrcOpModel {
     },
 }
 
-/// Mirrors `decl.Decl` and its subclasses. `signature` marks the
-/// trait-method (no body) variant of the context getters. Variant fields
-/// serialize camelCase like the `Rust.stg` attribute references.
+/// The declarations of a context struct. `signature` marks the trait-method (no
+/// body) variant of the context getters. Variant fields serialize to camelCase
+/// for the template attribute references.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all_fields = "camelCase")]
 pub enum DeclModel {
@@ -815,7 +792,6 @@ pub enum DeclModel {
     },
 }
 
-/// Mirrors `decl.StructDecl`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StructDeclModel {
@@ -837,7 +813,6 @@ pub struct StructDeclModel {
     pub attribute_decls: Vec<DeclModel>,
 }
 
-/// Mirrors `Lexer` (and its `Recognizer` base class).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LexerModel {
@@ -848,8 +823,8 @@ pub struct LexerModel {
     /// Token constants with a positive token type, in declaration order.
     pub tokens: Vec<TokenConstantModel>,
     pub rule_names: Vec<String>,
-    /// Fully translated Rust string literals (`"'\\r'"`), trailing `None`s
-    /// trimmed like the Java tool does.
+    /// Fully translated Rust string literals (`"'\\r'"`), with the trailing
+    /// `None`s trimmed.
     pub literal_names: Vec<Option<String>>,
     pub symbolic_names: Vec<Option<String>>,
     /// User-declared channel names (excludes the two built-in channels).
@@ -864,9 +839,8 @@ pub struct LexerModel {
     pub static_tables: Option<StaticLexerTablesModel>,
 }
 
-/// Root render context of `templates/dbt/Ffi.rs.jinja` (`<parser>_ffi.rs` for
-/// `dbt_antlr_runtime::ffi` bundles). This file has no counterpart in the Java
-/// tool.
+/// Root render context of `templates/Ffi.rs.jinja` (`<parser>_ffi.rs` for
+/// `dbt_antlr_runtime::ffi` bundles).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FfiFileContext {

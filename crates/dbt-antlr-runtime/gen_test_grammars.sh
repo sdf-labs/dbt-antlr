@@ -19,7 +19,7 @@ declare -a GRAMMARS=(
     "SimpleLR"
     "Labels"
 #    "FHIRPath"
-    "Perf" # no committed goldens; verified against a fresh Java oracle run
+    "Perf"
 )
 
 declare -a ADDITIONAL_ARGS=(

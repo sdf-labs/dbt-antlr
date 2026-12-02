@@ -1,8 +1,7 @@
-//! A lexer simulator that mimics what ANTLR's generated lexer code does.
+//! A lexer simulator that mimics what generated lexer code does.
 //!
-//! Rust port of Java's `org.antlr.v4.runtime.LexerInterpreter`: it drives a
-//! deserialized lexer ATN through the standard [BaseLexer] framework and
-//! [crate::lexer_atn_simulator::LexerATNSimulator].
+//! It drives a deserialized lexer ATN through the standard [BaseLexer]
+//! framework and [crate::lexer_atn_simulator::LexerATNSimulator].
 use std::ops::{Deref, DerefMut};
 
 use std::fmt::{Debug, Formatter};
@@ -59,9 +58,8 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
 {
     // `sempred` and `action` intentionally keep the default implementations
-    // (return true / do nothing): the interpreter cannot run target code,
-    // exactly like Java's LexerInterpreter which inherits the no-op
-    // `Recognizer.sempred`/`Recognizer.action`.
+    // (return true / do nothing), because the interpreter cannot run target
+    // code.
 
     fn get_rule_names(&self) -> &[&str] {
         self.rule_names
@@ -107,8 +105,6 @@ where
 
 /// A lexer that interprets a deserialized ATN at runtime instead of executing
 /// generated code.
-///
-/// See Java's `LexerInterpreter` for the reference semantics.
 pub struct LexerInterpreter<'input, 'arena, Input, TF>
 where
     'input: 'arena,
@@ -144,8 +140,7 @@ where
     /// table interface that generated lexers compile into statics; leak
     /// dynamically built strings with [Box::leak] if needed.
     ///
-    /// Returns an error if `atn` is not a lexer ATN, matching the
-    /// `IllegalArgumentException` thrown by the Java constructor.
+    /// Returns an error if `atn` is not a lexer ATN.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         arena: &'arena Arena,

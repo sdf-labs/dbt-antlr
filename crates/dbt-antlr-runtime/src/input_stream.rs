@@ -4,13 +4,12 @@ use std::borrow::Cow;
 use crate::char_stream::{CharStream, InputData};
 use crate::int_stream::IntStream;
 
-/// Default rust target input stream.
+/// Default Rust target input stream.
 ///
-/// Since Rust uses UTF-8 format which does not support indexing by char,
-/// `InputStream<&str>` has slightly different index behavior in compare to java runtime when there are
-/// non-ASCII unicode characters.
-/// If you need it to generate exactly the same indexes as Java runtime, you have to use `CodePoint8/16/32BitCharStream`,
-/// which does not use rusts native `str` type, so it would do additional conversions and allocations along the way.
+/// Rust `str` values use UTF-8 and do not support indexing by character. Thus
+/// `InputStream<&str>` uses byte offsets as stream positions. A position can
+/// differ from a character index when the input has non-ASCII characters. `la`
+/// still returns Unicode code points, and `consume` advances one character.
 #[derive(Debug)]
 pub struct InputStream<'input> {
     data_raw: &'input str,

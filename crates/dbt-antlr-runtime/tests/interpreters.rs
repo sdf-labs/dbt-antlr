@@ -131,8 +131,8 @@ fn ambig_parser_atn() -> &'static dbt_antlr_runtime::atn::ATN {
 
 // ======= Error collection =======
 
-/// Collects `syntax_error` notifications in Java's `ConsoleErrorListener`
-/// format: `line <line>:<column> <msg>`.
+/// Collects `syntax_error` notifications in the format
+/// `line <line>:<column> <msg>`.
 #[derive(Clone, Default)]
 struct CollectingErrorListener {
     messages: Rc<RefCell<Vec<String>>>,

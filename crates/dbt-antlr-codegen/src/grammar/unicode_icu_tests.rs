@@ -83,7 +83,7 @@ fn every_unicode_property_and_alias_matches_java() {
                     (
                         interval_count
                             .parse::<usize>()
-                            .expect("valid Java interval count"),
+                            .expect("valid oracle interval count"),
                         *digest,
                     ),
                 );
@@ -138,7 +138,7 @@ fn every_unicode_property_and_alias_matches_java() {
 
     assert!(
         failures.is_empty(),
-        "Rust Unicode data differs from the Java oracle:\n{failures}"
+        "Rust Unicode data differs from the oracle:\n{failures}"
     );
 }
 
@@ -149,8 +149,8 @@ fn interval_digest(ranges: &[i32]) -> String {
         digest.update(range[1].to_be_bytes());
     }
     // `hmac_sha256::Hash::finalize` returns a plain `[u8; 32]`, so render it as
-    // lowercase, zero-padded, separator-free hex to match the Java oracle
-    // digests in `java-unicode-properties.tsv` (Java's `MessageDigest` output).
+    // lowercase, zero-padded, separator-free hex to match the oracle digests
+    // in `java-unicode-properties.tsv`.
     let mut hex = String::with_capacity(32 * 2);
     for byte in digest.finalize() {
         write!(hex, "{byte:02x}").expect("write to string");

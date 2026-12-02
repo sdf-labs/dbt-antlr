@@ -1,10 +1,10 @@
 #![cfg(feature = "generator")]
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! Golden-diff tests for the dbt lexer emission layer.
+//! Golden-diff tests for the lexer emission layer.
 //!
 //! Renders the CSV combined grammar's lexer and the `XMLLexer` lexer grammar
-//! and compares against the Java tool output in
+//! and compares against the checked-in fixture in
 //! `dbt-antlr-runtime/tests/gen/{csvlexer,xmllexer}.rs`.
 //!
 //! Phase A (hard gate): whitespace-normalized equality — both sides are

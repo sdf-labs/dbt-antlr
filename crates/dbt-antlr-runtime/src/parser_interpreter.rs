@@ -1,6 +1,4 @@
-//! A parser simulator that mimics what ANTLR's generated parser code does.
-//!
-//! Rust port of Java's `org.antlr.v4.runtime.ParserInterpreter`.
+//! A parser simulator that mimics what generated parser code does.
 //!
 //! A [`ParserATNSimulator`](crate::parser_atn_simulator::ParserATNSimulator)
 //! is used to make predictions via `adaptive_predict`, but this type moves a
@@ -79,9 +77,8 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
     // `sempred` and `action` intentionally keep the default implementations
-    // (return true / do nothing): the interpreter cannot run target code,
-    // exactly like Java's ParserInterpreter which inherits the no-op
-    // `Recognizer.sempred`/`Recognizer.action`.
+    // (return true / do nothing), because the interpreter cannot run target
+    // code.
 
     fn get_grammar_file_name(&self) -> &str {
         self.grammar_file_name
@@ -112,11 +109,10 @@ where
 /// A parser that interprets a deserialized ATN at runtime instead of executing
 /// generated code.
 ///
-/// See Java's `ParserInterpreter` for the reference semantics; this port
-/// follows them 1:1, including left-recursion handling, decision overrides and
-/// the "all predicates pass" convention (the interpreter cannot run target
-/// code, so `sempred` always returns true while `precpred` checks the
-/// precedence stack for real).
+/// This implementation handles left recursion, decision overrides, and the "all
+/// predicates pass" convention. The interpreter cannot run target code, so
+/// `sempred` always returns true, while `precpred` checks the precedence stack
+/// for real.
 pub struct ParserInterpreter<'input, 'arena, Input, TF>
 where
     'input: 'arena,
@@ -161,18 +157,16 @@ where
 
     root_context: Option<&'arena InterpreterNode<'input, 'arena, TF::Tok>>,
 
-    /// Opt-in outer alternative number tracking, mirroring the ANTLR tool's
-    /// `GrammarParserInterpreter`: when enabled, [ParserInterpreter::visit_decision_state]
-    /// records the predicted (rewritten) alternative number on the current
-    /// rule context at each state of [ParserInterpreter::outer_alt_decision_states].
-    /// Java's runtime `ParserInterpreter` never sets alt numbers, so this is
-    /// off by default.
+    /// Opt-in tracking of outer alternative numbers. When enabled,
+    /// [ParserInterpreter::visit_decision_state] records the predicted
+    /// (rewritten) alternative number on the current rule context at each
+    /// state of [ParserInterpreter::outer_alt_decision_states]. The default
+    /// is off, so the interpreter sets no alternative numbers.
     track_alt_numbers: bool,
 
-    /// State numbers where [GrammarParserInterpreter](https://github.com/antlr/antlr4/blob/master/tool/src/org/antlr/v4/tool/GrammarParserInterpreter.java)'s
-    /// `findOuterMostDecisionStates` would record the outer alternative:
-    /// the outermost block of every rule and the star block holding the
-    /// recursive alternatives of a left-recursive rule. Computed lazily when
+    /// State numbers where the outer alternative is recorded: the outermost
+    /// block of every rule, and the star block that holds the recursive
+    /// alternatives of a left-recursive rule. Computed lazily when
     /// [ParserInterpreter::set_track_alt_numbers] is enabled.
     outer_alt_decision_states: Option<Vec<bool>>,
 }
@@ -545,8 +539,7 @@ where
 
     /// Called when the interpreter reaches a decision state.
     ///
-    /// Mirrors Java's `ParserInterpreter.visitDecisionState`, including the
-    /// decision override check.
+    /// It includes the decision override check.
     fn visit_decision_state(&mut self, p: &'static ATNState) -> Result<i32, ANTLRError> {
         let mut predicted_alt = 1;
         if p.get_transitions().len() > 1 {
@@ -595,8 +588,7 @@ where
             invoking_state,
             InterpreterRuleContextExt::new(rule_index),
         )?;
-        // The ANTLR tool's `GrammarInterpreterRuleContext` initializes
-        // `outerAltNum` to 1; match that when alt-number tracking is on.
+        // Alternative numbers start at 1 when alt-number tracking is on.
         if self.track_alt_numbers {
             node.set_alt_number(1);
         }
@@ -729,12 +721,11 @@ where
     }
 }
 
-/// Port of the ANTLR tool's
-/// `GrammarParserInterpreter.findOuterMostDecisionStates`: identifies the ATN
-/// states where the outer alternative number of the current rule context is
-/// determined. For regular rules that is the block at the target of the rule
-/// start state; for left-recursive rules it is also the star block holding
-/// the recursive alternatives. Returns a set indexed by state number.
+/// Identifies the ATN states where the outer alternative number of the
+/// current rule context is determined. For regular rules that is the block at
+/// the target of the rule start state. For left-recursive rules it is also
+/// the star block that holds the recursive alternatives. Returns a set
+/// indexed by state number.
 fn find_outer_most_decision_states(atn: &ATN) -> Vec<bool> {
     let mut track = vec![false; atn.states_count()];
     for decision in 0..atn.decision_to_state.len() {

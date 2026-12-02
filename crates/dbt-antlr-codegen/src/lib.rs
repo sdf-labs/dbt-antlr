@@ -4,14 +4,14 @@
 //! runtime.
 //!
 //! The emission layer renders recognizers from the minijinja template
-//! `templates/dbt/Rust.stg.jinja` on top of the grammar analysis in `grammar`.
+//! `templates/Rust.stg.jinja` on top of the grammar analysis in `grammar`.
 //! There are two ways to run a generation:
 //!
 //! - [`Config`]: the build-script API. Add this crate as a build dependency
 //!   and call it from `build.rs`; the generated code compiles against the
 //!   `dbt-antlr-runtime` crate. No tool installation is needed.
-//! - The `dbt-antlr-codegen` binary: the Java-tool-like command line for
-//!   one-shot or checked-in generation.
+//! - The `dbt-antlr-codegen` binary: a command line for one-shot or
+//!   checked-in generation.
 //!
 //! # Crate features
 //!

@@ -501,10 +501,8 @@ impl<'a> LookAnalyzer<'a> {
                 epsilon = true;
                 continue;
             }
-            // Java `LL1Analyzer._LOOK` under the `getDecisionLookahead`
-            // configuration (`EmptyPredictionContext`, `addEOF=false`):
-            // an outermost rule stop falls through to its follow-link
-            // transitions.
+            // Decision lookahead with an empty context and without EOF: an
+            // outermost rule stop falls through to its follow-link transitions.
             for transition in self.transitions_from(state) {
                 self.follow_transition(
                     transition,

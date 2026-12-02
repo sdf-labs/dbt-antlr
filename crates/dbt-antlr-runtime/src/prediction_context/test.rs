@@ -1,7 +1,7 @@
-//! Merge tests ported from `TestGraphNodes` of the Java ANTLR tool test suite.
+//! Merge tests for prediction-context graph nodes.
 //!
-//! The expected DOT graphs are the Java ones, unchanged. A return state
-//! number `n` is the ATN state with number `n`.
+//! The expected DOT graphs come the Java `TestGraphNodes` test suite,
+//! unchanged. A return state number `n` is the ATN state with number `n`.
 #![allow(non_snake_case)]
 
 use std::collections::{HashMap, VecDeque};
@@ -970,8 +970,8 @@ fn test_Aaubu_Acudu() {
     assert_eq!(expecting, to_dot_string(r, root_is_wildcard()));
 }
 
-// Cases beyond the Java suite: full-context merges of several empty paths.
-// The expected graphs come from the Java runtime.
+// Additional cases: full-context merges of several empty paths.
+// The expected graphs were captured from the Java Antlr runtime.
 
 const X_Y_EMPTY: &str = concat!(
     "digraph G {\n",

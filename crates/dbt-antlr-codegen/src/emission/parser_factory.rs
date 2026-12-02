@@ -2,17 +2,13 @@
 // Copyright (c) 2026 Bo Lin
 //! Builds the parser output model from a compiled parser grammar unit.
 //!
-//! This is a port of the Java tool's parser-path model construction:
-//! `OutputModelController.buildParserOutputModel` /
-//! `buildNormalRuleFunction`, `ParserFactory`, the `SourceGenTriggers.g`
-//! rule walk, the `codegen.model` constructors (`RuleFunction`, the
-//! `Choice` hierarchy, `TestSetInline`, `StructDecl`, the context getter
-//! decls, `ElementFrequenciesVisitor`), built on the vendored `grammar`
-//! analysis layer, which also provides the `LL1Analyzer` decision lookahead
-//! (`grammar::atn::analysis`), plus the
-//! left-recursive rule handling of `OutputModelController
-//! .buildLeftRecursiveRuleFunction` (the `recRule*` op injection) and
-//! `LeftRecursiveRule.getUnlabeledAltASTs`.
+//! The walk turns one compiled rule into a rule function model: match and
+//! invoke ops, choice blocks, the context structs with their getters, and
+//! the element frequencies that drive the getter decls. The `grammar`
+//! analysis layer supplies the LL(1) decision lookahead
+//! (`grammar::atn::analysis`). Left-recursive rules get the `recRule*` ops
+//! injected, and their deleted alternatives are restored so the getters see
+//! the original references.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -43,9 +39,7 @@ use crate::grammar::provenance::Origin;
 use crate::grammar::source::SourceSet;
 use crate::optimization::{AtnFallback, DescentGroup, DescentPlan, StaticParserTables, TailArm};
 
-/// `Token.EOF`.
 const TOKEN_EOF: i32 = -1;
-/// `RustTarget.getInlineTestSetWordSize`.
 const INLINE_TEST_SET_WORD_SIZE: i32 = 32;
 
 /// Builds the full `ParserFile` render context for one compiled parser unit.
@@ -130,7 +124,6 @@ pub(crate) fn build_parser_file_context(
     })
 }
 
-/// Data the rule walk needs from the compiled grammar unit.
 struct WalkContext<'a> {
     unit: &'a GrammarUnit,
     recognizer: &'a RecognizerModel,
@@ -140,10 +133,10 @@ struct WalkContext<'a> {
     /// Decision number of each decision state.
     decision_by_state: BTreeMap<usize, usize>,
     /// Token type to token name (`T__0`, `TEXT`, `EOF`), falling back to
-    /// the numeric string, like `Grammar.getTokenName`.
+    /// the numeric string.
     token_names: BTreeMap<i32, String>,
-    /// `LL1Analyzer.getDecisionLookahead` results by decision state,
-    /// precomputed by the grammar analysis.
+    /// The decision lookahead sets by decision state, precomputed by the
+    /// grammar analysis.
     decision_looks: BTreeMap<usize, &'a DecisionLookahead>,
     /// Rule attributes (`args`/`returns`/`locals`) by rule.
     attributes: &'a BTreeMap<RuleId, RuleAttributes>,
@@ -301,12 +294,12 @@ impl<'a> WalkContext<'a> {
         Ok(())
     }
 
-    /// The state of `kind` created for `owner`, e.g. the `StarLoopEntry`
+    /// The state of `kind` created for `owner`, for example the loop-entry
     /// state of a `(...)*` element.
     fn synthetic_state(&self, owner: ModelNodeId, kind: AtnStateKind) -> Result<usize, EmitError> {
-        // `StarBlockStart`/`PlusBlockStart` are `BlockStart` subclasses in
-        // the Java ATN; a multi-alternative `(...)*`/`(...)+` block takes
-        // its alternative decision on the loop-flavored start state.
+        // `StarBlockStart`/`PlusBlockStart` count as block starts; a
+        // multi-alternative `(...)*`/`(...)+` block takes its alternative
+        // decision on the loop-flavored start state.
         let accepted: &[AtnStateKind] = match kind {
             AtnStateKind::BlockStart => &[
                 AtnStateKind::BlockStart,
@@ -328,8 +321,8 @@ impl<'a> WalkContext<'a> {
             .ok_or_else(|| unsupported(format!("no {kind:?} state for {owner:?}")))
     }
 
-    /// The ATN state of an atom element (the source state of its authored
-    /// transition), the Java `ast.atnState.stateNumber`.
+    /// The ATN state of an atom element: the source state of its authored
+    /// transition.
     fn element_state(&self, element: &Element) -> Result<i32, EmitError> {
         self.graph
             .transitions_for_model(ModelNodeId::Element(element.id))
@@ -352,10 +345,9 @@ impl<'a> WalkContext<'a> {
             .unwrap_or_else(|| ttype.to_string())
     }
 
-    /// `LL1Analyzer.getDecisionLookahead`, precomputed by the grammar
-    /// analysis (`analyze_parser`): per alternative of `decision_state`, in
-    /// transition order, the LL(1) look set — `None` when the look is empty
-    /// or hits a predicate.
+    /// The LL(1) lookahead sets of the alternatives of `decision_state`, in
+    /// transition order, precomputed by the grammar analysis
+    /// (`analyze_parser`): `None` when the look is empty or hits a predicate.
     fn decision_look(&self, decision_state: usize) -> Result<&'a DecisionLookahead, EmitError> {
         self.decision_looks
             .get(&decision_state)
@@ -363,7 +355,7 @@ impl<'a> WalkContext<'a> {
             .ok_or_else(|| unsupported(format!("state {decision_state} is not a decision state")))
     }
 
-    /// `Target.getImplicitSetLabel`'s `<id>`: the index of the set's block
+    /// The `<id>` part of an implicit set label: the index of the set's block
     /// token in the grammar's token stream (hidden-channel tokens included).
     /// The reduced `Set` element keeps the block's span, which starts at the
     /// `(` token; for a `~(...)` set the `~` token comes first and the block
@@ -442,9 +434,8 @@ fn build_rule_function(
     if left_recursion {
         inject_left_recursion_ops(&mut code, rule)?;
     }
-    // `RuleFunction.fillNamedActions`: the `@init`/`@after` actions are
-    // translated in the scope left over from the rule walk (the last
-    // outermost alternative), like the Java `Action` model.
+    // The `@init`/`@after` actions are translated in the scope left over
+    // from the rule walk (the last outermost alternative).
     let mut named_actions = RuleNamedActionsModel::default();
     for action in &rule.actions {
         let slot = match action.name.as_str() {
@@ -523,8 +514,8 @@ fn build_rule_function(
     ))
 }
 
-/// `DefaultOutputModelFactory.rulePostamble`: the stop-token setter for
-/// rules with an `@after` or `@finally` action.
+/// The rule postamble: the stop-token setter for rules with an `@after` or
+/// `@finally` action.
 fn rule_postamble(rule: &Rule) -> Vec<SrcOpModel> {
     let has_after = rule
         .actions
@@ -551,19 +542,16 @@ fn alternative_has_label(alternative: &Alternative) -> bool {
     })
 }
 
-/// The `recRuleAltPredicate` template text of `Rust.stg`:
-/// `recog.precpred(None, <opPrec>)`.
 fn rec_rule_alt_predicate_text(precedence: u32) -> String {
     format!("recog.precpred(None, {precedence})")
 }
 
-/// `OutputModelController.buildLeftRecursiveRuleFunction`: injects the
-/// recursion-context ops into the walked code of a rewritten rule — the
-/// `recRuleReplaceContext` at the start of each labeled primary
-/// alternative, the stop-token setter after the primary alternatives, the
-/// `recRuleSetPrevCtx` iteration op, and the `recRuleAltStartAction` /
-/// `recRuleLabeledAltStartAction` at the start of each operator
-/// alternative.
+/// Injects the recursion-context ops into the walked code of a rewritten rule:
+/// - `recRuleReplaceContext` at the start of each labeled primary alternative
+/// - stop-token setter after the primary alternatives
+/// - `recRuleSetPrevCtx` iteration op
+/// - and `recRuleAltStartAction` / `recRuleLabeledAltStartAction` at the start
+///   of each operator alternative.
 fn inject_left_recursion_ops(code: &mut [SrcOpModel], rule: &Rule) -> Result<(), EmitError> {
     let unexpected = || {
         unsupported(format!(
@@ -672,18 +660,15 @@ fn inject_left_recursion_ops(code: &mut [SrcOpModel], rule: &Rule) -> Result<(),
     Ok(())
 }
 
-/// The alt-label metadata of a rewritten left-recursive rule: the alt labels
-/// of the primary alternatives in rewritten order, and per operator
-/// alternative its alt label plus the label of the deleted leading recursive
-/// reference.
+/// The alt-label metadata of a rewritten left-recursive rule: the alt labels of
+/// the primary alternatives in rewritten order, and per operator alternative
+/// its alt label plus the label of the deleted leading recursive reference.
 type LeftRecursionAltInfos = (Vec<Option<String>>, Vec<(Option<String>, Option<Label>)>);
 
-/// The label metadata of a rewritten left-recursive rule: the alt labels of
-/// the primary alternatives in rewritten order, and per operator
-/// alternative its alt label plus the label the original alternative put on
-/// the deleted leading recursive reference, the Java
-/// `LeftRecursiveRuleAltInfo.altLabel` / `leftRecursiveRuleRefLabel` /
-/// `isListLabel`.
+/// The label metadata of a rewritten left-recursive rule: the alt labels of the
+/// primary alternatives in rewritten order, and per operator alternative its
+/// alt label plus the label the original alternative put on the deleted leading
+/// recursive reference.
 fn left_recursion_alt_infos(rule: &Rule) -> Result<LeftRecursionAltInfos, EmitError> {
     let unexpected = || {
         unsupported(format!(
@@ -736,7 +721,6 @@ fn left_recursion_alt_infos(rule: &Rule) -> Result<LeftRecursionAltInfos, EmitEr
     Ok((primary_labels, op_alt_infos))
 }
 
-/// The `SourceGenTriggers` walk state for one rule.
 struct RuleWalk<'a, 'b> {
     walk: &'b WalkContext<'a>,
     unit: &'b GrammarUnit,
@@ -746,14 +730,13 @@ struct RuleWalk<'a, 'b> {
     local_names: BTreeSet<String>,
     /// The context structs label decls are routed to.
     ctxs: &'b mut RuleContexts,
-    /// The alt label of the innermost enclosing labeled alternative
-    /// (`GrammarAST.getAltLabel`).
+    /// The alt label of the innermost enclosing labeled alternative.
     current_alt_label: Option<String>,
     /// The attribute scope of the current outer-most alternative.
     scope: ActionScope,
     /// Translated sempred chunks by predicate id, in walk order: the
-    /// `RuleSempredFunction` actions share the inline op's chunks (the
-    /// `SemPred` template's "hack" comment).
+    /// sempred function actions share the inline op's chunks (see the
+    /// `SemPred` template comment).
     sempred_actions: Vec<(PredicateId, Vec<ActionChunkModel>)>,
 }
 
@@ -857,10 +840,9 @@ impl RuleWalk<'_, '_> {
             .collect()
     }
 
-    /// `element`: quantified single (non-block) elements are wrapped the way
-    /// the Java tool's `^(op ^(BLOCK ^(ALT el)))` tree walk wraps them:
-    /// closures get the op's block code block inside the alternative code
-    /// block; optionals get the op directly in the alternative code block.
+    /// `element`: quantified single (non-block) elements get the wrapper ops:
+    /// closures put the op's block code block inside the alternative code
+    /// block; optionals put the op directly in the alternative code block.
     fn element(&mut self, element: &Element) -> Result<Vec<SrcOpModel>, EmitError> {
         if !matches!(element.quantifier, Quantifier::One)
             && !matches!(element.kind, ElementKind::Block(_))
@@ -895,8 +877,8 @@ impl RuleWalk<'_, '_> {
         self.bare_element(element)
     }
 
-    /// `element` of the Java walk, restricted to unquantified elements and
-    /// blocks (which carry their own quantifier handling).
+    /// The element cases without quantifier handling: unquantified elements and
+    /// blocks (which carry their own quantifiers).
     fn bare_element(&mut self, element: &Element) -> Result<Vec<SrcOpModel>, EmitError> {
         match &element.kind {
             ElementKind::RuleCall(_) => self.invoke_rule(element),
@@ -1064,10 +1046,11 @@ impl RuleWalk<'_, '_> {
         }
     }
 
-    /// `getEBNFBlock` / `getLL1EBNFBlock` / `getComplexEBNFBlock`.
+    /// The choice block of an EBNF element: the LL(1) form when the decision
+    /// allows it, the adaptive form otherwise.
     ///
-    /// A non-greedy decision is never LL(1): Java's `AnalysisPipeline`
-    /// gives it an all-null lookahead, so it always takes the complex path.
+    /// A non-greedy decision is never LL(1): its lookahead is all null, so it
+    /// always takes the complex path.
     fn ebnf_block(
         &mut self,
         root: &Element,
@@ -1214,11 +1197,11 @@ impl RuleWalk<'_, '_> {
         }
     }
 
-    /// `InvokeRule` (without argument handling for now). The precedence
-    /// option (`r.ast.options.p` in the Java walk) selects the `_rec`
-    /// entry point of a left-recursive rule. Explicit `x=r` labels and
-    /// implicit labels (`$r` referenced from an action of the alternative)
-    /// add a `RuleContextDecl` to the op and to the owning context struct.
+    /// `InvokeRule` (without argument handling for now). The precedence option
+    /// selects the `_rec` entry point of a left-recursive rule. Explicit `x=r`
+    /// labels and implicit labels (`$r` referenced from an action of the
+    /// alternative) add a `RuleContextDecl` to the op and to the owning context
+    /// struct.
     fn invoke_rule(&mut self, element: &Element) -> Result<Vec<SrcOpModel>, EmitError> {
         let ElementKind::RuleCall(call) = &element.kind else {
             unreachable!()
@@ -1417,7 +1400,7 @@ impl RuleWalk<'_, '_> {
         element: &Element,
         inverted: bool,
     ) -> Result<Vec<SrcOpModel>, EmitError> {
-        // `SourceGenTriggers.blockSet` (`^(SET atom[label,invert]+)`): the
+        // A set of atoms (`^(SET atom[label,invert]+)`): the
         // set members are walked as atoms carrying the SAME label; their
         // ops are discarded but the context decls stay, so e.g.
         // `val+=(INT|FLOAT)*` gets the member fields `INT`, `val`, `FLOAT`
@@ -1626,19 +1609,18 @@ impl RuleWalk<'_, '_> {
         bitsets
     }
 
-    /// The attribute scope of one outer-most alternative: the Java
-    /// `Alternative` symbol tables (`tokenRefs`, `ruleRefs`, `labelDefs`)
-    /// plus the `ActionSniffer` output (`tokenRefsInActions`,
-    /// `ruleRefsInActions`), completed with the rule- and grammar-level
-    /// dictionaries.
+    /// The attribute scope of one outer-most alternative: its symbol tables
+    /// (`tokenRefs`, `ruleRefs`, `labelDefs`) plus the references that its
+    /// actions use (`tokenRefsInActions`, `ruleRefsInActions`), completed with
+    /// the rule- and grammar-level dictionaries.
     fn build_action_scope(&self, alternative: &Alternative) -> ActionScope {
         let mut symbols = AltSymbols::default();
         for element in &alternative.elements {
             collect_alt_symbols(element, &mut symbols);
         }
         // Left-recursive rules: the labels of the deleted leading recursive
-        // references stay resolvable in actions, as they are in the Java
-        // tool (the sniffer walks the original alternative text).
+        // references stay resolvable in actions (the sniffer walks the
+        // original alternative text).
         if let Some(info) = &self.rule.left_recursion {
             for removed in info.deleted_labels.values() {
                 let def = if removed.label.kind == LabelKind::List {
@@ -1799,8 +1781,8 @@ const fn ebnf_greedy(quantifier: Quantifier) -> bool {
     }
 }
 
-/// ANTLR numbers states and alternatives with Java `int`; grammar sizes stay
-/// far below the `i32` limit.
+/// States and alternatives are numbered with `i32`; grammar sizes stay far
+/// below that limit.
 fn to_i32(value: usize) -> i32 {
     i32::try_from(value).expect("grammar size exceeds i32")
 }
@@ -1829,7 +1811,7 @@ fn capture_next_token_type() -> SrcOpModel {
 // ---------------------------------------------------------------------
 
 /// The context structs of one rule function: `ruleCtx` and the
-/// `altLabelCtxs` (in the Java `HashMap` label order, shared with the
+/// `altLabelCtxs` (in a fixed label order, shared with the
 /// listener/visitor label order).
 struct RuleContexts {
     rule_ctx: StructDeclModel,
@@ -1876,7 +1858,7 @@ impl RuleContexts {
     }
 }
 
-/// `StructDecl.addDecl` with the `OrderedHashSet` dedup (`Decl.equals`):
+/// `add_decl` with the set dedup:
 /// getters go to `getters` (and their no-body variant to `signatures`),
 /// everything else to `attrs`, plus the type-specific lists.
 fn struct_decl_add_decl(struct_decl: &mut StructDeclModel, decl: &DeclModel) {
@@ -1943,14 +1925,11 @@ fn empty_struct_decl(
     }
 }
 
-/// `RustTarget.getAltLabelContextStructName`.
 fn alt_label_context_struct_name(label: &str) -> String {
     format!("{}Context", capitalize(label))
 }
 
-/// `Rule.hasAltSpecificContexts` (with the `LeftRecursiveRule` override):
-/// whether any (possibly nested) alternative of the rule carries an alt
-/// label.
+/// Whether any (possibly nested) alternative of the rule carries an alt label.
 fn has_alt_specific_contexts(rule: &Rule) -> bool {
     rule.block
         .alternatives
@@ -1958,10 +1937,10 @@ fn has_alt_specific_contexts(rule: &Rule) -> bool {
         .any(|alternative| alternative.label.is_some() || alternative_has_label(alternative))
 }
 
-/// `RuleFunction` context construction: the `StructDecl` with the context
-/// getters derived from element frequencies, the `AltLabelStructDecl`s of
-/// the labeled alternatives, the `returns` attribute decls, and the decls
-/// for labels the left-recursion rewrite deleted (`LeftRecursiveRuleFunction`).
+/// The context structs of one rule function: the rule context with the
+/// getters derived from element frequencies, the context structs of the
+/// labeled alternatives, the `returns` attribute decls, and the decls for
+/// labels that the left-recursion rewrite deleted.
 fn build_rule_contexts(walk: &WalkContext<'_>, rule: &Rule) -> Result<RuleContexts, EmitError> {
     let provide_copy_from = has_alt_specific_contexts(rule);
     let original_alts = if rule.left_recursion.is_some() {
@@ -2052,7 +2031,7 @@ fn build_rule_contexts(walk: &WalkContext<'_>, rule: &Rule) -> Result<RuleContex
         }
     }
 
-    // `LeftRecursiveRuleFunction`: since the rewrite deletes the labeled
+    // Since the rewrite deletes the labeled
     // leading recursive references (`a=e` in `a=e op='*' b=e`), their decls
     // are added manually to the context struct of the alternative's label.
     if let Some(info) = &rule.left_recursion {
@@ -2109,11 +2088,10 @@ fn rewritten_label_by_original(
         .collect()
 }
 
-/// `LeftRecursiveRule.getUnlabeledAltASTs`: the original alternatives of a
-/// rewritten left-recursive rule in the Java getter-decl order — primary
-/// (and prefix) alternatives first, then operator alternatives, both in
-/// source order. The transform deleted the leading recursive call of each
-/// operator alternative; it is restored so the getter decls see the
+/// The original alternatives of a rewritten left-recursive rule in getter
+/// order: primary (and prefix) alternatives first, then operator alternatives,
+/// both in source order. The transform deleted the leading recursive call of
+/// each operator alternative; it is restored so the getter decls see the
 /// original references.
 fn original_alts_for_decls(rule: &Rule) -> Result<Vec<Alternative>, EmitError> {
     let unexpected = || {
@@ -2304,8 +2282,8 @@ fn decl_for_alt_element(walk: &WalkContext<'_>, name: &str, need_list: bool) -> 
     }
 }
 
-/// `Decl.equals`: non-getters dedup by name, getters by name and argument
-/// type, and a getter never equals a non-getter.
+/// Decl equality for dedup: non-getters compare by name, getters by name and
+/// argument type, and a getter never equals a non-getter.
 fn decl_equals(a: &DeclModel, b: &DeclModel) -> bool {
     fn getter_key(decl: &DeclModel) -> Option<(String, &'static str)> {
         match decl {
@@ -2344,14 +2322,13 @@ fn decl_name(decl: &DeclModel) -> &str {
     }
 }
 
-/// `GrammarAST.getNodesWithType`: the token/rule references of one
-/// alternative in breadth-first order over the transformed Java AST, the
-/// `getName` filtering of `getDeclsForAllElements` included. This is the
-/// Java getter order: in `(ID|ATN)* ATN?` the optional `ATN` (level 4)
-/// sorts before the set members (level 5).
+/// The token/rule references of one alternative in breadth-first order over
+/// the transformed AST, with the name filtering of the getter decls. This is
+/// the getter order: in `(ID|ATN)* ATN?` the optional `ATN` (level 4) sorts
+/// before the set members (level 5).
 fn collect_ref_names_bfs(walk: &WalkContext<'_>, alt: &Alternative) -> Vec<String> {
-    /// A node of the alternative's AST as Java's `GrammarAST.getNodesWithType`
-    /// visits it after `GrammarTransformPipeline`. A quantified element is
+    /// A node of the alternative's AST as the breadth-first walk visits it
+    /// after the transforms. A quantified element is
     /// `(Q (BLOCK (ALT e)))`, a labeled element is `(ASSIGN id e)`, a reduced
     /// set is `(SET a b)`, and an inverted set is `(NOT (SET a b))`.
     enum Node<'a> {
@@ -2458,10 +2435,10 @@ fn terminal_ref_name(walk: &WalkContext<'_>, terminal: &Terminal) -> Option<Stri
 }
 
 // ---------------------------------------------------------------------
-// `SymbolCollector`/`ActionSniffer` port (outer-most alternative scopes)
+// Alternative symbol tables and action references (outer-most scopes)
 // ---------------------------------------------------------------------
 
-/// The symbol tables of an outer-most alternative (`Alternative`).
+/// The symbol tables of an outer-most alternative.
 #[derive(Default)]
 struct AltSymbols {
     token_refs: BTreeSet<String>,
@@ -2469,17 +2446,17 @@ struct AltSymbols {
     label_defs: BTreeMap<String, LabelDef>,
 }
 
-/// The `ActionSniffer` output of an outer-most alternative.
+/// The token and rule references that the actions of an outer-most
+/// alternative use.
 #[derive(Default)]
 struct AltActionRefs {
     token_refs: BTreeSet<String>,
     rule_refs: BTreeSet<String>,
 }
 
-/// `SymbolCollector.tokenRef`/`ruleRef`/`label` over an element subtree:
-/// collects the token references (token names and string literals as
-/// authored), rule references, and label definitions, descending into
-/// nested blocks and sets like the `GrammarTreeVisitor` walk.
+/// Collects the token references (token names and string literals as authored),
+/// rule references, and label definitions of an element subtree, and descends
+/// into nested blocks and sets.
 fn collect_alt_symbols(element: &Element, symbols: &mut AltSymbols) {
     match &element.kind {
         ElementKind::Terminal(terminal) => {
@@ -2534,10 +2511,9 @@ fn collect_alt_symbols(element: &Element, symbols: &mut AltSymbols) {
     }
 }
 
-/// `ActionSniffer.examineAction` over an element subtree: for every
-/// embedded action, tracks the `$x` references that name a token or rule
-/// reference of the alternative (`trackRef`), recursing into `setAttr`
-/// right-hand sides (`processNested`).
+/// For every embedded action of an element subtree, tracks the `$x`
+/// references that name a token or rule reference of the alternative, and
+/// recurses into `setAttr` right-hand sides.
 fn sniff_action_refs(
     element: &Element,
     token_refs: &BTreeSet<String>,
@@ -2583,7 +2559,7 @@ fn sniff_action_body(
     }
 }
 
-/// `ActionSniffer.trackRef`.
+/// Tracks one `$x` reference.
 fn track_action_ref(
     x: &str,
     token_refs: &BTreeSet<String>,
@@ -2599,7 +2575,7 @@ fn track_action_ref(
 }
 
 // ---------------------------------------------------------------------
-// `ElementFrequenciesVisitor` port
+// Element frequencies: the getter-decl computation
 // ---------------------------------------------------------------------
 
 type Frequencies = BTreeMap<String, u32>;

@@ -114,9 +114,8 @@ impl Deref for ANTLRError {
 
 /// Invoking-state stack of the recognizer's current rule context.
 ///
-/// A missing context models Java's `ParserRuleContext.EMPTY` (invoking
-/// state -1, no parent), which the ANTLR tool's interpreter tests pass as
-/// the outer context of `adaptive_predict`; its stack is empty.
+/// A missing context models the empty context (invoking state -1, no
+/// parent), whose stack is empty.
 fn rule_stack<'input, 'arena, TF, P>(recog: &P) -> Vec<i32>
 where
     'input: 'arena,
