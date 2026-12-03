@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.14.0...dbt-antlr-codegen-v0.15.0) - 2026-12-03
+
+### Added
+
+- *(runtime)* add wasm32 target support ([#161](https://github.com/sdf-labs/dbt-antlr/pull/161))
+
+### Documentation
+
+- drop references to the Java ANTLR upstream ([#159](https://github.com/sdf-labs/dbt-antlr/pull/159))
+
+### Other
+
+- *(ci)* deny unused dependencies ([#166](https://github.com/sdf-labs/dbt-antlr/pull/166))
+- *(codegen)* upgrade `zip` dep ([#165](https://github.com/sdf-labs/dbt-antlr/pull/165))
+- *(runtime)* [**breaking**] move ATN code into an `atn` module ([#163](https://github.com/sdf-labs/dbt-antlr/pull/163))
+
 ## [0.14.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.13.0...dbt-antlr-codegen-v0.14.0) - 2026-12-01
 
 ### Added

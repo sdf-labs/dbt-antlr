@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.14.0...dbt-antlr-runtime-v0.15.0) - 2026-12-03
+
+### Added
+
+- *(runtime)* add wasm32 target support ([#161](https://github.com/sdf-labs/dbt-antlr/pull/161))
+
+### Documentation
+
+- drop references to the Java ANTLR upstream ([#159](https://github.com/sdf-labs/dbt-antlr/pull/159))
+
+### Other
+
+- *(runtime)* [**breaking**] move ATN code into an `atn` module ([#163](https://github.com/sdf-labs/dbt-antlr/pull/163))
+- *(runtime)* replace thread-local spare bumps with bounded global pool ([#162](https://github.com/sdf-labs/dbt-antlr/pull/162))
+
+### Tests
+
+- *(runtime)* share one `CollectingErrorListener` across tests ([#164](https://github.com/sdf-labs/dbt-antlr/pull/164))
+
 ## [0.14.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.13.0...dbt-antlr-runtime-v0.14.0) - 2026-12-01
 
 ### Other
