@@ -9,16 +9,16 @@ use std::sync::atomic::{AtomicI32, AtomicPtr, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::arena::{is_ref_in_arena, is_slice_in_arena};
-use crate::atn::ATN;
-use crate::atn_config_set::{
+use crate::atn::atn_config_set::{
     ATNConfigSet, ConfigSet, LexerATNConfigSet, MutableConfigSet, MutableLexerATNConfigSet,
 };
-use crate::atn_simulator::IATNSimulator;
-use crate::atn_state::{ATNStateRef, ATNStateType, StarLoopEntryState};
-use crate::lexer_action::LexerAction;
-use crate::lexer_action_executor::LexerActionExecutor;
-use crate::prediction_context::NoopHasherBuilder;
-use crate::semantic_context::SemanticContext;
+use crate::atn::atn_simulator::IATNSimulator;
+use crate::atn::atn_state::{ATNStateRef, ATNStateType, StarLoopEntryState};
+use crate::atn::lexer_action::LexerAction;
+use crate::atn::lexer_action_executor::LexerActionExecutor;
+use crate::atn::prediction_context::NoopHasherBuilder;
+use crate::atn::semantic_context::SemanticContext;
+use crate::atn::ATN;
 use crate::vocabulary::Vocabulary;
 
 mod dfa_serializer;

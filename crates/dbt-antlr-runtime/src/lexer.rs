@@ -3,12 +3,12 @@ use std::borrow::Cow::Borrowed;
 use std::borrow::{Borrow, Cow};
 use std::fmt::{Debug, Formatter};
 
-use crate::atn_simulator::{IATNSimulator, LexerATNSimulatorManager};
+use crate::atn::atn_simulator::{IATNSimulator, LexerATNSimulatorManager};
+use crate::atn::lexer_atn_simulator::{FastMatch, ILexerATNSimulator, LexerATNSimulator};
 use crate::char_stream::CharStream;
 use crate::error_listener::{ConsoleErrorListener, ErrorListener};
 use crate::errors::ANTLRError;
 use crate::int_stream::IntStream;
-use crate::lexer_atn_simulator::{FastMatch, ILexerATNSimulator, LexerATNSimulator};
 use crate::Arena;
 
 use crate::recognizer::{Actions, Recognizer};

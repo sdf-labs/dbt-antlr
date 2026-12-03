@@ -1,17 +1,17 @@
 use std::slice::Iter;
 
+use crate::atn::atn_deserialization_options::ATNDeserializationOptions;
+use crate::atn::atn_state::ATNState;
+use crate::atn::atn_state::BaseATNState;
+use crate::atn::atn_state::*;
+use crate::atn::atn_type::ATNType;
+use crate::atn::lexer_action::LexerAction;
+use crate::atn::transition::Transition;
+use crate::atn::transition::*;
 use crate::atn::ATN;
-use crate::atn_deserialization_options::ATNDeserializationOptions;
-use crate::atn_state::ATNState;
-use crate::atn_state::BaseATNState;
-use crate::atn_state::*;
-use crate::atn_type::ATNType;
 use crate::int_stream::EOF;
 use crate::interval_set::IntervalSet;
 use crate::interval_set::IntervalSetBuf;
-use crate::lexer_action::LexerAction;
-use crate::transition::Transition;
-use crate::transition::*;
 
 const SERIALIZED_VERSION: i32 = 4;
 
@@ -400,7 +400,7 @@ impl ATNDeserializer {
             TRANSITION_RANGE => RangeTransition::create(
                 target,
                 if arg3 != 0 {
-                    super::token::TOKEN_EOF
+                    crate::token::TOKEN_EOF
                 } else {
                     arg1
                 },

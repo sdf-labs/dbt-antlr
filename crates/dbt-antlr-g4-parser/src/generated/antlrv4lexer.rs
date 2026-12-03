@@ -3,7 +3,7 @@
 use dbt_antlr_runtime::token::TOKEN_INVALID_TYPE;
 
 use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::LexerATNSimulatorManager as ATNSimulatorManager;
 
 dbt_antlr_runtime::check_version!("0","14");
 pub const TOKEN_REF:i32=1; 

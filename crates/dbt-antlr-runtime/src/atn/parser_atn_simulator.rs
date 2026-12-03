@@ -6,38 +6,38 @@ use std::hash::Hasher;
 use std::marker::PhantomData;
 
 #[cfg(feature = "perf-counters")]
-use crate::predict_timing;
+use crate::atn::predict_timing;
 #[cfg(feature = "perf-counters")]
 use std::sync::atomic::Ordering;
 
 use bit_set::BitSet;
 use hashbrown::{DefaultHashBuilder, HashMap, HashSet};
 
-use crate::atn::{ATN, INVALID_ALT};
-use crate::atn_config::ATNConfig;
-use crate::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
-use crate::atn_simulator::{BaseATNSimulator, IATNSimulator};
-use crate::atn_state::{
+use crate::atn::atn_config::ATNConfig;
+use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
+use crate::atn::atn_simulator::{BaseATNSimulator, IATNSimulator};
+use crate::atn::atn_state::{
     ATNState, ATNStateRef, ATNStateType, StarLoopEntryState, ATNSTATE_BLOCK_END,
 };
+use crate::atn::{ATN, INVALID_ALT};
 use crate::dfa::{DFAState, PredPrediction, ProposedDFAState, ScopeExt, DFA};
 use crate::errors::ANTLRError;
 use crate::int_stream::EOF;
 use crate::parser::Parser;
 
-use crate::prediction_context::{
+use crate::atn::prediction_context::{
     NoopHasherBuilder, PredictionContext, PredictionContextCache, PredictionContextRef,
 };
-use crate::prediction_mode::*;
-use crate::semantic_context::SemanticContext;
+use crate::atn::prediction_mode::*;
+use crate::atn::semantic_context::SemanticContext;
 use crate::token::{OwningToken, Token, TOKEN_EOF, TOKEN_EPSILON};
 
-use crate::token_factory::TokenFactory;
-use crate::token_stream::TokenStream;
-use crate::transition::{
+use crate::atn::transition::{
     ActionTransition, PrecedencePredicateTransition, PredicateTransition, RuleTransition,
     Transition, TransitionType,
 };
+use crate::token_factory::TokenFactory;
+use crate::token_stream::TokenStream;
 use crate::tree::TreeNode;
 
 /// ### The embodiment of the adaptive LL(*), ALL(*), parsing strategy.
@@ -1394,7 +1394,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                     let dfa = local.dfa_ref;
                     if dfa.is_precedence_dfa() {
                         let outermost_precedence_return = tr
-                            .try_as::<crate::transition::EpsilonTransition>()
+                            .try_as::<crate::atn::transition::EpsilonTransition>()
                             .unwrap()
                             .outermost_precedence_return();
                         if outermost_precedence_return == dfa.atn_start_state.get_rule_index() {

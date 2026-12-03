@@ -5,16 +5,16 @@ use hashbrown::DefaultHashBuilder;
 use hashbrown::HashMap;
 use hashbrown::HashSet;
 
+use crate::atn::atn_config::ATNConfig;
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::atn_state::ATNStateType;
+use crate::atn::prediction_context::PredictionContext;
+use crate::atn::prediction_context::PredictionContextRef;
+use crate::atn::transition::TransitionType;
 use crate::atn::ATN;
-use crate::atn_config::ATNConfig;
-use crate::atn_state::ATNStateRef;
-use crate::atn_state::ATNStateType;
 use crate::interval_set::IntervalSetBuf;
-use crate::prediction_context::PredictionContext;
-use crate::prediction_context::PredictionContextRef;
 use crate::token::Token;
 use crate::token::{TOKEN_EOF, TOKEN_EPSILON, TOKEN_INVALID_TYPE, TOKEN_MIN_USER_TOKEN_TYPE};
-use crate::transition::TransitionType;
 use crate::tree::NodeKindType;
 use crate::tree::TreeNode;
 
@@ -124,7 +124,9 @@ impl LL1Analyzer<'_> {
             let target = tr.get_target();
             match tr.transition_type() {
                 TransitionType::Rule => {
-                    let rule_tr = tr.try_as::<crate::transition::RuleTransition>().unwrap();
+                    let rule_tr = tr
+                        .try_as::<crate::atn::transition::RuleTransition>()
+                        .unwrap();
 
                     let rule = target.get_rule_index() as usize;
                     debug_assert_eq!(target, self.atn.rule_to_start_state[rule]);
@@ -227,7 +229,9 @@ impl LL1Analyzer<'_> {
                 let target = tr.get_target();
                 match tr.transition_type() {
                     TransitionType::Rule => {
-                        let rule_tr = tr.try_as::<crate::transition::RuleTransition>().unwrap();
+                        let rule_tr = tr
+                            .try_as::<crate::atn::transition::RuleTransition>()
+                            .unwrap();
                         let callee_rule = target.get_rule_index() as usize;
                         tested.insert(callee_rule);
                         if called_rule_stack.contains(callee_rule) {

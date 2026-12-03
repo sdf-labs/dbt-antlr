@@ -798,7 +798,7 @@ fn table_build_is_deterministic() {
 
 #[test]
 fn emitted_tables_validate_against_the_packed_atn() {
-    use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
     use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
 
     for grammar in [

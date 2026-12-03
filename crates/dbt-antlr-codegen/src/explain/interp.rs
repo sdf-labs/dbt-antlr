@@ -17,9 +17,14 @@
 
 use std::collections::HashMap;
 
+use dbt_antlr_runtime::atn::ParserATNSimulatorManager;
+use dbt_antlr_runtime::atn::atn_state::{
+    ATNState, ATNStateType, RuleStartState, StarLoopEntryState,
+};
+use dbt_antlr_runtime::atn::transition::{
+    PrecedencePredicateTransition, RuleTransition, TransitionType,
+};
 use dbt_antlr_runtime::atn::{ATN, INVALID_ALT};
-use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager;
-use dbt_antlr_runtime::atn_state::{ATNState, ATNStateType, RuleStartState, StarLoopEntryState};
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::error_strategy::ErrorStrategy;
 use dbt_antlr_runtime::errors::{ANTLRError, ANTLRErrorKind};
@@ -32,9 +37,6 @@ use dbt_antlr_runtime::recognizer::Actions;
 use dbt_antlr_runtime::rule_context::RuleContext;
 use dbt_antlr_runtime::token::{TOKEN_EOF, TOKEN_MIN_USER_TOKEN_TYPE, Token};
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
-use dbt_antlr_runtime::transition::{
-    PrecedencePredicateTransition, RuleTransition, TransitionType,
-};
 use dbt_antlr_runtime::tree::Tree;
 use dbt_antlr_runtime::vocabulary::Vocabulary;
 use dbt_antlr_runtime::{Arena, PredictionMode};
@@ -494,7 +496,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
             }
             TransitionType::Atom => {
                 let label = transition
-                    .try_as::<dbt_antlr_runtime::transition::AtomTransition>()
+                    .try_as::<dbt_antlr_runtime::atn::transition::AtomTransition>()
                     .expect("atom transition")
                     .label();
                 self.base.match_token(label, &mut FailFast)?;

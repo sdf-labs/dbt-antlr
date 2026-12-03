@@ -6,12 +6,12 @@ use bit_set::BitSet;
 use fxhash::{hash64, FxHasher64};
 use hashbrown::HashTable;
 
-use crate::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
-use crate::atn_config_set::{ATNConfigSet, ImmutableStore, LexerATNConfigSet};
+use crate::atn::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
+use crate::atn::atn_config_set::{ATNConfigSet, ImmutableStore, LexerATNConfigSet};
+use crate::atn::parser_atn_simulator::MergeCache;
+use crate::atn::prediction_context::PredictionContext;
+use crate::atn::semantic_context::SemanticContext;
 use crate::dfa::{DFAStateStore, FinalizeStore};
-use crate::parser_atn_simulator::MergeCache;
-use crate::prediction_context::PredictionContext;
-use crate::semantic_context::SemanticContext;
 use crate::PredictionContextCache;
 
 pub trait MutableConfigSet<'ephemeral>: PartialEq + Eq + Hash {

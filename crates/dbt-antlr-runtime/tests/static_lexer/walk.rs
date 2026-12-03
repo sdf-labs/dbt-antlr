@@ -18,9 +18,9 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::LexerATNSimulatorManager;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager;
 use dbt_antlr_runtime::char_stream::CharStream;
 use dbt_antlr_runtime::dfa::static_dfa_build::{StaticLexerDfaBuildOutput, StaticLexerDfaBuilder};
 use dbt_antlr_runtime::dfa::static_lexer_dfa::{StaticLexerError, StaticLexerTables};

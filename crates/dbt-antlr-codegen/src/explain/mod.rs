@@ -31,7 +31,7 @@ mod tests;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager;
+use dbt_antlr_runtime::atn::ParserATNSimulatorManager;
 use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables as RuntimeTables;
 
 use crate::emission::compile_grammar_with;

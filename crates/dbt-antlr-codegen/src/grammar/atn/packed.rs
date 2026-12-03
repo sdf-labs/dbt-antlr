@@ -3,19 +3,19 @@
 //! Writer of the packed parser ATN word format.
 //!
 //! Generated parsers embed one packed word stream and read it back with
-//! `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`. This
+//! `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`. This
 //! module is the tool-side half of that format: it turns the runtime ATN the
 //! parser compiler built into the stream, at emission time.
 
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_state::{
+use dbt_antlr_runtime::atn::atn_state::{
     ATNState, ATNStateRef, ATNStateType, LoopEndState, RuleStartState, StarLoopEntryState,
 };
-use dbt_antlr_runtime::interval_set::IntervalSet;
-use dbt_antlr_runtime::transition::{
+use dbt_antlr_runtime::atn::transition::{
     ActionTransition, AtomTransition, PrecedencePredicateTransition, PredicateTransition,
     RangeTransition, RuleTransition, Transition, TransitionType,
 };
+use dbt_antlr_runtime::interval_set::IntervalSet;
 
 const PARSER_ATN_MAGIC: u32 = 0x5041_544e;
 const PARSER_ATN_FORMAT_VERSION: u32 = 3;
@@ -677,10 +677,10 @@ mod tests {
     /// Minimal ATN with one rule, one decision, no transitions, and no token
     /// sets, so the writer's handling of empty sections stays covered.
     fn minimal_atn() -> ATN {
-        use dbt_antlr_runtime::atn_state::{
+        use dbt_antlr_runtime::atn::atn_state::{
             BaseATNState, BasicBlockStartState, RuleStartState, RuleStopState,
         };
-        use dbt_antlr_runtime::atn_type::ATNType;
+        use dbt_antlr_runtime::atn::atn_type::ATNType;
 
         let mut atn = ATN::new(ATNType::Parser, 3);
         atn.alloc_states(3);
@@ -717,7 +717,7 @@ mod tests {
 
     #[test]
     fn minimal_atn_round_trips_through_the_runtime_reader() {
-        use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+        use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 
         let words = encode_packed_atn(&minimal_atn());
         assert_eq!(words[HEADER_MAGIC], PARSER_ATN_MAGIC);
@@ -730,8 +730,8 @@ mod tests {
             .deserialize(&words)
             .expect("written words deserialize");
         assert_eq!(
-            dbt_antlr_runtime::atn_dump::dump_atn(&atn),
-            dbt_antlr_runtime::atn_dump::dump_atn(&minimal_atn()),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(&atn),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(&minimal_atn()),
         );
     }
 

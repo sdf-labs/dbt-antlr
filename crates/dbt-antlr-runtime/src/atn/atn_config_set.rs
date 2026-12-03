@@ -4,10 +4,10 @@ use std::hash::Hash;
 use bit_set::BitSet;
 use fxhash::hash64;
 
+use crate::atn::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
+use crate::atn::lexer_atn_simulator::LEXER_DFA_EDGE_SET_SIZE;
 use crate::atn::ATN;
-use crate::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
 use crate::dfa::PredPrediction;
-use crate::lexer_atn_simulator::LEXER_DFA_EDGE_SET_SIZE;
 
 mod mutable;
 pub use mutable::{MutableATNConfigSet, MutableConfigSet, MutableLexerATNConfigSet};
@@ -195,7 +195,7 @@ impl<'ephemeral> ConfigSet<'ephemeral> for LexerATNConfigSet<'ephemeral> {
     type ConfigType = LexerATNConfig<'ephemeral>;
     type TransmutedType<'x> = LexerATNConfigSet<'x>;
     type LexerActionExecutorType =
-        Option<&'ephemeral crate::lexer_action_executor::LexerActionExecutor<'ephemeral>>;
+        Option<&'ephemeral crate::atn::lexer_action_executor::LexerActionExecutor<'ephemeral>>;
     type PredicatesType = ();
 
     fn new_empty() -> Self {

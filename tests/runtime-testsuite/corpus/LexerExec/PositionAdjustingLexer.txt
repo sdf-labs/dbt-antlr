@@ -48,7 +48,7 @@ lexer grammar PositionAdjustingLexer;
 trait PositionAdjustingLexerATNSim {
     fn resetAcceptPosition(&self, input: &mut dyn IntStream, index: isize, line: u32, charPositionInLine: i32);
   }
-impl<'sim> PositionAdjustingLexerATNSim for dbt_antlr_runtime::lexer_atn_simulator::LexerATNSimulator<'sim>{
+impl<'sim> PositionAdjustingLexerATNSim for dbt_antlr_runtime::atn::lexer_atn_simulator::LexerATNSimulator<'sim>{
     fn resetAcceptPosition(&self, input: &mut dyn IntStream, index: isize, line: u32, charPositionInLine: i32) {
       input.seek(index);
       

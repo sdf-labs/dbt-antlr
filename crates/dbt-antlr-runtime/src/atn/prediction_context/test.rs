@@ -8,8 +8,8 @@ use std::collections::{HashMap, VecDeque};
 use std::pin::Pin;
 
 use super::*;
-use crate::atn_state::{ATNState, BaseATNState, BasicState, ATNSTATE_BASIC};
-use crate::parser_atn_simulator::MergeCache;
+use crate::atn::atn_state::{ATNState, BaseATNState, BasicState, ATNSTATE_BASIC};
+use crate::atn::parser_atn_simulator::MergeCache;
 
 fn root_is_wildcard() -> bool {
     true

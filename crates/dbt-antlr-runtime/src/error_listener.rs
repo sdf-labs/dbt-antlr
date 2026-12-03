@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 
 use bit_set::BitSet;
 
-use crate::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
+use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
 use crate::dfa::DFA;
 use crate::errors::ANTLRError;
 

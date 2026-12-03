@@ -9,17 +9,17 @@
 //! identical where the graph is scoped the same way.
 
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_state::{
+use dbt_antlr_runtime::atn::atn_state::{
     ATNStateRef, BaseATNState, BasicBlockStartState, BasicState, BlockEndState, LoopEndState,
     PlusBlockStartState, PlusLoopBackState, RuleStartState, RuleStopState, StarBlockStartState,
     StarLoopEntryState, StarLoopbackState, TokenStartState,
 };
-use dbt_antlr_runtime::interval_set::{IntervalSet, IntervalSetBuf};
-use dbt_antlr_runtime::transition::{
+use dbt_antlr_runtime::atn::transition::{
     ActionTransition, AtomTransition, EpsilonTransition, NotSetTransition,
     PrecedencePredicateTransition, PredicateTransition, RangeTransition, RuleTransition,
     SetTransition, Transition, WildcardTransition,
 };
+use dbt_antlr_runtime::interval_set::{IntervalSet, IntervalSetBuf};
 
 use super::build::{FinalizedAtnGraph, FinalizedTransition, FinalizedTransitionKind};
 use super::state_kind::AtnStateKind;

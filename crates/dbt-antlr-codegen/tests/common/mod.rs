@@ -87,8 +87,8 @@ pub(crate) fn mask_parser_atn_diff(content: &str) -> String {
 
 fn mask_deserializer_import(content: &str) -> String {
     content.replace(
-        "use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;",
-        "use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;",
+        "use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;",
+        "use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;",
     )
 }
 
@@ -144,8 +144,8 @@ pub(crate) fn compile_check(crate_name: &str, files: &[(String, String)], module
 /// encoding: `i32` serialized ATN words (pre-swap goldens) or packed u32
 /// words (post-swap goldens, where this still proves emission determinism).
 pub(crate) fn assert_atn_graphs_equivalent(golden: &str, actual: &str, context: &str) {
-    use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-    use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 
     let packed = |content: &str| -> Vec<u32> {
         extract_words(content, "_serializedATN")
@@ -154,7 +154,7 @@ pub(crate) fn assert_atn_graphs_equivalent(golden: &str, actual: &str, context: 
             .collect()
     };
     let packed_dump = |words: &[u32]| {
-        dbt_antlr_runtime::atn_dump::dump_atn(
+        dbt_antlr_runtime::atn::atn_dump::dump_atn(
             &PackedATNDeserializer::new()
                 .deserialize(words)
                 .expect("packed ATN deserializes"),
@@ -166,7 +166,7 @@ pub(crate) fn assert_atn_graphs_equivalent(golden: &str, actual: &str, context: 
             .into_iter()
             .map(|word| word as i32)
             .collect();
-        dbt_antlr_runtime::atn_dump::dump_atn(
+        dbt_antlr_runtime::atn::atn_dump::dump_atn(
             &ATNDeserializer::new(None).deserialize(&mut words.iter()),
         )
     } else {

@@ -27,28 +27,28 @@ pub use bit_set::BitSet;
 pub use bumpalo::Bump;
 
 pub use crate::arena::Arena;
-pub use crate::atn::{ATN, INVALID_ALT};
-pub use crate::atn_config::{
+pub use crate::atn::atn_config::{
     ATNConfig, BOUNDARY_TAINT, FOREIGN_CONSUME_TAINT, FOREIGN_LINEAGE_TAINT, INTERIOR_TAINT,
     MIDWAY_TAINT, MIXED_ROOT_TAINT, PRECPRED_TAINT, PRED_TAINT, ROOTED_TAINT, UNROOTED_TAINT,
     WIDENED_TAINT,
 };
-pub use crate::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
-pub use crate::atn_simulator::IATNSimulator;
-pub use crate::atn_simulator::ParserATNSimulatorManager;
-pub use crate::atn_state::{
+pub use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
+pub use crate::atn::atn_simulator::IATNSimulator;
+pub use crate::atn::atn_state::{
     ATNStateRef, ATNStateType, BasicBlockStartState, PlusBlockStartState, RuleStartState,
     StarBlockStartState, StarLoopEntryState,
 };
-pub use crate::dfa::{DFAState, LexerDFAState, ParserDFAState, ProposedDFAState, DFA};
-pub use crate::int_stream::EOF;
-pub use crate::interval_set::{IntervalSet, IntervalSetBuf};
-pub use crate::parser_atn_simulator::{MergeCache, ParserATNSimulator};
-pub use crate::prediction_context::{PredictionContext, PredictionContextRef};
-pub use crate::prediction_mode::{
+pub use crate::atn::parser_atn_simulator::{MergeCache, ParserATNSimulator};
+pub use crate::atn::prediction_context::{PredictionContext, PredictionContextRef};
+pub use crate::atn::prediction_mode::{
     all_subsets_conflict, all_subsets_equal, get_alts, has_sll_conflict_terminating_prediction,
     PredictionMode,
 };
+pub use crate::atn::ParserATNSimulatorManager;
+pub use crate::atn::{ATN, INVALID_ALT};
+pub use crate::dfa::{DFAState, LexerDFAState, ParserDFAState, ProposedDFAState, DFA};
+pub use crate::int_stream::EOF;
+pub use crate::interval_set::{IntervalSet, IntervalSetBuf};
 
 /// The conflicting alternative subsets of an SLL conflict: one set of
 /// alternatives per `(state, context)` key of the config set.
@@ -56,12 +56,12 @@ pub fn conflicting_alt_subsets<'a>(
     scratch: &'a Bump,
     configs: &MutableATNConfigSet<'a>,
 ) -> Vec<BitSet> {
-    crate::prediction_mode::get_conflicting_alt_subsets(scratch, configs)
+    crate::atn::prediction_mode::get_conflicting_alt_subsets(scratch, configs)
         .into_values()
         .collect()
 }
-pub use crate::token::TOKEN_MIN_USER_TOKEN_TYPE;
-pub use crate::transition::{
+pub use crate::atn::transition::{
     NotSetTransition, PrecedencePredicateTransition, PredicateTransition, RuleTransition,
     Transition, TransitionType,
 };
+pub use crate::token::TOKEN_MIN_USER_TOKEN_TYPE;

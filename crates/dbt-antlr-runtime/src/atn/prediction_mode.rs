@@ -2,12 +2,12 @@ use bit_set::BitSet;
 use fxhash::FxBuildHasher;
 use hashbrown::HashMap;
 
+use crate::atn::atn_config::ATNConfig;
+use crate::atn::atn_config_set::MutableATNConfigSet;
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::prediction_context::{NoopHasherBuilder, PredictionContextRef};
+use crate::atn::semantic_context::SemanticContext;
 use crate::atn::INVALID_ALT;
-use crate::atn_config::ATNConfig;
-use crate::atn_config_set::MutableATNConfigSet;
-use crate::atn_state::ATNStateRef;
-use crate::prediction_context::{NoopHasherBuilder, PredictionContextRef};
-use crate::semantic_context::SemanticContext;
 
 /// This enum defines the prediction modes available in ANTLR 4 along with
 /// utility methods for analyzing configuration sets for conflicts and/or

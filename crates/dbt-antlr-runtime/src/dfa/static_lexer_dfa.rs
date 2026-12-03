@@ -94,13 +94,13 @@ use std::fmt;
 use std::fmt::Formatter;
 use std::mem::{align_of, size_of};
 
-use crate::atn::ATN;
-use crate::int_stream::EOF;
-use crate::lexer_action::{
+use crate::atn::lexer_action::{
     LexerAction, LEXER_ACTION_TYPE_CHANNEL, LEXER_ACTION_TYPE_MODE, LEXER_ACTION_TYPE_MORE,
     LEXER_ACTION_TYPE_POP_MODE, LEXER_ACTION_TYPE_PUSH_MODE, LEXER_ACTION_TYPE_SKIP,
     LEXER_ACTION_TYPE_TYPE,
 };
+use crate::atn::ATN;
+use crate::int_stream::EOF;
 
 /// First word of an image container: ASCII "SDFA".
 pub const STATIC_DFA_MAGIC: u32 = 0x5344_4641;
@@ -2421,9 +2421,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_deserializer::ATNDeserializer;
+    use crate::atn::lexer_action::{LEXER_ACTION_TYPE_CUSTOM, LEXER_ACTION_TYPE_INDEXED_CUSTOM};
     use crate::dfa::static_dfa_build::StaticLexerDfaBuilder;
-    use crate::lexer_action::{LEXER_ACTION_TYPE_CUSTOM, LEXER_ACTION_TYPE_INDEXED_CUSTOM};
 
     fn fixture(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -39,7 +39,7 @@ Parser-specific notes:
     tag. The parser file passes model data to these macros directly.
   - The parser ATN uses the packed format: the parser file uses
     `PackedSerializedATN` (packed u32 words decoded by
-    `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`), not
+    `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`), not
     the `i32` serialized ATN words and `ATNDeserializer`.
   - `cases` renders without the `wrap` option (72-column wrapping of long
     match arms is not needed by the covered grammars).
@@ -59,7 +59,7 @@ Parser-specific notes:
 {{ fileHeader(file.grammarFileName) }}
 {% if namedActions.header %}{{ namedActions.header }}
 {% endif %}use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
 {% if file.genListener %}
 use super::{{ file.grammarName | lower }}listener::*;
 {% endif %}{% if file.genVisitor %}
@@ -1239,7 +1239,7 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ ctxName }}Context<TF::Tok> {rec
 {{ fileHeader(lexerFile.grammarFileName) }}
 {% if namedActions.header %}{{ namedActions.header }}
 {% endif %}use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::LexerATNSimulatorManager as ATNSimulatorManager;
 
 {{ Lexer(lexer, lexer.atn, lexer.actionFuncs, lexer.sempredFuncs, none, namedActions) }}
 {%- endmacro -%}

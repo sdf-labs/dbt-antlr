@@ -1,11 +1,11 @@
 use std::fmt::{Debug, Error, Formatter};
 use std::hash::{Hash, Hasher};
 
-use crate::atn_state::ATNStateRef;
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::lexer_action_executor::LexerActionExecutor;
+use crate::atn::prediction_context::PredictionContextRef;
+use crate::atn::semantic_context::SemanticContext;
 use crate::dfa::FinalizeStore;
-use crate::lexer_action_executor::LexerActionExecutor;
-use crate::prediction_context::PredictionContextRef;
-use crate::semantic_context::SemanticContext;
 use crate::PredictionContextCache;
 
 pub trait ATNConfigType<'ephemeral>: PartialEq + Eq + Hash + Debug + Clone {}

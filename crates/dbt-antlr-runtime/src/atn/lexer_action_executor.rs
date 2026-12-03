@@ -2,10 +2,10 @@ use std::hash::{Hash, Hasher};
 
 use fxhash::{hash64, FxHasher64};
 
+use crate::atn::lexer_action::LexerAction;
 use crate::char_stream::CharStream;
 use crate::dfa::FinalizeStore;
 use crate::lexer::Lexer;
-use crate::lexer_action::LexerAction;
 use crate::token_factory::TokenFactory;
 
 #[derive(Clone, Eq, PartialEq, Debug)]

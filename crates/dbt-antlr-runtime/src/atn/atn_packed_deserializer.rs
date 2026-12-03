@@ -3,7 +3,7 @@
 //! The packed format is the index-addressed parser ATN encoding defined by
 //! the `antlr-rust-runtime` crate (`atn::parser_atn`). Generated parsers can
 //! embed packed words directly instead of the `i32` serialized ATN words
-//! that [`crate::atn_deserializer::ATNDeserializer`] reads. Both paths build
+//! that [`crate::atn::atn_deserializer::ATNDeserializer`] reads. Both paths build
 //! the same [`ATN`] graph.
 //!
 //! Layout of the version 3 word stream:
@@ -23,12 +23,12 @@
 use std::fmt;
 use std::fmt::Formatter;
 
+use crate::atn::atn_state::*;
+use crate::atn::atn_type::ATNType;
+use crate::atn::transition::*;
 use crate::atn::ATN;
-use crate::atn_state::*;
-use crate::atn_type::ATNType;
 use crate::interval_set::IntervalSet;
 use crate::interval_set::IntervalSetBuf;
-use crate::transition::*;
 
 const PACKED_ATN_MAGIC: u32 = 0x5041_544e;
 const PACKED_ATN_FORMAT_VERSION: u32 = 3;
@@ -327,7 +327,7 @@ impl std::error::Error for PackedATNError {}
 /// Deserializer for the packed parser ATN word format.
 ///
 /// Mirrors the construction semantics of
-/// [`crate::atn_deserializer::ATNDeserializer`], but reads the packed `u32`
+/// [`crate::atn::atn_deserializer::ATNDeserializer`], but reads the packed `u32`
 /// word stream. Packed data is parser-only: lexer fields of the resulting
 /// [`ATN`] stay empty.
 #[derive(Debug, Default)]

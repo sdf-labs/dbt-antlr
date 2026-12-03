@@ -41,7 +41,7 @@ mod gen {
     pub mod staticdfaparser;
 }
 
-use dbt_antlr_runtime::atn_simulator::IATNSimulator;
+use dbt_antlr_runtime::atn::atn_simulator::IATNSimulator;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
 use dbt_antlr_runtime::errors::ANTLRError;

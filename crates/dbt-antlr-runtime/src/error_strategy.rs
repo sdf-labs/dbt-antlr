@@ -6,8 +6,9 @@ use std::fmt::{Display, Formatter};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use crate::atn_simulator::IATNSimulator;
-use crate::atn_state::*;
+use crate::atn::atn_simulator::IATNSimulator;
+use crate::atn::atn_state::*;
+use crate::atn::transition::RuleTransition;
 use crate::char_stream::InputData;
 use crate::dfa::ScopeExt;
 use crate::errors::{
@@ -18,7 +19,6 @@ use crate::parser::Parser;
 use crate::rule_context::RuleContext as _;
 use crate::token::{Token, TOKEN_DEFAULT_CHANNEL, TOKEN_EOF, TOKEN_EPSILON, TOKEN_INVALID_TYPE};
 use crate::token_factory::TokenFactory;
-use crate::transition::RuleTransition;
 use crate::tree::{Tree as _, TreeNode};
 use crate::utils::escape_whitespaces;
 

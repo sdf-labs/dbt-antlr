@@ -5,18 +5,18 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::vec::Vec;
 
+use crate::atn::atn_config_set::{ATNConfigSet, ConfigSet, LexerATNConfigSet};
+use crate::atn::prediction_context::PredictionContextCache;
 use crate::atn::ATN;
-use crate::atn_config_set::{ATNConfigSet, ConfigSet, LexerATNConfigSet};
 use crate::bump_pool::ScratchSlot;
 use crate::dfa::static_lexer_dfa::StaticLexerTables;
 use crate::dfa::static_parser_dfa::StaticParserTables;
 use crate::dfa::{EdgeSetStore, DFA};
 use crate::errors::ANTLRError;
-use crate::prediction_context::PredictionContextCache;
 use crate::Arena;
 
 #[cfg(feature = "perf-counters")]
-use crate::predict_timing;
+use crate::atn::predict_timing;
 
 pub type LexerATNSimulatorManager = ATNSimulatorMan<LexerATNConfigSet<'static>>;
 pub type ParserATNSimulatorManager = ATNSimulatorMan<ATNConfigSet<'static>>;
@@ -409,7 +409,7 @@ impl<'sim, CS: ConfigSet<'static> + 'static> CacheProvider<'sim, CS::TransmutedT
 /// fails fast instead of silently mis-tokenizing.
 fn empty_lexer_atn() -> &'static ATN {
     static EMPTY_LEXER_ATN: std::sync::LazyLock<ATN> =
-        std::sync::LazyLock::new(|| ATN::new(crate::atn_type::ATNType::Lexer, 0));
+        std::sync::LazyLock::new(|| ATN::new(crate::atn::atn_type::ATNType::Lexer, 0));
     &EMPTY_LEXER_ATN
 }
 

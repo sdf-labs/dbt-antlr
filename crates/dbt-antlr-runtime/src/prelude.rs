@@ -6,13 +6,15 @@ pub use std::rc::Rc;
 pub use std::sync::LazyLock;
 
 pub use crate::arena::Arena;
-pub use crate::atn::{ATN, INVALID_ALT};
-pub use crate::atn_config_set::{ATNConfigSet, LexerATNConfigSet};
-pub use crate::atn_deserializer::ATNDeserializer;
-pub use crate::atn_packed_deserializer::PackedATNDeserializer;
-pub use crate::atn_simulator::{
+pub use crate::atn::atn_config_set::{ATNConfigSet, LexerATNConfigSet};
+pub use crate::atn::atn_deserializer::ATNDeserializer;
+pub use crate::atn::atn_packed_deserializer::PackedATNDeserializer;
+pub use crate::atn::atn_simulator::{
     BaseATNSimulator, LexerATNSimulatorManager, ParserATNSimulatorManager,
 };
+pub use crate::atn::lexer_atn_simulator::{ILexerATNSimulator, LexerATNSimulator};
+pub use crate::atn::parser_atn_simulator::ParserATNSimulator;
+pub use crate::atn::{ATN, INVALID_ALT};
 pub use crate::char_stream::CharStream;
 pub use crate::dfa::static_lexer_dfa::StaticLexerTables;
 pub use crate::dfa::static_parser_dfa::StaticParserTables;
@@ -20,9 +22,7 @@ pub use crate::error_strategy::{DefaultErrorStrategy, ErrorStrategy, ErrorStrate
 pub use crate::errors::ANTLRError;
 pub use crate::int_stream::{IntStream, EOF};
 pub use crate::lexer::{BaseLexer, Lexer, LexerRecog};
-pub use crate::lexer_atn_simulator::{ILexerATNSimulator, LexerATNSimulator};
 pub use crate::parser::{BaseParser, ListenerId, Parser, ParserRecog};
-pub use crate::parser_atn_simulator::ParserATNSimulator;
 pub use crate::parser_rule_context::{
     BaseParserRuleContext, ChildrenIter, ParserRuleContext, TokensIter,
 };
