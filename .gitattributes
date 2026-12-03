@@ -5,4 +5,4 @@
 # Checked-in generator output: collapse it in GitHub diffs and exclude it from
 # the language statistics.
 **/src/generated/** linguist-generated=true
-**/tests/gen/** linguist-generated=true
+**/tests/**/gen/** linguist-generated=true

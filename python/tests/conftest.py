@@ -38,7 +38,7 @@ def bundle_package(tmp_path_factory: pytest.TempPathFactory) -> Path:
     package_dir.mkdir()
     (package_dir / "__init__.py").write_text('"""The FFI test bundle."""\n', encoding="utf-8")
     (package_dir / "py.typed").write_text("", encoding="utf-8")
-    for module in (BUNDLE_DIR / "python").glob("*_parser.py"):
+    for module in (BUNDLE_DIR / "python" / "gen").glob("*_parser.py"):
         shutil.copy(module, package_dir / module.name)
     build.compile_bundle(f"{PACKAGE}._native", library, output_dir)
     sys.path.insert(0, str(output_dir))

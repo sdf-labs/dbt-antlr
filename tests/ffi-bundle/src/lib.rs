@@ -10,7 +10,7 @@
 //!   mode, tokens on the hidden channel and on a custom channel, an action
 //!   that replaces the token text, and an action that panics.
 //!
-//! `gen_grammars.sh` regenerates `src/generated` and `python/`.
+//! `gen_grammars.sh` regenerates `src/generated` and `python/gen`.
 //! `c_smoke_test.sh` links `c/smoke.c` with the static library of the bundle
 //! and runs the result, to test `include/antlr.h` with a C compiler and a C++
 //! compiler.
