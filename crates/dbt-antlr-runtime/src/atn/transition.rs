@@ -1,10 +1,11 @@
+use std::borrow::Cow;
 use std::fmt::Debug;
 use std::mem::ManuallyDrop;
 use std::ops::{Deref, DerefMut};
 
 use crate::atn::atn_state::ATNStateRef;
 use crate::atn::semantic_context::SemanticContext;
-use crate::interval_set::{Interval, IntervalSet};
+use crate::interval_set::{Interval, IntervalSet, IntervalSetBuf};
 use crate::lexer::{LEXER_MAX_CHAR_VALUE, LEXER_MIN_CHAR_VALUE};
 
 const _TRANSITION_NAMES: [&str; 11] = [
@@ -188,6 +189,32 @@ impl Transition {
         }
     }
 
+    /// The symbols that [`matches`](Self::matches) accepts for the same
+    /// vocabulary bounds: `None` for a transition that matches no symbol, and
+    /// for an empty label.
+    pub fn match_set(
+        &self,
+        min_vocab_symbol: i32,
+        max_vocab_symbol: i32,
+    ) -> Option<Cow<'_, IntervalSet>> {
+        let set = match self.transition_type {
+            TransitionType::Atom | TransitionType::Range | TransitionType::Set => {
+                Cow::Borrowed(self.get_label()?)
+            }
+            TransitionType::NotSet => Cow::Owned(
+                self.get_label()?
+                    .complement(min_vocab_symbol, max_vocab_symbol),
+            ),
+            TransitionType::Wildcard => {
+                let mut all = IntervalSetBuf::new();
+                all.add_range(min_vocab_symbol, max_vocab_symbol);
+                Cow::Owned(all)
+            }
+            _ => return None,
+        };
+        (!set.as_slice().is_empty()).then_some(set)
+    }
+
     pub fn get_predicate(&self) -> Option<SemanticContext<'static>> {
         match self.transition_type {
             TransitionType::Predicate => unsafe { self.payload.predicate.get_predicate() },
@@ -199,7 +226,6 @@ impl Transition {
     }
 
     pub fn get_reachable_target(&self, symbol: i32) -> Option<ATNStateRef> {
-        //        println!("reachable target called on {:?}", self);
         if self.matches(symbol, LEXER_MIN_CHAR_VALUE, LEXER_MAX_CHAR_VALUE) {
             return Some(self.get_target());
         }
@@ -729,5 +755,35 @@ mod tests {
         assert!(wildcard.matches(100, 0, 100));
         assert!(!wildcard.matches(101, 0, 100));
         assert!(!wildcard.matches(-1, 0, 100));
+    }
+
+    #[test]
+    fn match_set_holds_the_symbols_that_match() {
+        let target = ATNStateRef::invalid();
+        let mut label = IntervalSetBuf::new();
+        label.add_range(2, 4);
+        label.add_one(7);
+        let label: &'static IntervalSet = label.into_static();
+        let transitions = [
+            AtomTransition::create(target, 3),
+            RangeTransition::create(target, 2, 5),
+            SetTransition::create(target, label),
+            NotSetTransition::create(target, label),
+            WildcardTransition::create(target),
+            EpsilonTransition::create(target, -1),
+            PredicateTransition::create(target, false, 0, 0),
+        ];
+        for (min, max) in [(1, 10), (1, 0)] {
+            for transition in &transitions {
+                let set = transition.match_set(min, max);
+                for symbol in -2..=12 {
+                    assert_eq!(
+                        set.as_ref().is_some_and(|set| set.contains(symbol)),
+                        transition.matches(symbol, min, max),
+                        "{transition:?} on {symbol} in [{min}, {max}]",
+                    );
+                }
+            }
+        }
     }
 }

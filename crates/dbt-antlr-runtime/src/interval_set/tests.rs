@@ -25,6 +25,16 @@ fn test_add_2() {
 }
 
 #[test]
+fn test_add_inverted_range_is_empty() {
+    let mut set = IntervalSetBuf::new();
+    set.add_range(1, 0);
+    assert!(set.as_slice().is_empty());
+    let mut excluded = IntervalSetBuf::new();
+    excluded.add_one(1);
+    assert!(excluded.complement(1, 0).as_slice().is_empty());
+}
+
+#[test]
 fn test_remove() {
     let mut set = IntervalSetBuf::new();
     set.add_range(1, 5);

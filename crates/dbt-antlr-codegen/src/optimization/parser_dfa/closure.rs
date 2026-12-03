@@ -43,10 +43,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use dbt_antlr_runtime::analysis::{
     ATN, ATNConfig, ATNStateRef, ATNStateType, BOUNDARY_TAINT, BitSet, Bump, EOF,
     FOREIGN_CONSUME_TAINT, FOREIGN_LINEAGE_TAINT, INTERIOR_TAINT, IntervalSetBuf, MIDWAY_TAINT,
-    MIXED_ROOT_TAINT, MergeCache, MutableATNConfigSet, NotSetTransition, PRECPRED_TAINT,
-    PRED_TAINT, PrecedencePredicateTransition, PredicateTransition, PredictionContext,
-    PredictionContextRef, ROOTED_TAINT, RuleTransition, TOKEN_MIN_USER_TOKEN_TYPE, TransitionType,
-    UNROOTED_TAINT, WIDENED_TAINT,
+    MIXED_ROOT_TAINT, MergeCache, MutableATNConfigSet, PRECPRED_TAINT, PRED_TAINT,
+    PrecedencePredicateTransition, PredicateTransition, PredictionContext, PredictionContextRef,
+    ROOTED_TAINT, RuleTransition, TOKEN_MIN_USER_TOKEN_TYPE, TransitionType, UNROOTED_TAINT,
+    WIDENED_TAINT,
 };
 
 use super::loop_block::LoopBlock;
@@ -661,7 +661,6 @@ impl<'atn, 'a> Closure<'atn, 'a> {
         &mut self,
         closed: &ClosedSet<'a>,
     ) -> Vec<(IntervalSetBuf, ClosedSet<'a>)> {
-        let all_tokens = self.all_tokens();
         let mut labels: Vec<IntervalSetBuf> = Vec::new();
         let mut step_of: Vec<usize> = Vec::new();
         let mut steps: Vec<Step<'a>> = Vec::new();
@@ -711,28 +710,13 @@ impl<'atn, 'a> Closure<'atn, 'a> {
                 continue;
             }
             for transition in state.get_transitions() {
-                if transition.is_epsilon() {
+                let Some(label) =
+                    transition.match_set(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
+                else {
                     continue;
-                }
-                let label = match transition.transition_type() {
-                    TransitionType::NotSet => {
-                        let not_set = transition.try_as::<NotSetTransition>().unwrap();
-                        not_set
-                            .get_label()
-                            .unwrap()
-                            .complement(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
-                    }
-                    TransitionType::Wildcard => all_tokens.clone(),
-                    _ => match transition.get_label() {
-                        Some(set) => set.to_interval_set_buf(),
-                        None => continue,
-                    },
                 };
-                if label.as_interval_set().as_slice().is_empty() {
-                    continue;
-                }
                 add_step(
-                    label,
+                    label.into_owned(),
                     self.consume(config, transition.get_target(), taint, roots),
                 );
             }
@@ -906,14 +890,6 @@ impl<'atn, 'a> Closure<'atn, 'a> {
     /// predicates and for interning.
     pub(super) fn merged_config_set(&mut self, closed: &ClosedSet<'a>) -> MutableATNConfigSet<'a> {
         self.config_set(&closed.configs)
-    }
-
-    fn all_tokens(&self) -> IntervalSetBuf {
-        let mut set = IntervalSetBuf::new();
-        if self.atn.max_token_type >= TOKEN_MIN_USER_TOKEN_TYPE {
-            set.add_range(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type);
-        }
-        set
     }
 
     /// Merges a finished config list into a runtime config set: contexts of
