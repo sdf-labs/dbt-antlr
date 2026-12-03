@@ -343,7 +343,9 @@ fn reads_eof(config: &ATNConfig<'_>) -> bool {
 
 /// The tokens that a transition reads, for an atom, a range, or a set. The
 /// label of a negated set holds the tokens that it does not read, so a negated
-/// set and a wildcard give `None`, like an epsilon transition.
+/// set and a wildcard give `None`, like an epsilon transition. Do not use
+/// `Transition::match_set` here: `sure_reads` must not count "any token" as
+/// proof of coverage.
 fn read_label(transition: &Transition) -> Option<IntervalSetBuf> {
     match transition.transition_type() {
         TransitionType::Atom | TransitionType::Range | TransitionType::Set => transition

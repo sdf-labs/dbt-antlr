@@ -35,9 +35,8 @@ use std::sync::OnceLock;
 
 use dbt_antlr_runtime::analysis::{
     ATN, ATNConfig, ATNStateRef, ATNStateType, BOUNDARY_TAINT, BasicBlockStartState, BitSet, EOF,
-    IntervalSet, IntervalSetBuf, NotSetTransition, PlusBlockStartState, PredictionContextRef,
-    RuleTransition, StarBlockStartState, TOKEN_MIN_USER_TOKEN_TYPE, Transition, TransitionType,
-    WIDENED_TAINT,
+    IntervalSet, IntervalSetBuf, PlusBlockStartState, PredictionContextRef, RuleTransition,
+    StarBlockStartState, TOKEN_MIN_USER_TOKEN_TYPE, TransitionType, WIDENED_TAINT,
 };
 
 use super::closure::{Taint, taint_of};
@@ -736,29 +735,6 @@ fn intervals_intersect(left: &IntervalSet, right: &IntervalSet) -> bool {
     false
 }
 
-/// Adds the token types of a non-epsilon, non-rule transition into `out`.
-fn add_transition_tokens(atn: &ATN, transition: &Transition, out: &mut IntervalSetBuf) {
-    match transition.transition_type() {
-        TransitionType::NotSet => {
-            if let Some(not_set) = transition.try_as::<NotSetTransition>()
-                && let Some(set) = not_set.get_label()
-            {
-                let comp = set.complement(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type);
-                out.add_set(comp.as_interval_set());
-            }
-        }
-        TransitionType::Wildcard => {
-            out.add_range(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type);
-        }
-        TransitionType::Atom | TransitionType::Range | TransitionType::Set => {
-            if let Some(label) = transition.get_label() {
-                out.add_set(label);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// The consuming moves reachable from a state across epsilon transitions,
 /// nullable rule calls, and tail-position rule entries.
 struct StepClosure {
@@ -801,14 +777,13 @@ fn step_closure<'a>(
                     }
                 } else if transition.is_epsilon() {
                     work.push(transition.get_target());
-                } else {
-                    add_transition_tokens(
-                        atn,
-                        transition,
-                        token_moves
-                            .entry(transition.get_target().get_state_number())
-                            .or_default(),
-                    );
+                } else if let Some(tokens) =
+                    transition.match_set(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type)
+                {
+                    token_moves
+                        .entry(transition.get_target().get_state_number())
+                        .or_default()
+                        .add_set(&tokens);
                 }
             }
         }

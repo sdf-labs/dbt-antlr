@@ -41,9 +41,8 @@ use std::sync::Arc;
 
 use dbt_antlr_runtime::analysis::{
     ATN, ATNStateRef, ATNStateType, BOUNDARY_TAINT, BasicBlockStartState, BitSet,
-    FOREIGN_LINEAGE_TAINT, IntervalSetBuf, MIDWAY_TAINT, NotSetTransition, PlusBlockStartState,
-    PredictionContextRef, ROOTED_TAINT, RuleTransition, StarBlockStartState,
-    TOKEN_MIN_USER_TOKEN_TYPE, TransitionType,
+    FOREIGN_LINEAGE_TAINT, IntervalSet, MIDWAY_TAINT, PlusBlockStartState, PredictionContextRef,
+    ROOTED_TAINT, RuleTransition, StarBlockStartState, TOKEN_MIN_USER_TOKEN_TYPE,
 };
 
 use super::closure::{CallSites, in_popped_frame, positions_owing_input, rule_positions};
@@ -295,33 +294,17 @@ fn look(atn: &ATN, start: ATNStateRef, stop: ATNStateRef) -> BitSet {
                 work.push((transition.get_target(), returns.clone()));
                 continue;
             }
-            let label: IntervalSetBuf = match transition.transition_type() {
-                TransitionType::NotSet => transition
-                    .try_as::<NotSetTransition>()
-                    .expect("not-set transition")
-                    .get_label()
-                    .expect("not-set label")
-                    .complement(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type),
-                TransitionType::Wildcard => {
-                    let mut all = IntervalSetBuf::new();
-                    if atn.max_token_type >= TOKEN_MIN_USER_TOKEN_TYPE {
-                        all.add_range(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type);
-                    }
-                    all
-                }
-                _ => match transition.get_label() {
-                    Some(label) => label.to_interval_set_buf(),
-                    None => continue,
-                },
-            };
-            add_intervals(&mut tokens, &label);
+            if let Some(label) = transition.match_set(TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type)
+            {
+                add_intervals(&mut tokens, &label);
+            }
         }
     }
     tokens
 }
 
-fn add_intervals(tokens: &mut BitSet, label: &IntervalSetBuf) {
-    for interval in label.as_interval_set().as_slice() {
+fn add_intervals(tokens: &mut BitSet, label: &IntervalSet) {
+    for interval in label.as_slice() {
         for token in interval.a..=interval.b {
             if token >= 0 {
                 tokens.insert(token as usize);

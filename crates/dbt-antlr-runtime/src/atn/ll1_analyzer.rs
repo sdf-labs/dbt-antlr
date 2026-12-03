@@ -162,9 +162,6 @@ impl LL1Analyzer<'_> {
                         look.add_one(TOKEN_INVALID_TYPE);
                     }
                 }
-                TransitionType::Wildcard => {
-                    look.add_range(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
-                }
                 _ if tr.is_epsilon() => self.look_work(
                     target,
                     stop_state,
@@ -175,15 +172,11 @@ impl LL1Analyzer<'_> {
                     see_thru_preds,
                     add_eof,
                 ),
-                TransitionType::NotSet => {
-                    let set = tr.get_label().unwrap();
-                    look.add_set(
-                        &set.complement(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type),
-                    )
-                }
                 _ => {
-                    if let Some(set) = tr.get_label() {
-                        look.add_set(set)
+                    if let Some(set) =
+                        tr.match_set(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
+                    {
+                        look.add_set(&set)
                     }
                 }
             }
@@ -257,19 +250,12 @@ impl LL1Analyzer<'_> {
                             tokens.add_one(TOKEN_INVALID_TYPE);
                         }
                     }
-                    TransitionType::Wildcard => {
-                        tokens.add_range(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
-                    }
                     _ if tr.is_epsilon() => pending.push(target),
-                    TransitionType::NotSet => {
-                        let set = tr.get_label().unwrap();
-                        tokens.add_set(
-                            &set.complement(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type),
-                        )
-                    }
                     _ => {
-                        if let Some(set) = tr.get_label() {
-                            tokens.add_set(set)
+                        if let Some(set) =
+                            tr.match_set(TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type)
+                        {
+                            tokens.add_set(&set)
                         }
                     }
                 }
