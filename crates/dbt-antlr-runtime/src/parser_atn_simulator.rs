@@ -192,7 +192,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             .fetch_add(1, Ordering::Relaxed);
 
         self.start_index.set(parser.get_input_stream_mut().index());
-        let scratch = bumpalo::Bump::new();
+        let scratch = self.base.scratch.acquire();
         let mut merge_cache = MergeCache::new(&scratch);
 
         let mut local = Local {
@@ -305,10 +305,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         // mark, so this routine neither marks again nor rewinds first.
         let start_index = parser.get_input_stream_mut().index();
         self.start_index.set(start_index);
-        // `Bump::new()` allocates nothing until the first bump allocation, and a
-        // warm continuation only follows cached dynamic DFA edges, so a warm
-        // escape allocates nothing here.
-        let scratch = bumpalo::Bump::new();
+        let scratch = self.base.scratch.acquire();
         let mut merge_cache = MergeCache::new(&scratch);
         let mut local = Local {
             outer_context: parser.get_current_context(),
@@ -367,7 +364,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         P: Parser<'input, 'arena, TF>,
     {
         self.start_index.set(start_index);
-        let scratch = bumpalo::Bump::new();
+        let scratch = self.base.scratch.acquire();
         let mut merge_cache = MergeCache::new(&scratch);
         let mut local = Local {
             outer_context: parser.get_current_context(),

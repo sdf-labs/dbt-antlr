@@ -46,6 +46,7 @@ pub use arena::Arena;
 pub use arena::{get_default_arena_alloc_limit, set_default_arena_alloc_limit};
 
 mod arena;
+mod bump_pool;
 
 #[doc(hidden)]
 pub mod atn_config;

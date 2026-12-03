@@ -4,13 +4,13 @@ use std::cell::{Cell, RefCell};
 use std::ptr::{self, NonNull};
 
 use crate::{
+    bump_pool,
     token::{SourceInfo, Token},
     tree::{NodeInner, NodeKindType, TreeNode},
 };
 
 const DEFAULT_TOKENS_CAPACITY: usize = 1024;
 const DEFAULT_CONTEXTS_CAPACITY: usize = 4096;
-const MAX_SPARE_BUMP_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug)]
 pub struct Arena {
@@ -72,8 +72,8 @@ impl Arena {
         #[cfg(not(feature = "arena-allocation-limit"))]
         let _ = limit_bytes;
         Self {
-            tokens: take_spare_bump_or_make_new(&SPARE_TOKEN_BUMP, DEFAULT_TOKENS_CAPACITY),
-            contexts: take_spare_bump_or_make_new(&SPARE_CONTEXT_BUMP, DEFAULT_CONTEXTS_CAPACITY),
+            tokens: bump_pool::get_spare_or_with_capacity(DEFAULT_TOKENS_CAPACITY),
+            contexts: bump_pool::get_spare_or_with_capacity(DEFAULT_CONTEXTS_CAPACITY),
             primary_source_info: Cell::new(ptr::null_mut()),
             source_infos: RefCell::new(Vec::new()),
             #[cfg(feature = "arena-allocation-limit")]
@@ -212,7 +212,7 @@ impl Arena {
 
     #[inline]
     pub fn used_bytes(&self) -> usize {
-        bump_used_bytes(&self.tokens) + bump_used_bytes(&self.contexts)
+        bump_pool::bump_used_bytes(&self.tokens) + bump_pool::bump_used_bytes(&self.contexts)
     }
 
     #[cfg(feature = "arena-allocation-limit")]
@@ -236,8 +236,8 @@ impl Drop for Arena {
                 ptr::drop_in_place(ptr);
             }
         }
-        give_back_spare_bump_or_drop(std::mem::take(&mut self.tokens), &SPARE_TOKEN_BUMP);
-        give_back_spare_bump_or_drop(std::mem::take(&mut self.contexts), &SPARE_CONTEXT_BUMP);
+        bump_pool::return_spare(std::mem::take(&mut self.contexts));
+        bump_pool::return_spare(std::mem::take(&mut self.tokens));
     }
 }
 
@@ -262,11 +262,6 @@ fn ptr_in_arena(ptr: usize, arena: &bumpalo::Bump) -> bool {
     }
 }
 
-#[inline]
-fn bump_used_bytes(bump: &bumpalo::Bump) -> usize {
-    bump.allocated_bytes() - bump.chunk_capacity()
-}
-
 #[cfg(feature = "arena-allocation-limit")]
 pub fn set_default_arena_alloc_limit(limit_bytes: usize) {
     ARENA_ALLOC_LIMIT.store(limit_bytes, std::sync::atomic::Ordering::SeqCst);
@@ -279,30 +274,6 @@ pub fn get_default_arena_alloc_limit() -> usize {
 
 #[cfg(feature = "arena-allocation-limit")]
 static ARENA_ALLOC_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-type SpareBumpSlot = std::thread::LocalKey<Cell<Option<bumpalo::Bump>>>;
-
-fn take_spare_bump_or_make_new(
-    slot: &'static SpareBumpSlot,
-    default_capacity: usize,
-) -> bumpalo::Bump {
-    slot.try_with(Cell::take)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| bumpalo::Bump::with_capacity(default_capacity))
-}
-
-fn give_back_spare_bump_or_drop(mut bump: bumpalo::Bump, slot: &'static SpareBumpSlot) {
-    bump.reset();
-    if bump.allocated_bytes() <= MAX_SPARE_BUMP_BYTES {
-        let _ = slot.try_with(|spare| drop(spare.replace(Some(bump))));
-    }
-}
-
-thread_local! {
-    static SPARE_TOKEN_BUMP: Cell<Option<bumpalo::Bump>> = const { Cell::new(None) };
-    static SPARE_CONTEXT_BUMP: Cell<Option<bumpalo::Bump>> = const { Cell::new(None) };
-}
 
 #[cfg(test)]
 mod tests {
@@ -317,78 +288,92 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn arena_reuses_spare_bumps_on_same_thread() {
-        let (first_token, first_context) = Arena::with(|a| {
-            (
-                a.alloc_string("abc".to_owned()).as_ptr(),
-                a.alloc_payload(1u64) as *mut u64,
-            )
+        bump_pool::with_isolated_pool(|pool| {
+            let (first_token, first_context) = Arena::with(|a| {
+                (
+                    a.alloc_string("abc".to_owned()).as_ptr(),
+                    a.alloc_payload(1u64) as *mut u64,
+                )
+            });
+            assert_eq!(pool.cached_count(), 2);
+            let (second_token, second_context) = Arena::with(|a| {
+                (
+                    a.alloc_string("def".to_owned()).as_ptr(),
+                    a.alloc_payload(2u64) as *mut u64,
+                )
+            });
+            assert_eq!(first_token, second_token);
+            assert_eq!(first_context, second_context);
         });
-        let (second_token, second_context) = Arena::with(|a| {
-            (
-                a.alloc_string("def".to_owned()).as_ptr(),
-                a.alloc_payload(2u64) as *mut u64,
-            )
-        });
-        assert_eq!(first_token, second_token);
-        assert_eq!(first_context, second_context);
     }
 
     #[test]
     #[serial_test::serial]
     fn nested_arenas_do_not_share_bumps() {
-        Arena::with(|outer| {
-            let value = outer.alloc_payload(7u64);
-            let outer_ptr = value as *mut u64;
-            Arena::with(|inner| {
-                let inner_value = inner.alloc_payload(9u64);
-                assert!(!is_ref_in_arena(inner_value, &outer.contexts));
-                assert_ne!(inner_value as *mut u64, outer_ptr);
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with(|outer| {
+                let value = outer.alloc_payload(7u64);
+                let outer_ptr = value as *mut u64;
+                Arena::with(|inner| {
+                    let inner_value = inner.alloc_payload(9u64);
+                    assert!(!is_ref_in_arena(inner_value, &outer.contexts));
+                    assert_ne!(inner_value as *mut u64, outer_ptr);
+                });
+                let _ = Arena::with(|reused| *reused.alloc_payload(11u64));
+                assert_eq!(*value, 7);
             });
-            let _ = Arena::with(|reused| *reused.alloc_payload(11u64));
-            assert_eq!(*value, 7);
         });
     }
 
     #[test]
     #[serial_test::serial]
     fn oversized_bump_is_dropped_and_other_bump_is_reused() {
-        let small_context = Arena::with(|a| {
-            let _ = a.alloc_string("x".repeat(MAX_SPARE_BUMP_BYTES + 1));
-            assert!(a.tokens.allocated_bytes() > MAX_SPARE_BUMP_BYTES);
-            a.alloc_payload(1u64) as *mut u64
-        });
-        let small_token = Arena::with(|a| {
-            assert!(a.tokens.allocated_bytes() <= MAX_SPARE_BUMP_BYTES);
-            assert_eq!(a.alloc_payload(2u64) as *mut u64, small_context);
+        use crate::bump_pool::MAX_SPARE_BUMP_BYTES;
 
-            let tok_ptr = a.alloc_string("abc".to_owned()).as_ptr();
-            let _ = a
-                .contexts
-                .alloc_slice_fill_copy(MAX_SPARE_BUMP_BYTES + 1, 0u8);
-            assert!(a.contexts.allocated_bytes() > MAX_SPARE_BUMP_BYTES);
-            tok_ptr
-        });
-        Arena::with(|a| {
-            assert_eq!(a.alloc_string("def".to_owned()).as_ptr(), small_token);
-            assert!(a.contexts.allocated_bytes() <= MAX_SPARE_BUMP_BYTES);
+        bump_pool::with_isolated_pool(|pool| {
+            let surviving = Arena::with(|a| {
+                let _ = a.alloc_string("x".repeat(MAX_SPARE_BUMP_BYTES + 1));
+                assert!(a.tokens.allocated_bytes() > MAX_SPARE_BUMP_BYTES);
+                a.alloc_payload(1u64) as *const u64
+            });
+            assert_eq!(pool.cached_count(), 1);
+
+            Arena::with(|a| {
+                assert!(a.tokens.allocated_bytes() <= MAX_SPARE_BUMP_BYTES);
+                assert_eq!(a.tokens.alloc(2u64) as *const u64, surviving);
+
+                let _ = a
+                    .contexts
+                    .alloc_slice_fill_copy(MAX_SPARE_BUMP_BYTES + 1, 0u8);
+                assert!(a.contexts.allocated_bytes() > MAX_SPARE_BUMP_BYTES);
+            });
+            assert_eq!(pool.cached_count(), 1);
+
+            Arena::with(|a| {
+                assert_eq!(a.tokens.alloc(3u64) as *const u64, surviving);
+                assert!(a.contexts.allocated_bytes() <= MAX_SPARE_BUMP_BYTES);
+            });
         });
     }
 
     #[cfg(feature = "arena-allocation-limit")]
     #[test]
+    #[serial_test::serial]
     fn arena_with_limit_enforces_small_limit() {
-        Arena::with_limit(512, |a| {
-            assert_eq!(a.allocation_limit_bytes(), 512);
-            assert_eq!(a.used_bytes(), 0);
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with_limit(512, |a| {
+                assert_eq!(a.allocation_limit_bytes(), 512);
+                assert_eq!(a.used_bytes(), 0);
 
-            let source = a.alloc_source_info(SourceInfo::new_stream("a"));
-            let tok = a.alloc_token(CommonToken::new_slice(source, 1, 0, 0, 0, 0));
-            let node = TreeNode::<EmptyNodeKind>::create_token_node(a, tok);
-            assert!(!node.is_null());
+                let source = a.alloc_source_info(SourceInfo::new_stream("a"));
+                let tok = a.alloc_token(CommonToken::new_slice(source, 1, 0, 0, 0, 0));
+                let node = TreeNode::<EmptyNodeKind>::create_token_node(a, tok);
+                assert!(!node.is_null());
 
-            let _ = a.alloc_string("x".repeat(4096));
-            let over_limit = TreeNode::<EmptyNodeKind>::create_token_node(a, tok);
-            assert!(over_limit.is_null());
+                let _ = a.alloc_string("x".repeat(4096));
+                let over_limit = TreeNode::<EmptyNodeKind>::create_token_node(a, tok);
+                assert!(over_limit.is_null());
+            });
         });
     }
 
@@ -406,9 +391,11 @@ mod tests {
 
         set_default_arena_alloc_limit(1024);
 
-        Arena::with(|a| {
-            assert_eq!(a.allocation_limit_bytes(), 1024);
-            assert_eq!(a.used_bytes(), 0);
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with(|a| {
+                assert_eq!(a.allocation_limit_bytes(), 1024);
+                assert_eq!(a.used_bytes(), 0);
+            });
         });
     }
 
@@ -416,13 +403,15 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn limited_arena_reuses_spare_bumps_larger_than_limit() {
-        let (first, residual) = Arena::with_limit(0, |a| {
-            (a.alloc_payload(1u64) as *mut u64, a.total_allocated_bytes())
-        });
-        Arena::with_limit(1, |a| {
-            assert_eq!(a.total_allocated_bytes(), residual);
-            assert_eq!(a.used_bytes(), 0);
-            assert_eq!(a.alloc_payload(2u64) as *mut u64, first);
+        bump_pool::with_isolated_pool(|_| {
+            let (first, residual) = Arena::with_limit(0, |a| {
+                (a.alloc_payload(1u64) as *mut u64, a.total_allocated_bytes())
+            });
+            Arena::with_limit(1, |a| {
+                assert_eq!(a.total_allocated_bytes(), residual);
+                assert_eq!(a.used_bytes(), 0);
+                assert_eq!(a.alloc_payload(2u64) as *mut u64, first);
+            });
         });
     }
 
@@ -430,21 +419,23 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn limit_counts_bytes_in_use_not_reused_capacity() {
-        Arena::with_limit(0, |a| {
-            let _ = a.alloc_string("x".repeat(64 * 1024));
-        });
-        let residual = Arena::with_limit(0, |a| a.total_allocated_bytes());
-        Arena::with_limit(residual, |a| {
-            assert_eq!(a.total_allocated_bytes(), residual);
-            assert_eq!(a.used_bytes(), 0);
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with_limit(0, |a| {
+                let _ = a.alloc_string("x".repeat(64 * 1024));
+            });
+            let residual = Arena::with_limit(0, |a| a.total_allocated_bytes());
+            Arena::with_limit(residual, |a| {
+                assert_eq!(a.total_allocated_bytes(), residual);
+                assert_eq!(a.used_bytes(), 0);
 
-            let _ = a.alloc_payload([0u8; 8 * 1024]);
-            assert!(a.total_allocated_bytes() > residual);
-            assert!(a.used_bytes() < residual);
+                let _ = a.alloc_payload([0u8; 8 * 1024]);
+                assert!(a.total_allocated_bytes() > residual);
+                assert!(a.used_bytes() < residual);
 
-            let source = a.alloc_source_info(SourceInfo::new_stream("a"));
-            let tok = a.alloc_token(CommonToken::new_slice(source, 1, 0, 0, 0, 0));
-            assert!(!TreeNode::<EmptyNodeKind>::create_token_node(a, tok).is_null());
+                let source = a.alloc_source_info(SourceInfo::new_stream("a"));
+                let tok = a.alloc_token(CommonToken::new_slice(source, 1, 0, 0, 0, 0));
+                assert!(!TreeNode::<EmptyNodeKind>::create_token_node(a, tok).is_null());
+            });
         });
     }
 
@@ -452,26 +443,28 @@ mod tests {
     #[test]
     #[serial_test::serial]
     fn limit_error_reports_used_bytes_not_reused_capacity() {
-        Arena::with_limit(0, |a| {
-            let _ = a.alloc_string("x".repeat(64 * 1024));
-        });
-        Arena::with_limit(512, |a| {
-            assert!(a.total_allocated_bytes() >= 64 * 1024);
-            let _ = a.alloc_string("x".repeat(1024));
-            let err = EmptyParserRuleContext::<CommonToken<'_>>::create(
-                a,
-                None,
-                -1,
-                EmptyCustomRuleContext::default(),
-            )
-            .unwrap_err();
-            assert_eq!(
-                err.to_string(),
-                format!(
-                    "Arena allocation exceeded limit of 512B: total allocated size {}B",
-                    a.used_bytes()
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with_limit(0, |a| {
+                let _ = a.alloc_string("x".repeat(64 * 1024));
+            });
+            Arena::with_limit(512, |a| {
+                assert!(a.total_allocated_bytes() >= 64 * 1024);
+                let _ = a.alloc_string("x".repeat(1024));
+                let err = EmptyParserRuleContext::<CommonToken<'_>>::create(
+                    a,
+                    None,
+                    -1,
+                    EmptyCustomRuleContext::default(),
                 )
-            );
+                .unwrap_err();
+                assert_eq!(
+                    err.to_string(),
+                    format!(
+                        "Arena allocation exceeded limit of 512B: total allocated size {}B",
+                        a.used_bytes()
+                    )
+                );
+            });
         });
     }
 }
