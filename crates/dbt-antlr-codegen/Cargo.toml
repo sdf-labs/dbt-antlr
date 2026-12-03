@@ -37,13 +37,14 @@ download = ["dep:flate2", "dep:sha2", "dep:tar", "dep:zip"]
 # snippets). On by default so the installed command keeps pretty output;
 # build-dependency consumers should set default-features = false to skip
 # this dependency subtree.
-fancy = ["miette/fancy"]
+fancy = ["miette?/fancy"]
 generator = [
   "dep:dbt-antlr-g4-parser",
   "dep:dbt-antlr-runtime",
   "dep:icu_casemap",
   "dep:icu_properties",
   "dep:intl",
+  "dep:miette",
   "dep:minijinja",
   "dep:petgraph",
   "dep:serde",
@@ -53,23 +54,25 @@ generator = [
 [dependencies]
 dbt-antlr-g4-parser = { workspace = true, optional = true }
 dbt-antlr-runtime = { workspace = true, optional = true }
-flate2 = { version = "1", default-features = false, features = ["rust_backend"], optional = true }
 icu_casemap = { version = "2.2.0", optional = true }
 icu_properties = { workspace = true, optional = true }
 intl = { version = "0.6.0", default-features = false, features = [
   "full",
   "normalization",
 ], optional = true }
-miette = { version = "7.6.0", default-features = false }
+miette = { version = "7.6.0", default-features = false, optional = true }
 minijinja = { workspace = true, optional = true }
 petgraph = { version = "0.8.3", default-features = false, features = ["std"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 sha2 = { version = "0.10", optional = true }
 thiserror = { workspace = true }
-zip = { version = "9.9", default-features = false, features = ["deflate"], optional = true }
 
 [target.'cfg(not(windows))'.dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"], optional = true }
 tar = { version = "0.4", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+zip = { version = "9.9", default-features = false, features = ["deflate"], optional = true }
 
 [dev-dependencies]
 dbt-antlr-codegen = { path = ".", features = ["atn-export"] }
