@@ -68,9 +68,7 @@ impl BumpPool {
         if bump.allocated_bytes() == 0 {
             return;
         }
-        if bump_used_bytes(&bump) > 0 {
-            bump.reset();
-        }
+        bump.reset();
         if bump.allocated_bytes() > MAX_SPARE_BUMP_BYTES {
             return;
         }
@@ -236,11 +234,8 @@ impl Drop for ScratchGuard<'_> {
     fn drop(&mut self) {
         // SAFETY: `Drop` takes `self.bump` once and does not access it afterward.
         let mut bump = unsafe { ManuallyDrop::take(&mut self.bump) };
-        if bump_used_bytes(&bump) > 0 {
+        if bump.allocated_bytes() > 0 {
             bump.reset();
-            if bump.allocated_bytes() > MAX_SPARE_BUMP_BYTES {
-                return;
-            }
         }
         if let Some(prev) = self.slot.0.replace(Some(bump)) {
             return_spare(prev);
@@ -397,7 +392,7 @@ mod tests {
     }
 
     #[test]
-    fn scratch_slot_skips_pool_when_unused_and_drops_oversized_immediately() {
+    fn scratch_slot_skips_pool_when_unused_and_keeps_oversized() {
         with_isolated_pool(|pool| {
             let unused = ScratchSlot::new();
             {
@@ -415,7 +410,7 @@ mod tests {
             }
             {
                 let scratch = slot.acquire();
-                assert_eq!(scratch.allocated_bytes(), 0);
+                assert!(scratch.allocated_bytes() > 0);
             }
             drop(slot);
             assert_eq!(pool.cached_count(), 0);
