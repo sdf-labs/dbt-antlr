@@ -26,6 +26,9 @@ memchr = "2"
 minijinja = { version = "2.24", features = ["builtins"] }
 thiserror = "2"
 
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.lints.rust]
 missing_debug_implementations = "warn"
 unused_qualifications = "warn"
