@@ -6,16 +6,16 @@ use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
 use crate::arena::Arena;
+use crate::atn::atn_simulator::{IATNSimulator, ParserATNSimulatorManager};
+use crate::atn::parser_atn_simulator::ParserATNSimulator;
+use crate::atn::prediction_mode::PredictionMode;
 use crate::atn::ATN;
-use crate::atn_simulator::{IATNSimulator, ParserATNSimulatorManager};
 use crate::error_listener::{
     ConsoleErrorListener, ErrorListener, ErrorListenerDelegate, ProxyErrorListener,
 };
 use crate::error_strategy::ErrorStrategy;
 use crate::errors::ANTLRError;
 use crate::interval_set::IntervalSet;
-use crate::parser_atn_simulator::ParserATNSimulator;
-use crate::prediction_mode::PredictionMode;
 use crate::recognizer::{Actions, Recognizer};
 use crate::rule_context::{states_stack, RuleContext as _};
 use crate::token::{OwningToken, Token, TOKEN_EOF};
@@ -45,7 +45,7 @@ where
 
     /// Current rule context, or `None` when the parser is not inside a rule.
     ///
-    /// [crate::parser_atn_simulator::ParserATNSimulator::adaptive_predict]
+    /// [crate::atn::parser_atn_simulator::ParserATNSimulator::adaptive_predict]
     /// reads the outer context through this accessor, and treats `None` as the
     /// empty context (invoking state -1, no parent).
     fn get_current_context(&self) -> Option<&'arena TreeNode<'input, 'arena, Self::Node, TF::Tok>>;

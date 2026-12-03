@@ -2919,8 +2919,8 @@ mod tests {
 
     #[test]
     fn tables_outside_the_atn_are_rejected() {
+        use crate::atn::atn_type::ATNType;
         use crate::atn::ATN;
-        use crate::atn_type::ATNType;
 
         let atn = ATN::new(ATNType::Parser, 0);
         let tables = single(table(0, vec![1], &[Vec::new()]));

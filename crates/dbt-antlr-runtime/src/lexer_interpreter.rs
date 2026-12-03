@@ -1,15 +1,15 @@
 //! A lexer simulator that mimics what generated lexer code does.
 //!
 //! It drives a deserialized lexer ATN through the standard [BaseLexer]
-//! framework and [crate::lexer_atn_simulator::LexerATNSimulator].
+//! framework and [crate::atn::lexer_atn_simulator::LexerATNSimulator].
 use std::ops::{Deref, DerefMut};
 
 use std::fmt::{Debug, Formatter};
 
 use crate::arena::Arena;
+use crate::atn::atn_simulator::LexerATNSimulatorManager;
+use crate::atn::atn_type::ATNType;
 use crate::atn::ATN;
-use crate::atn_simulator::LexerATNSimulatorManager;
-use crate::atn_type::ATNType;
 use crate::char_stream::CharStream;
 use crate::errors::ANTLRError;
 use crate::lexer::{BaseLexer, LexerRecog};

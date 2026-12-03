@@ -1,6 +1,6 @@
 use std::fmt::{Debug, Display, Formatter};
 
-use crate::atn_config_set::ConfigSet;
+use crate::atn::atn_config_set::ConfigSet;
 
 use super::dfa_state::DFAState;
 use super::DFA;

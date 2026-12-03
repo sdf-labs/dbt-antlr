@@ -8,15 +8,15 @@ use std::sync::{LazyLock, RwLock};
 use fxhash::FxHasher32;
 use hashbrown::HashSet;
 
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::parser_atn_simulator::{MergeCache, MergeKey};
 use crate::atn::ATN;
-use crate::atn_state::ATNStateRef;
 use crate::dfa::ScopeExt;
-use crate::parser_atn_simulator::{MergeCache, MergeKey};
 
-use crate::prediction_context::PredictionContext::{Array, Singleton};
+use crate::atn::prediction_context::PredictionContext::{Array, Singleton};
 
+use crate::atn::transition::RuleTransition;
 use crate::token::Token;
-use crate::transition::RuleTransition;
 use crate::tree::{NodeKindType, Tree as _, TreeNode};
 
 #[derive(Eq, Debug)]

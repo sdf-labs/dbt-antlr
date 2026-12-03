@@ -14,8 +14,8 @@ use super::optimize::remove_tail_epsilons;
 use super::runtime_build::{self, add_rule_return_edges, usize_to_i32};
 use super::state_kind::AtnStateKind;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_state::{ATNStateType, RuleStartState, StarLoopEntryState};
-use dbt_antlr_runtime::atn_type::ATNType;
+use dbt_antlr_runtime::atn::atn_state::{ATNStateType, RuleStartState, StarLoopEntryState};
+use dbt_antlr_runtime::atn::atn_type::ATNType;
 
 const EOF_TOKEN_TYPE: i32 = -1;
 

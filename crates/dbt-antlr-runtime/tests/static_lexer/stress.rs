@@ -24,9 +24,9 @@ use std::time::Instant;
 
 use dbt_antlr_codegen::emission::emit_files_with_options;
 use dbt_antlr_codegen::OptimizationOptions;
+use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_simulator::LexerATNSimulatorManager;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-use dbt_antlr_runtime::atn_simulator::LexerATNSimulatorManager;
 use dbt_antlr_runtime::dfa::static_dfa_build::{StaticLexerDfaBuildOutput, StaticLexerDfaBuilder};
 use dbt_antlr_runtime::dfa::static_lexer_dfa::StaticLexerTables;
 use dbt_antlr_runtime::error_listener::ErrorListener;

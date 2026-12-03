@@ -234,7 +234,7 @@ impl Drop for ScratchGuard<'_> {
     fn drop(&mut self) {
         // SAFETY: `Drop` takes `self.bump` once and does not access it afterward.
         let mut bump = unsafe { ManuallyDrop::take(&mut self.bump) };
-        if bump.allocated_bytes() > 0 {
+        if bump_used_bytes(&bump) > 0 {
             bump.reset();
         }
         if let Some(prev) = self.slot.0.replace(Some(bump)) {

@@ -333,8 +333,8 @@ mod tests {
     use std::rc::Rc;
 
     use dbt_antlr_runtime::atn::ATN;
-    use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-    use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
     use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
     use dbt_antlr_runtime::error_listener::ErrorListener;
     use dbt_antlr_runtime::errors::ANTLRError;
@@ -1284,8 +1284,8 @@ mod tests {
                 "direct lexer ATN differs from the fixture: actual length {}, expected length {}, first differences {differences:?}\nactual dump:\n{}\nexpected dump:\n{}",
                 actual.len(),
                 expected.len(),
-                dbt_antlr_runtime::atn_dump::dump_atn(&actual_atn),
-                dbt_antlr_runtime::atn_dump::dump_atn(&expected_atn),
+                dbt_antlr_runtime::atn::atn_dump::dump_atn(&actual_atn),
+                dbt_antlr_runtime::atn::atn_dump::dump_atn(&expected_atn),
             );
         }
         // The word stream does not carry every part of the ATN that the
@@ -1293,8 +1293,8 @@ mod tests {
         // compiled ATN with the fixture deserialization structurally too.
         let fixture_atn = ATNDeserializer::new(None).deserialize(&mut expected.iter());
         assert_eq!(
-            dbt_antlr_runtime::atn_dump::dump_atn(&fixture_atn),
-            dbt_antlr_runtime::atn_dump::dump_atn(compiled.atn),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(&fixture_atn),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(compiled.atn),
             "compiled lexer ATN differs from the fixture ATN",
         );
         assert_complete_interp(
@@ -1386,11 +1386,11 @@ mod tests {
         // the serialized `i32` ATN words. Compare both structurally through
         // dbt-antlr-runtime ATN dumps (the same check that dbt-antlr-runtime's
         // packed-equivalence tests use).
-        let compiled_dump = dbt_antlr_runtime::atn_dump::dump_atn(compiled.atn);
+        let compiled_dump = dbt_antlr_runtime::atn::atn_dump::dump_atn(compiled.atn);
         let java_atn = ATNDeserializer::new(None).deserialize(&mut expected.iter());
         assert_eq!(
             compiled_dump,
-            dbt_antlr_runtime::atn_dump::dump_atn(&java_atn),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(&java_atn),
             "compiled parser ATN differs from the fixture ATN",
         );
         // The word stream does not carry rule return edges, which the reader
@@ -1401,7 +1401,7 @@ mod tests {
             .expect("compiled parser ATN should survive its packed word stream");
         assert_eq!(
             compiled_dump,
-            dbt_antlr_runtime::atn_dump::dump_atn(&packed_atn),
+            dbt_antlr_runtime::atn::atn_dump::dump_atn(&packed_atn),
             "compiled parser ATN differs from its packed word stream",
         );
         assert_complete_interp(
@@ -1691,11 +1691,11 @@ mod tests {
         clippy::cast_sign_loss
     )]
     mod upstream_runtime_cases {
-        use dbt_antlr_runtime::atn_simulator::{IATNSimulator as _, LexerATNSimulatorManager};
+        use dbt_antlr_runtime::atn::atn_simulator::{IATNSimulator as _, LexerATNSimulatorManager};
+        use dbt_antlr_runtime::atn::lexer_atn_simulator::ILexerATNSimulator as _;
         use dbt_antlr_runtime::int_stream::IntStream as _;
         use dbt_antlr_runtime::interpreter_rule_context::InterpreterNodeKind;
         use dbt_antlr_runtime::lexer::{BaseLexer, LEXER_SKIP, Lexer as _, LexerRecog};
-        use dbt_antlr_runtime::lexer_atn_simulator::ILexerATNSimulator as _;
         use dbt_antlr_runtime::recognizer::Actions;
         use dbt_antlr_runtime::rule_context::{EmptyNodeKind, RuleContext as _};
         use dbt_antlr_runtime::token::TOKEN_INVALID_TYPE;

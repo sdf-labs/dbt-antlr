@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
 use dbt_antlr_runtime::rule_context::EmptyNodeKind;
 use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
 

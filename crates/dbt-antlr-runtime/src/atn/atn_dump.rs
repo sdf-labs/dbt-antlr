@@ -8,25 +8,25 @@
 
 use std::fmt::Write;
 
+use crate::atn::atn_state::ATNState;
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::atn_state::ATNStateType;
+use crate::atn::atn_state::BlockEndState;
+use crate::atn::atn_state::LoopEndState;
+use crate::atn::atn_state::PlusBlockStartState;
+use crate::atn::atn_state::RuleStartState;
+use crate::atn::atn_state::StarLoopEntryState;
+use crate::atn::atn_type::ATNType;
+use crate::atn::lexer_action::LexerAction;
+use crate::atn::transition::ActionTransition;
+use crate::atn::transition::AtomTransition;
+use crate::atn::transition::PrecedencePredicateTransition;
+use crate::atn::transition::PredicateTransition;
+use crate::atn::transition::RangeTransition;
+use crate::atn::transition::RuleTransition;
+use crate::atn::transition::Transition;
+use crate::atn::transition::TransitionType;
 use crate::atn::ATN;
-use crate::atn_state::ATNState;
-use crate::atn_state::ATNStateRef;
-use crate::atn_state::ATNStateType;
-use crate::atn_state::BlockEndState;
-use crate::atn_state::LoopEndState;
-use crate::atn_state::PlusBlockStartState;
-use crate::atn_state::RuleStartState;
-use crate::atn_state::StarLoopEntryState;
-use crate::atn_type::ATNType;
-use crate::lexer_action::LexerAction;
-use crate::transition::ActionTransition;
-use crate::transition::AtomTransition;
-use crate::transition::PrecedencePredicateTransition;
-use crate::transition::PredicateTransition;
-use crate::transition::RangeTransition;
-use crate::transition::RuleTransition;
-use crate::transition::Transition;
-use crate::transition::TransitionType;
 
 /// Dumps `atn` in the normalized text format.
 ///

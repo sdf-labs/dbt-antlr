@@ -1,11 +1,11 @@
 //! Error types
-use crate::atn_simulator::IATNSimulator;
+use crate::atn::atn_simulator::IATNSimulator;
+use crate::atn::transition::PredicateTransition;
 use crate::interval_set::IntervalSet;
 use crate::parser::Parser;
 use crate::rule_context::states_stack;
 use crate::token::{OwningToken, Token};
 use crate::token_factory::TokenFactory;
-use crate::transition::PredicateTransition;
 use crate::tree::TreeNode;
 use std::borrow::Cow;
 use std::error::Error;

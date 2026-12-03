@@ -1,7 +1,7 @@
 //! Compile-time static lexer DFA builder (feature `static-dfa-build`).
 //!
 //! The builder takes a lexer [`ATN`] and runs the subset construction that the
-//! lazy [`crate::lexer_atn_simulator::LexerATNSimulator`] runs at runtime. It
+//! lazy [`crate::atn::lexer_atn_simulator::LexerATNSimulator`] runs at runtime. It
 //! drives the move and closure code of the simulator itself, so maximal munch,
 //! rule priority, non-greedy loops, and action accumulation match the lazy
 //! path by construction. The result is one [`StaticLexerDFA`] table per lexer
@@ -70,10 +70,20 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::arena::is_slice_in_arena;
+use crate::atn::atn_config::LexerATNConfig;
+use crate::atn::atn_config_set::MutableLexerATNConfigSet;
+use crate::atn::atn_state::{ATNStateRef, ATNStateType, StarLoopEntryState};
+use crate::atn::lexer_action::LexerAction;
+use crate::atn::lexer_action_executor::LexerActionExecutor;
+use crate::atn::lexer_atn_simulator::{
+    reachable_core, start_state_core, LexerClosureEnv, ReachCapture,
+};
+use crate::atn::prediction_context::PredictionContextRef;
+use crate::atn::semantic_context::SemanticContext;
+use crate::atn::transition::{
+    ActionTransition, AtomTransition, RuleTransition, Transition, TransitionType,
+};
 use crate::atn::ATN;
-use crate::atn_config::LexerATNConfig;
-use crate::atn_config_set::MutableLexerATNConfigSet;
-use crate::atn_state::{ATNStateRef, ATNStateType, StarLoopEntryState};
 use crate::dfa::static_lexer_dfa::{
     config_flags, dense_hi_rows, Accel, ActionSpan, ContinuationConfig, ContinuationContext,
     ContinuationPools, EscapeRange, LexerContinuation, ModeSections, StaticLexerDFA, ACCEPT_BIT,
@@ -82,14 +92,6 @@ use crate::dfa::static_lexer_dfa::{
 };
 use crate::dfa::FinalizeStore;
 use crate::int_stream::EOF;
-use crate::lexer_action::LexerAction;
-use crate::lexer_action_executor::LexerActionExecutor;
-use crate::lexer_atn_simulator::{reachable_core, start_state_core, LexerClosureEnv, ReachCapture};
-use crate::prediction_context::PredictionContextRef;
-use crate::semantic_context::SemanticContext;
-use crate::transition::{
-    ActionTransition, AtomTransition, RuleTransition, Transition, TransitionType,
-};
 use crate::PredictionContextCache;
 
 /// The default per-mode DFA state budget
@@ -1009,8 +1011,8 @@ fn detect_simple_recursive_rules(atn: &ATN, mode_start: ATNStateRef) -> Vec<Simp
 }
 
 fn detect_simple_recursive_rule(atn: &ATN, rule_index: usize) -> Option<SimpleRecursiveRule> {
-    use crate::atn_state::ATNStateExtTrait;
-    use crate::transition::ConcreteTransition;
+    use crate::atn::atn_state::ATNStateExtTrait;
+    use crate::atn::transition::ConcreteTransition;
 
     let start_state = *atn.rule_to_start_state.get(rule_index)?;
     let stop_state = *atn.rule_to_stop_state.get(rule_index)?;
@@ -1714,12 +1716,12 @@ fn commit_continuation(
 mod tests {
     use super::*;
     #[cfg(not(target_family = "wasm"))]
-    use crate::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_deserializer::ATNDeserializer;
     #[cfg(not(target_family = "wasm"))]
-    use crate::atn_state::ATNStateRef;
+    use crate::atn::atn_state::ATNStateRef;
+    #[cfg(not(target_family = "wasm"))]
+    use crate::atn::prediction_context::PredictionContext;
     use crate::dfa::static_lexer_dfa::ACCEL_POSITIVE;
-    #[cfg(not(target_family = "wasm"))]
-    use crate::prediction_context::PredictionContext;
 
     #[cfg(not(target_family = "wasm"))]
     fn push_ctx<'a>(
@@ -1968,7 +1970,7 @@ mod tests {
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod accel_integration_tests {
-    use crate::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_deserializer::ATNDeserializer;
 
     /// End-to-end pin: real grammars produce tables whose accel section is
     /// actually populated, so the walker's `run_scan` path has per-state

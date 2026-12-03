@@ -27,16 +27,16 @@ use super::optimize::{collapse_lexer_sets, remove_tail_epsilons};
 use super::runtime_build::{self, add_rule_return_edges, usize_to_i32};
 use super::state_kind::AtnStateKind;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_state::{ATNState, ATNStateType, LoopEndState, RuleStartState};
-use dbt_antlr_runtime::atn_type::ATNType;
-use dbt_antlr_runtime::interval_set::IntervalSet;
-use dbt_antlr_runtime::lexer_action::LexerAction;
-use dbt_antlr_runtime::transition::{
+use dbt_antlr_runtime::atn::atn_state::{ATNState, ATNStateType, LoopEndState, RuleStartState};
+use dbt_antlr_runtime::atn::atn_type::ATNType;
+use dbt_antlr_runtime::atn::lexer_action::LexerAction;
+use dbt_antlr_runtime::atn::transition::{
     ActionTransition, AtomTransition, PrecedencePredicateTransition, PredicateTransition,
     RangeTransition, RuleTransition, TRANSITION_ACTION, TRANSITION_ATOM, TRANSITION_EPSILON,
     TRANSITION_NOTSET, TRANSITION_PRECEDENCE, TRANSITION_PREDICATE, TRANSITION_RANGE,
     TRANSITION_RULE, TRANSITION_SET, TRANSITION_WILDCARD, Transition, TransitionType,
 };
+use dbt_antlr_runtime::interval_set::IntervalSet;
 
 const EOF_CODE_POINT: i32 = -1;
 const MAX_CODE_POINT: i32 = 0x10_FFFF;

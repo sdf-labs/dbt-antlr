@@ -25,19 +25,17 @@ pub use error_strategy::{BailErrorStrategy, DefaultErrorStrategy, ErrorStrategy}
 
 pub use input_stream::InputStream;
 
-pub mod predict_timing;
-
+#[doc(hidden)]
+pub use atn::prediction_context::PredictionContextCache;
 #[doc(inline)]
 pub use lexer::{BaseLexer, Lexer};
 #[doc(inline)]
 pub use parser::{BaseParser, ListenerId, Parser};
-#[doc(hidden)]
-pub use prediction_context::PredictionContextCache;
 #[doc(inline)]
 pub use token_source::TokenSource;
 
 #[doc(inline)]
-pub use prediction_mode::PredictionMode;
+pub use atn::prediction_mode::PredictionMode;
 
 #[doc(inline)]
 pub use arena::Arena;
@@ -48,51 +46,25 @@ pub use arena::{get_default_arena_alloc_limit, set_default_arena_alloc_limit};
 mod arena;
 mod bump_pool;
 
-#[doc(hidden)]
-pub mod atn_config;
-#[doc(hidden)]
-pub mod atn_simulator;
 #[cfg(feature = "ffi")]
 pub mod ffi;
 pub mod int_stream;
 #[doc(hidden)]
-pub mod lexer_action;
-mod ll1_analyzer;
-#[doc(hidden)]
 pub mod recognizer;
 pub mod token_factory;
 //pub mod tokenstream_rewriter;
-#[doc(hidden)]
-pub mod atn_deserialization_options;
-#[doc(hidden)]
-pub mod atn_state;
 pub mod char_stream;
 #[doc(hidden)]
 pub mod interval_set;
 pub mod parser_rule_context;
-mod prediction_context;
-#[doc(hidden)]
-pub mod semantic_context;
 mod token_source;
 pub mod token_stream;
 //pub mod trace_listener;
 #[doc(hidden)]
 pub mod dfa;
-#[doc(hidden)]
-pub mod transition;
 pub mod tree;
 //pub mod file_stream;
-#[doc(hidden)]
 pub mod atn;
-#[doc(hidden)]
-pub mod atn_config_set;
-#[doc(hidden)]
-pub mod atn_deserializer;
-#[cfg(feature = "atn-dump")]
-#[doc(hidden)]
-pub mod atn_dump;
-#[doc(hidden)]
-pub mod atn_packed_deserializer;
 pub mod common_token_stream;
 pub mod error_listener;
 pub mod error_strategy;
@@ -100,20 +72,13 @@ pub mod errors;
 pub mod input_stream;
 pub mod interpreter_rule_context;
 pub mod lexer;
-#[doc(hidden)]
-pub mod lexer_action_executor;
-pub mod lexer_atn_simulator;
 pub mod lexer_interpreter;
 pub mod parser;
-pub mod parser_atn_simulator;
 pub mod parser_interpreter;
-mod prediction_mode;
 pub mod token;
 pub mod trees;
 mod utils;
 //pub mod tokenstream_rewriter_test;
-#[doc(hidden)]
-pub mod atn_type;
 // mod context_factory;
 #[cfg(feature = "static-dfa-build")]
 pub mod analysis;
@@ -1262,7 +1227,7 @@ macro_rules! impl_parser_recog {
         {
             fn get_atn_simulator_man(
                 &self,
-            ) -> &'static $crate::atn_simulator::ParserATNSimulatorManager {
+            ) -> &'static $crate::atn::atn_simulator::ParserATNSimulatorManager {
                 &ATN_SIMULATOR_MANAGER
             }
         }
@@ -1405,7 +1370,7 @@ macro_rules! impl_lexer_recog {
 
             fn get_atn_simulator_man(
                 &self,
-            ) -> &'static $crate::atn_simulator::LexerATNSimulatorManager {
+            ) -> &'static $crate::atn::atn_simulator::LexerATNSimulatorManager {
                 &ATN_SIMULATOR_MANAGER
             }
         }

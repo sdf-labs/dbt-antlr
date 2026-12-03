@@ -12,7 +12,7 @@
 //!
 //! 1. asserts byte equality of everything before the ATN section,
 //! 2. asserts the two ATNs build identical graphs (via
-//!    `dbt_antlr_runtime::atn_dump`).
+//!    `dbt_antlr_runtime::atn::atn_dump`).
 
 mod common;
 

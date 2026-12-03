@@ -1,6 +1,6 @@
 // Generated from LrDfa.g4 by dbt-antlr 0.14
 use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
 dbt_antlr_runtime::check_version!("0","14");
 pub const LrDfa_T__0:i32=1; 
 pub const LrDfa_T__1:i32=2; 

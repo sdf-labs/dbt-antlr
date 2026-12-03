@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 
 use dbt_antlr_codegen::atn_export::{GrammarAtnData, compile_atn_data};
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-use dbt_antlr_runtime::atn_dump::dump_atn;
-use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_dump::dump_atn;
+use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 
 const COMBINED_GRAMMARS: [&str; 6] = [
     "CSV",

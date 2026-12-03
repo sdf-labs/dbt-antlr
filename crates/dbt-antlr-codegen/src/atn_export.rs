@@ -24,12 +24,12 @@ pub struct GrammarAtnData {
     /// Packed parser ATN word stream, when this unit has a parser.
     ///
     /// The words are the packed form of the compiled parser ATN. Read them
-    /// with `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`.
+    /// with `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`.
     pub parser_packed_words: Option<Vec<u32>>,
     /// The `i32` serialized lexer ATN words, when this unit has a lexer.
     ///
     /// The words are the serialized form of the compiled lexer ATN. Read them
-    /// with `dbt_antlr_runtime::atn_deserializer::ATNDeserializer`.
+    /// with `dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer`.
     pub lexer_atn_words: Option<Vec<i32>>,
 }
 
@@ -73,7 +73,7 @@ pub fn compile_atn_data(
 mod tests {
     use super::*;
     use crate::grammar::atn::SERIALIZED_VERSION;
-    use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 
     const PARSER_ATN_MAGIC: u32 = 0x5041_544e;
     const PARSER_ATN_FORMAT_VERSION: u32 = 3;

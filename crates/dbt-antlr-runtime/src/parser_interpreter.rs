@@ -1,6 +1,6 @@
 //! A parser simulator that mimics what generated parser code does.
 //!
-//! A [`ParserATNSimulator`](crate::parser_atn_simulator::ParserATNSimulator)
+//! A [`ParserATNSimulator`](crate::atn::parser_atn_simulator::ParserATNSimulator)
 //! is used to make predictions via `adaptive_predict`, but this type moves a
 //! pointer through the ATN to simulate parsing. The simulator just makes us
 //! efficient rather than having to backtrack, for example.
@@ -14,11 +14,15 @@ use std::ops::{Deref, DerefMut};
 use std::fmt::{Debug, Formatter};
 
 use crate::arena::Arena;
-use crate::atn::ATN;
-use crate::atn_simulator::ParserATNSimulatorManager;
-use crate::atn_state::{
+use crate::atn::atn_simulator::ParserATNSimulatorManager;
+use crate::atn::atn_state::{
     ATNState, ATNStateType, RuleStartState, StarLoopEntryState, ATNSTATE_INVALID_STATE_NUMBER,
 };
+use crate::atn::transition::{
+    ActionTransition, AtomTransition, PrecedencePredicateTransition, PredicateTransition,
+    RuleTransition, TransitionType,
+};
+use crate::atn::ATN;
 use crate::error_strategy::{ErrorStrategy, ErrorStrategyDelegate};
 use crate::errors::{ANTLRError, ANTLRErrorKind};
 use crate::interpreter_rule_context::{
@@ -31,10 +35,6 @@ use crate::rule_context::RuleContext as _;
 use crate::token::{Token, TOKEN_DEFAULT_CHANNEL, TOKEN_INVALID_TYPE, TOKEN_MIN_USER_TOKEN_TYPE};
 use crate::token_factory::TokenFactory;
 use crate::token_stream::TokenStream;
-use crate::transition::{
-    ActionTransition, AtomTransition, PrecedencePredicateTransition, PredicateTransition,
-    RuleTransition, TransitionType,
-};
 use crate::tree::TreeNode;
 use crate::vocabulary::Vocabulary;
 

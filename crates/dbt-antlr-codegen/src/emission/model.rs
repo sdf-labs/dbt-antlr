@@ -179,7 +179,7 @@ impl StaticLexerTablesModel {
 ///
 /// Generated parsers embed the packed u32 words instead of the `i32` serialized
 /// ATN, which are decoded at runtime by
-/// `dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer`.
+/// `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackedAtnModel {

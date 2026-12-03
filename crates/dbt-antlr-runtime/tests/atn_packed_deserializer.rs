@@ -1,8 +1,8 @@
 //! Tests for the packed parser ATN deserializer and the normalized ATN dump.
 
-use dbt_antlr_runtime::atn_dump::dump_atn;
-use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
-use dbt_antlr_runtime::atn_packed_deserializer::PackedATNError;
+use dbt_antlr_runtime::atn::atn_dump::dump_atn;
+use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
+use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNError;
 
 const NO_INDEX: u32 = u32::MAX;
 

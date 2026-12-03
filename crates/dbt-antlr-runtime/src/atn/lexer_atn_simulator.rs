@@ -1,11 +1,14 @@
 //! Implementation of lexer automata(DFA)
 use std::cell::Cell;
 
+use crate::atn::atn_config::LexerATNConfig;
+use crate::atn::atn_config_set::{LexerATNConfigSet, MutableLexerATNConfigSet};
+use crate::atn::atn_simulator::{BaseATNSimulator, IATNSimulator};
+use crate::atn::atn_state::{ATNState, ATNStateRef, ATNStateType};
+use crate::atn::lexer_action_executor::LexerActionExecutor;
+use crate::atn::prediction_context::PredictionContextRef;
+use crate::atn::prediction_context::{PredictionContext, PredictionContextCache};
 use crate::atn::ATN;
-use crate::atn_config::LexerATNConfig;
-use crate::atn_config_set::{LexerATNConfigSet, MutableLexerATNConfigSet};
-use crate::atn_simulator::{BaseATNSimulator, IATNSimulator};
-use crate::atn_state::{ATNState, ATNStateRef, ATNStateType};
 use crate::char_stream::CharStream;
 use crate::dfa::static_lexer_dfa::{
     Accel, ContinuationView, StaticLexerDFA, StaticLexerTables, ACCEPT_BIT, ASCII_ROW,
@@ -17,13 +20,10 @@ use crate::dfa::{DFAState, ProposedDFAState, DFA};
 use crate::errors::ANTLRError;
 use crate::int_stream::{IntStream, EOF};
 use crate::lexer::{Lexer, LEXER_MAX_CHAR_VALUE, LEXER_MIN_CHAR_VALUE};
-use crate::lexer_action_executor::LexerActionExecutor;
-use crate::prediction_context::PredictionContextRef;
-use crate::prediction_context::{PredictionContext, PredictionContextCache};
 use crate::token::TOKEN_EOF;
 
+use crate::atn::transition::{Transition, TransitionType};
 use crate::token_factory::TokenFactory;
-use crate::transition::{Transition, TransitionType};
 
 // todo rewrite this to be actually usable
 #[doc(hidden)]
@@ -888,7 +888,7 @@ impl<'sim> LexerATNSimulator<'sim> {
                 config.set_passed_through_non_greedy_decision(c.non_greedy());
                 let mut executor = None;
                 for &action_index in continuation.config_actions(c) {
-                    let action: crate::lexer_action::LexerAction =
+                    let action: crate::atn::lexer_action::LexerAction =
                         atn.lexer_actions[action_index as usize];
                     executor = Some(&*scratch.alloc(LexerActionExecutor::new_copy_append(
                         scratch, executor, action,
@@ -1290,7 +1290,7 @@ pub(crate) enum AcceptExecutor<'sim> {
     /// The executor of a lazy DFA accept state.
     Lazy(&'sim LexerActionExecutor<'sim>),
     /// The position-independent action list of a static table accept state.
-    Static(&'static [crate::lexer_action::LexerAction]),
+    Static(&'static [crate::atn::lexer_action::LexerAction]),
 }
 
 /// Consume a maximal run of self-looping bytes of an accelerated state,
@@ -1789,7 +1789,7 @@ fn epsilon_target_core<'scratch>(
         }
         TransitionType::Rule => {
             let rt = _trans
-                .try_as::<crate::transition::RuleTransition>()
+                .try_as::<crate::atn::transition::RuleTransition>()
                 .unwrap();
             //println!("rule transition follow state{}", rt.follow_state);
             let pred_ctx = PredictionContext::new_singleton(
@@ -1805,7 +1805,7 @@ fn epsilon_target_core<'scratch>(
         }
         TransitionType::Predicate => {
             let tr = _trans
-                .try_as::<crate::transition::PredicateTransition>()
+                .try_as::<crate::atn::transition::PredicateTransition>()
                 .unwrap();
             _configs.set_has_semantic_context(true);
             if env.eval_predicate(tr.rule_index(), tr.pred_index(), _speculative) {
@@ -1816,7 +1816,7 @@ fn epsilon_target_core<'scratch>(
             //println!("action transition");
             if _config.get_context().map(|x| x.has_empty_path()) != Some(false) {
                 let tr = _trans
-                    .try_as::<crate::transition::ActionTransition>()
+                    .try_as::<crate::atn::transition::ActionTransition>()
                     .unwrap();
                 let lexer_action = atn.lexer_actions[tr.action_index() as usize];
                 //dbg!(&lexer_action);

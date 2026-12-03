@@ -2,12 +2,12 @@ use std::fmt::{Display, Error, Formatter};
 use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
 
-use crate::atn_config_set::{
+use crate::atn::atn_config_set::{
     ATNConfigSet, ConfigSet, FromProposed as _, LexerATNConfigSet, MutableConfigSet,
 };
+use crate::atn::lexer_action_executor::LexerActionExecutor;
+use crate::atn::semantic_context::SemanticContext;
 use crate::dfa::DFAStateStore;
-use crate::lexer_action_executor::LexerActionExecutor;
-use crate::semantic_context::SemanticContext;
 use crate::PredictionContextCache;
 
 pub type ParserDFAState<'sim> = DFAState<'sim, ATNConfigSet<'sim>>;

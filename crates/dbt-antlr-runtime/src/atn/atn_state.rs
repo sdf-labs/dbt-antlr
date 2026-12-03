@@ -5,8 +5,8 @@ use std::pin::Pin;
 use std::ptr::NonNull;
 use std::sync::OnceLock;
 
+use crate::atn::transition::Transition;
 use crate::interval_set::IntervalSet;
-use crate::transition::Transition;
 
 pub(crate) const ATNSTATE_INVALID_TYPE: i32 = 0;
 pub(crate) const ATNSTATE_BASIC: i32 = 1;

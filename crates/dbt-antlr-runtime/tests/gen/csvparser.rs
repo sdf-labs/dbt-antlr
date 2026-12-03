@@ -1,6 +1,6 @@
 // Generated from CSV.g4 by dbt-antlr 0.14
 use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
 use super::csvlistener::*;
 use super::csvvisitor::*;
 

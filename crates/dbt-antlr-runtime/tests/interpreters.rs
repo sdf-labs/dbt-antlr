@@ -10,8 +10,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
-use dbt_antlr_runtime::atn_packed_deserializer::PackedATNDeserializer;
+use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::error_listener::{DiagnosticErrorListener, ErrorListener};
 use dbt_antlr_runtime::errors::ANTLRError;

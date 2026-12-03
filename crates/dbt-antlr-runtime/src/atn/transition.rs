@@ -2,10 +2,10 @@ use std::fmt::Debug;
 use std::mem::ManuallyDrop;
 use std::ops::{Deref, DerefMut};
 
-use crate::atn_state::ATNStateRef;
+use crate::atn::atn_state::ATNStateRef;
+use crate::atn::semantic_context::SemanticContext;
 use crate::interval_set::{Interval, IntervalSet};
 use crate::lexer::{LEXER_MAX_CHAR_VALUE, LEXER_MIN_CHAR_VALUE};
-use crate::semantic_context::SemanticContext;
 
 const _TRANSITION_NAMES: [&str; 11] = [
     "INVALID",
@@ -718,7 +718,7 @@ impl ConcreteTransition for PrecedencePredicateTransition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::atn_state::ATNStateRef;
+    use crate::atn::atn_state::ATNStateRef;
 
     /// The wildcard matches the whole vocabulary range, bounds included, that
     /// is `symbol >= min && symbol <= max`.

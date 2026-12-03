@@ -9,8 +9,8 @@
 
 use std::path::PathBuf;
 
+use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn_deserializer::ATNDeserializer;
 use dbt_antlr_runtime::dfa::static_dfa_build::{
     ModeFailure, StaticLexerDfaBuildOutput, StaticLexerDfaBuilder,
 };
