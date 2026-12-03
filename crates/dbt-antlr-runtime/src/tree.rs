@@ -227,7 +227,8 @@ where
     #[inline(always)]
     pub(crate) fn as_slice(&self) -> &[&'arena TreeNode<'input, 'arena, NodeKind, Tok>] {
         let ptr = if self.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline array, and `MaybeUninit<T>` has the same layout as `T`.
+            // SAFETY: `cap == 0` selects the inline array, and `MaybeUninit<T>`
+            // has the same layout as `T`.
             unsafe {
                 self.storage
                     .inline
@@ -238,7 +239,8 @@ where
             // SAFETY: `cap > 0` selects the spilled arena buffer.
             unsafe { self.storage.spilled.as_ptr().cast_const() }
         };
-        // SAFETY: The first `self.len` elements in the active buffer are valid initialized references.
+        // SAFETY: The first `self.len` elements in the active buffer are valid
+        // initialized references.
         unsafe { slice::from_raw_parts(ptr, self.len as usize) }
     }
 

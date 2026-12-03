@@ -22,6 +22,8 @@ const RUNTIME_PACKAGE: &str = "dbt-antlr-runtime";
 const RUNTIME_CRATE: &str = "dbt_antlr_runtime";
 /// A limit so one pathological case cannot stall the whole sweep.
 const RUN_TIMEOUT: Duration = Duration::from_secs(300);
+const WASM32_WASIP1_TARGET: &str = "wasm32-wasip1";
+const WASM32_WASIP1_RUNNER_ENV: &str = "CARGO_TARGET_WASM32_WASIP1_RUNNER";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse()?;
@@ -38,6 +40,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.static_parser_dfa {
         println!("mode: static-parser-dfa (generating every case with --static-parser-dfa)");
+    }
+    if let Some(runner) = &args.wasi_runner {
+        println!(
+            "mode: wasm32-wasip1 (cross-compiling cases for {WASM32_WASIP1_TARGET}, runner: {})",
+            runner.join(" ")
+        );
     }
     // Skips are classified up front (in descriptor order) so workers only see
     // runnable cases; `--limit` counts runnable cases and stops classification
@@ -277,6 +285,9 @@ struct SweepContext<'a> {
 
 impl<'a> SweepContext<'a> {
     fn prepare(args: &'a Args) -> io::Result<Self> {
+        if let Some(runner) = &args.wasi_runner {
+            verify_wasi_runner(runner)?;
+        }
         let generator = prebuild_generator(args)?;
         let runtime = prebuild_runtime(args)?;
         Ok(Self {
@@ -331,15 +342,18 @@ fn prebuild_generator(args: &Args) -> io::Result<PathBuf> {
 /// generation-time builders behind `static-dfa-build` live inside the
 /// generator binary, not in the rlib the cases link.
 fn prebuild_runtime(args: &Args) -> io::Result<RuntimeArtifact> {
-    let output = run_output(
-        Command::new("cargo")
-            .arg("build")
-            .arg("--manifest-path")
-            .arg(args.workspace_root.join("Cargo.toml"))
-            .arg("-p")
-            .arg(RUNTIME_PACKAGE)
-            .arg("--message-format=json"),
-    )?;
+    let mut command = Command::new("cargo");
+    command
+        .arg("build")
+        .arg("--manifest-path")
+        .arg(args.workspace_root.join("Cargo.toml"))
+        .arg("-p")
+        .arg(RUNTIME_PACKAGE)
+        .arg("--message-format=json");
+    if args.wasm32_wasip1 {
+        command.arg("--target").arg(WASM32_WASIP1_TARGET);
+    }
+    let output = run_output(&mut command)?;
     if !output.status.success() {
         return Err(io::Error::other(format!(
             "{RUNTIME_PACKAGE} build failed\nstderr:\n{}",
@@ -497,6 +511,10 @@ struct Args {
     /// Generate every case with `--static-parser-dfa` (static parser SLL DFA
     /// tables).
     static_parser_dfa: bool,
+    /// Cross-compile the runtime and each case for `wasm32-wasip1`.
+    wasm32_wasip1: bool,
+    /// Host command that executes each `.wasm` case in `--wasm32-wasip1` mode.
+    wasi_runner: Option<Vec<String>>,
 }
 
 impl Args {
@@ -515,6 +533,8 @@ impl Args {
         let mut jobs = None;
         let mut static_lexer_dfa = false;
         let mut static_parser_dfa = false;
+        let mut wasm32_wasip1 = false;
+        let mut wasi_runner = None;
 
         let mut iter = env::args().skip(1);
         while let Some(arg) = iter.next() {
@@ -557,6 +577,10 @@ impl Args {
                 }
                 "--static-lexer-dfa" => static_lexer_dfa = true,
                 "--static-parser-dfa" => static_parser_dfa = true,
+                "--wasm32-wasip1" | "--wasm" => wasm32_wasip1 = true,
+                "--wasi-runner" => {
+                    wasi_runner = Some(next_arg(&mut iter, "--wasi-runner")?);
+                }
                 "--help" | "-h" => return Err(usage()),
                 other => return Err(format!("unknown argument {other}\n\n{}", usage())),
             }
@@ -574,15 +598,36 @@ impl Args {
         // never wipe each other's case artifacts; the runtime rlib needs no
         // mode keying because the static walker is feature-ungated (both
         // modes compile cases against the same rlib — see prebuild_runtime).
+        if !wasm32_wasip1 && wasi_runner.is_some() {
+            return Err(format!(
+                "--wasi-runner requires --wasm32-wasip1\n\n{}",
+                usage()
+            ));
+        }
+        let wasi_runner = if wasm32_wasip1 {
+            let env_runner = env::var(WASM32_WASIP1_RUNNER_ENV).ok();
+            Some(resolve_wasi_runner(
+                wasi_runner.as_deref(),
+                env_runner.as_deref(),
+            )?)
+        } else {
+            None
+        };
+
         let work_dir = absolutize(
             &current_dir,
             work_dir.unwrap_or_else(|| {
-                env::temp_dir().join(match (static_lexer_dfa, static_parser_dfa) {
+                let mut name = match (static_lexer_dfa, static_parser_dfa) {
                     (true, true) => "dbt-antlr-runtime-testsuite-static-both-dfa",
                     (true, false) => "dbt-antlr-runtime-testsuite-static-lexer-dfa",
                     (false, true) => "dbt-antlr-runtime-testsuite-static-parser-dfa",
                     (false, false) => "dbt-antlr-runtime-testsuite",
-                })
+                }
+                .to_owned();
+                if wasm32_wasip1 {
+                    name.push_str("-wasm32-wasip1");
+                }
+                env::temp_dir().join(name)
             }),
         );
         // Every worker drives rustc of its own; past ~8 the extra workers
@@ -601,6 +646,8 @@ impl Args {
             jobs,
             static_lexer_dfa,
             static_parser_dfa,
+            wasm32_wasip1,
+            wasi_runner,
         })
     }
 }
@@ -618,11 +665,67 @@ fn absolutize(base: &Path, path: PathBuf) -> PathBuf {
     }
 }
 
+fn resolve_wasi_runner(
+    explicit: Option<&str>,
+    env_value: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let raw = explicit
+        .or_else(|| env_value.filter(|value| !value.trim().is_empty()))
+        .unwrap_or("wasmtime");
+    let mut parts: Vec<String> = raw.split_whitespace().map(str::to_owned).collect();
+    if parts.is_empty() {
+        return Err(format!("--wasi-runner must not be empty\n\n{}", usage()));
+    }
+    let is_wasmtime = Path::new(&parts[0])
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("wasmtime"));
+    let has_dir_flag = parts[1..]
+        .iter()
+        .any(|arg| arg == "--dir" || arg.starts_with("--dir="));
+    if is_wasmtime && !has_dir_flag {
+        parts.push("--dir".to_owned());
+        parts.push(".".to_owned());
+    }
+    Ok(parts)
+}
+
+fn verify_wasi_runner(runner: &[String]) -> io::Result<()> {
+    let program = Path::new(&runner[0]);
+    if program_exists(program) {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        format!(
+            "WASI runner `{}` not found (install wasmtime, pass --wasi-runner CMD, or set {WASM32_WASIP1_RUNNER_ENV})",
+            program.display()
+        ),
+    ))
+}
+
+fn program_exists(program: &Path) -> bool {
+    if program.components().count() > 1 {
+        return program.is_file();
+    }
+    let Some(path_var) = env::var_os("PATH") else {
+        return false;
+    };
+    env::split_paths(&path_var).any(|dir| {
+        let candidate = dir.join(program);
+        candidate.is_file()
+            || (!env::consts::EXE_EXTENSION.is_empty()
+                && candidate
+                    .with_extension(env::consts::EXE_EXTENSION)
+                    .is_file())
+    })
+}
+
 fn usage() -> String {
     concat!(
         "usage: runtime-testsuite [--corpus PATH] [--case Group/Name] [--group Group] [--limit N] ",
         "[--jobs N] [--keep] [--work-dir PATH] [--static-lexer-dfa] [--static-parser-dfa] ",
-        "[--workspace-root PATH]\n\n",
+        "[--wasm32-wasip1] [--wasi-runner CMD] [--workspace-root PATH]\n\n",
         "Defaults: corpus tests/runtime-testsuite/corpus (vendored post-rendered cases, see ",
         "corpus/README.md); work dir $TMPDIR/dbt-antlr-runtime-testsuite, keyed -static-lexer-dfa ",
         "in --static-lexer-dfa mode; --jobs min(cores, 8)\n\n",
@@ -634,7 +737,10 @@ fn usage() -> String {
         "generates every case with --static-parser-dfa (static parser SLL DFA tables and the D5 ",
         "escape handoff) and runs the same expected outputs, so the corpus doubles as a parser ",
         "differential; showDiagnosticErrors/traceATN descriptors are skipped because they print ",
-        "the adaptive ATN simulation the tables bypass.",
+        "the adaptive ATN simulation the tables bypass.\n\n",
+        "--wasm32-wasip1 cross-compiles dbt-antlr-runtime and every case binary for wasm32-wasip1 ",
+        "and executes each .wasm module through --wasi-runner (default: ",
+        "CARGO_TARGET_WASM32_WASIP1_RUNNER, or `wasmtime --dir .`).",
     )
     .to_owned()
 }
@@ -984,7 +1090,7 @@ fn run_descriptor(
     generate_rust(context, &case_dir, &grammar_path, descriptor)?;
     write_main_rs(&case_dir, descriptor)?;
     compile_case(context, &case_dir)?;
-    execute_case(&case_dir, descriptor)
+    execute_case(args, &case_dir, descriptor)
 }
 
 fn descriptor_work_dir(args: &Args, descriptor: &Descriptor) -> PathBuf {
@@ -1122,6 +1228,9 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
         .arg("src/main.rs")
         .arg("--out-dir")
         .arg("target/debug");
+    if context.args.wasm32_wasip1 {
+        command.arg("--target").arg(WASM32_WASIP1_TARGET);
+    }
     for dir in &context.runtime.search_dirs {
         command
             .arg("-L")
@@ -1152,11 +1261,15 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
 /// Writes `[input]` to `input.txt`, runs the case binary with that path as
 /// argv[1], and compares stdout and stderr exactly against `[output]` and
 /// `[errors]`.
-fn execute_case(case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure> {
+fn execute_case(args: &Args, case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure> {
     let input_path = case_dir.join("input.txt");
     fs::write(&input_path, &descriptor.input).map_err(harness_io("input write"))?;
-    let binary = case_dir.join(format!("target/debug/Rust{}", env::consts::EXE_SUFFIX));
-    let (status, stdout, stderr) = run_binary(&binary, &input_path)?;
+    let binary = if args.wasm32_wasip1 {
+        case_dir.join("target/debug/Rust.wasm")
+    } else {
+        case_dir.join(format!("target/debug/Rust{}", env::consts::EXE_SUFFIX))
+    };
+    let (status, stdout, stderr) = run_binary(args, &binary, &input_path)?;
     let output = String::from_utf8_lossy(&stdout).into_owned();
     let errors = String::from_utf8_lossy(&stderr).into_owned();
     match status {
@@ -1209,7 +1322,7 @@ type RunOutput = (Option<std::process::ExitStatus>, Vec<u8>, Vec<u8>);
 /// more than the OS pipe buffer while the parent polls `try_wait` would
 /// block in `write` forever and deadlock until the timeout (the
 /// antlr/antlr4#1863 regression case emits ~100KB of token dump).
-fn run_binary(binary: &Path, input: &Path) -> Result<RunOutput, Failure> {
+fn run_binary(args: &Args, binary: &Path, input: &Path) -> Result<RunOutput, Failure> {
     let case_dir = input.parent().unwrap_or_else(|| Path::new("."));
     let stdout_path = case_dir.join("stdout.txt");
     let stderr_path = case_dir.join("stderr.txt");
@@ -1218,13 +1331,33 @@ fn run_binary(binary: &Path, input: &Path) -> Result<RunOutput, Failure> {
             Failure::new(Category::RunCrash, format!("{}: {error}", path.display()))
         })
     };
-    let mut child = Command::new(binary)
-        .arg(input)
+    let mut command = if let Some(runner) = &args.wasi_runner {
+        let mut command = Command::new(&runner[0]);
+        command
+            .args(&runner[1..])
+            .arg(binary)
+            .arg(input.file_name().unwrap_or(input.as_os_str()))
+            .current_dir(case_dir);
+        command
+    } else {
+        let mut command = Command::new(binary);
+        command.arg(input);
+        command
+    };
+    let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::from(capture(&stdout_path)?))
         .stderr(Stdio::from(capture(&stderr_path)?))
         .spawn()
-        .map_err(|error| Failure::new(Category::RunCrash, format!("case binary spawn: {error}")))?;
+        .map_err(|error| {
+            Failure::new(
+                Category::RunCrash,
+                format!(
+                    "case binary spawn (`{}`): {error}",
+                    Path::new(command.get_program()).display()
+                ),
+            )
+        })?;
     let deadline = Instant::now() + RUN_TIMEOUT;
     let status = loop {
         match child.try_wait() {
@@ -1272,7 +1405,8 @@ mod tests {
 
     use super::{
         Descriptor, ensure_descriptors_loaded, json_array_strings, json_string_value,
-        parse_descriptor, parse_runtime_artifact, render_main_rs, skip_reason, sorted_children,
+        parse_descriptor, parse_runtime_artifact, render_main_rs, resolve_wasi_runner, skip_reason,
+        sorted_children,
     };
 
     #[test]
@@ -1343,6 +1477,30 @@ mod tests {
     fn parse_runtime_artifact_rejects_a_missing_runtime() {
         let line = r#"{"reason":"compiler-artifact","target":{"name":"byteorder"},"filenames":["/w/libbyteorder.rlib"]}"#;
         assert!(parse_runtime_artifact(line).is_none());
+    }
+
+    #[test]
+    fn resolve_wasi_runner_defaults_and_adds_dir_for_wasmtime() {
+        assert_eq!(
+            resolve_wasi_runner(None, None).expect("default runner"),
+            ["wasmtime", "--dir", "."]
+        );
+        assert_eq!(
+            resolve_wasi_runner(None, Some("/usr/local/bin/wasmtime run"))
+                .expect("env wasmtime runner"),
+            ["/usr/local/bin/wasmtime", "run", "--dir", "."]
+        );
+        assert_eq!(
+            resolve_wasi_runner(Some("wasmtime --dir=/tmp"), None)
+                .expect("explicit wasmtime with dir"),
+            ["wasmtime", "--dir=/tmp"]
+        );
+        assert_eq!(
+            resolve_wasi_runner(Some("node /tmp/wasi-runner.mjs"), Some("wasmtime"))
+                .expect("explicit custom runner wins over env"),
+            ["node", "/tmp/wasi-runner.mjs"]
+        );
+        assert!(resolve_wasi_runner(Some("   "), None).is_err());
     }
 
     #[test]
