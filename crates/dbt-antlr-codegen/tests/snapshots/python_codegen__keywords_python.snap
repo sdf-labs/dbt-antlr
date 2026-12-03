@@ -1,0 +1,146 @@
+---
+source: crates/dbt-antlr-codegen/tests/python_codegen.rs
+expression: "unstamped(file(&output.python_files, \"keywords_parser.py\"), \"Keywords.g4\")"
+---
+"""Typed parse trees and entry functions for the ``Keywords`` grammar.
+
+Each entry function parses an input from one rule and returns a
+``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
+the typed root rule node. The tree is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+
+from typing import overload as _overload
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import ParseContext as _ParseContext
+from dbt_antlr import Token as _Token
+from dbt_antlr import Tree as _Tree
+
+from . import _native
+
+EOF = -1
+True_ = 1
+ID = 2
+WS = 3
+
+RULE_from = 0
+RULE_class = 1
+RULE_type = 2
+RULE_kind = 3
+RULE_with = 4
+
+
+class FromContext(_Tree):
+    """Rule context for ``from``."""
+
+    __slots__ = ()
+
+    def class_(self) -> ClassContext | None:
+        return self._rule_child(1, ClassContext)
+
+    def type(self) -> TypeContext | None:
+        return self._rule_child(2, TypeContext)
+
+    def kind_(self) -> KindContext | None:
+        return self._rule_child(3, KindContext)
+
+    def EOF(self) -> _Token | None:
+        return self.token_by_type(-1)
+
+
+class ClassContext(_Tree):
+    """Rule context for ``class``."""
+
+    __slots__ = ()
+
+    def True_(self) -> _Token | None:
+        return self.token_by_type(1)
+
+    def type(self) -> TypeContext | None:
+        return self._rule_child(2, TypeContext)
+
+
+class TypeContext(_Tree):
+    """Rule context for ``type``."""
+
+    __slots__ = ()
+
+    def with_(self) -> WithContext | None:
+        return self._rule_child(4, WithContext)
+
+
+class KindContext(_Tree):
+    """Rule context for ``kind``."""
+
+    __slots__ = ()
+
+    @_overload
+    def ID(self) -> tuple[_Token, ...]: ...
+
+    @_overload
+    def ID(self, i: int) -> _Token | None: ...
+
+    def ID(
+        self, i: int | None = None
+    ) -> tuple[_Token, ...] | _Token | None:
+        if i is None:
+            return self._tokens(2)
+        return self.token_by_type(2, i)
+
+
+class WithContext(_Tree):
+    """Rule context for ``with``."""
+
+    __slots__ = ()
+
+    def ID(self) -> _Token | None:
+        return self.token_by_type(2)
+
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    "keywords",
+    rule_names=(
+        "from",
+        "class",
+        "type",
+        "kind",
+        "with",
+    ),
+    alt_labels=(
+        (),
+        (),
+        (),
+        (),
+        (),
+    ),
+    rule_types=(
+        (FromContext, ()),
+        (ClassContext, ()),
+        (TypeContext, ()),
+        (KindContext, ()),
+        (WithContext, ()),
+    ),
+)
+
+
+def from_(input: _Input, *, recovery: bool = False) -> _ParseContext[FromContext]:
+    """Parses ``input`` from the rule ``from``."""
+    return _grammar._parse_typed(0, input, FromContext, recovery=recovery)
+
+
+def class_(input: _Input, *, recovery: bool = False) -> _ParseContext[ClassContext]:
+    """Parses ``input`` from the rule ``class``."""
+    return _grammar._parse_typed(1, input, ClassContext, recovery=recovery)
+
+
+def type(input: _Input, *, recovery: bool = False) -> _ParseContext[TypeContext]:
+    """Parses ``input`` from the rule ``type``."""
+    return _grammar._parse_typed(2, input, TypeContext, recovery=recovery)
+
+
+def kind(input: _Input, *, recovery: bool = False) -> _ParseContext[KindContext]:
+    """Parses ``input`` from the rule ``kind``."""
+    return _grammar._parse_typed(3, input, KindContext, recovery=recovery)

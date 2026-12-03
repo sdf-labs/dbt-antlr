@@ -1,6 +1,6 @@
-//! Makes sure that `include/antlr.h` agrees with `src/ffi`.
+//! Makes sure that the checked-in copies of `antlr.h` agree with `src/ffi`.
 //!
-//! To update the checked-in header, run:
+//! To update the checked-in copies, run:
 //!
 //! ```text
 //! UPDATE_FFI_HEADER=1 cargo test -p dbt-antlr-runtime --features ffi --test ffi_header
@@ -14,8 +14,14 @@ fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn header_path() -> PathBuf {
-    crate_dir().join("include/antlr.h")
+/// The checked-in copies of the header: the one of this crate and the one of
+/// the `dbt_antlr` Python package.
+fn header_copies() -> [PathBuf; 2] {
+    let crate_dir = crate_dir();
+    [
+        crate_dir.join("include/antlr.h"),
+        crate_dir.join("../../python/dbt_antlr/antlr.h"),
+    ]
 }
 
 fn generate_header() -> String {
@@ -52,11 +58,13 @@ fn check_copy(path: &Path, expected: &str) -> Result<(), String> {
 }
 
 #[test]
-fn header_is_up_to_date() {
+fn header_copies_are_up_to_date() {
     let expected = generate_header();
-    if let Err(failure) = check_copy(&header_path(), &expected) {
-        panic!("{failure}");
-    }
+    let failures: Vec<String> = header_copies()
+        .iter()
+        .filter_map(|path| check_copy(path, &expected).err())
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

@@ -291,9 +291,11 @@ where
     /// Retrieves first TerminalNode corresponding to token CLASS
     /// Returns `None` if there is no child corresponding to token CLASS
     fn CLASS(&self) -> Option<&'arena TerminalNode<'input, 'arena, Tok>>;
-    /// Retrieves first TerminalNode corresponding to token ID
-    /// Returns `None` if there is no child corresponding to token ID
-    fn ID(&self) -> Option<&'arena TerminalNode<'input, 'arena, Tok>>;
+    /// Retrieves all `TerminalNode`s corresponding to token ID in current rule
+    fn ID_all(&self) -> Vec<&'arena TerminalNode<'input, 'arena, Tok>>;
+    /// Retrieves 'i'th TerminalNode corresponding to token ID, starting from 0.
+    /// Returns `None` if number of children corresponding to token ID is less than or equal to `i`.
+    fn ID(&self, i: usize) -> Option<&'arena TerminalNode<'input, 'arena, Tok>>;
 }
 
 impl<'input, 'arena, Tok: Token + 'input> ClassContextAttrs<'input, 'arena, Tok> for ClassContext<'input, 'arena, Tok>
@@ -305,10 +307,14 @@ where
     fn CLASS(&self) -> Option<&'arena TerminalNode<'input, 'arena, Tok>> {
         self.token_of_type(KeywordsParser_CLASS, 0)
     }
-    /// Retrieves first TerminalNode corresponding to token ID
-    /// Returns `None` if there is no child corresponding to token ID
-    fn ID(&self) -> Option<&'arena TerminalNode<'input, 'arena, Tok>> {
-        self.token_of_type(KeywordsParser_ID, 0)
+    /// Retrieves all `TerminalNode`s corresponding to token ID in current rule
+    fn ID_all(&self) -> Vec<&'arena TerminalNode<'input, 'arena, Tok>> {
+        self.tokens_of_type(KeywordsParser_ID).collect()
+    }
+    /// Retrieves 'i'th TerminalNode corresponding to token ID, starting from 0.
+    /// Returns `None` if number of children corresponding to token ID is less than or equal to `i`.
+    fn ID(&self, i: usize) -> Option<&'arena TerminalNode<'input, 'arena, Tok>> {
+        self.token_of_type(KeywordsParser_ID, i)
     }
 }
 
@@ -321,12 +327,26 @@ where
 	pub fn class(&mut self,) -> Result<&'arena ClassContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ClassContext<TF::Tok>, RULE_class, 4, |_parentctx| ClassContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ClassContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
+		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog.base.set_state(25);
 		recog.base.match_token(KeywordsParser_CLASS,&mut recog.err_handler)?;
-		recog.base.set_state(26);
-		recog.base.match_token(KeywordsParser_ID,&mut recog.err_handler)?;
+		recog.base.set_state(27); 
+		recog.err_handler.sync(&mut recog.base)?;
+		_la = recog.base.input.la(1);
+		loop {
+			{
+			{
+			recog.base.set_state(26);
+			recog.base.match_token(KeywordsParser_ID,&mut recog.err_handler)?;
+			}
+			}
+			recog.base.set_state(29); 
+			recog.err_handler.sync(&mut recog.base)?;
+			_la = recog.base.input.la(1);
+			if !(_la==KeywordsParser_ID) {break}
+		}
 		}
 		})
 	}
@@ -372,9 +392,9 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena LambdaContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(28);
+		recog.base.set_state(31);
 		recog.base.match_token(KeywordsParser_LAMBDA,&mut recog.err_handler)?;
-		recog.base.set_state(29);
+		recog.base.set_state(32);
 		recog.nested(2)?;
 		}
 		})
@@ -442,7 +462,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena NestedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(31);
+		recog.base.set_state(34);
 		recog.base.match_token(KeywordsParser_ID,&mut recog.err_handler)?;
 		}
 		})
@@ -485,7 +505,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena BoomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(33);
+		recog.base.set_state(36);
 		recog.base.match_token(KeywordsParser_BOOM,&mut recog.err_handler)?;
 		 panic!("boom"); 
 		}
@@ -499,9 +519,9 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(&_serializedATN)
         .expect("invalid packed parser ATN")
 });
-static _serializedATN: [u32; 467] = [
-    1346458702, 3, 16909060, 29, 13, 37, 33, 0, 0, 2, 6, 29, 259, 288, 165, 
-    453, 0, 453, 0, 453, 2, 455, 6, 461, 6, 467, 0, 453, 0, 2, 0, 8, 0, 
+static _serializedATN: [u32; 509] = [
+    1346458702, 3, 16909060, 29, 13, 40, 37, 0, 0, 3, 6, 29, 280, 309, 185, 
+    494, 0, 494, 0, 494, 3, 497, 6, 503, 6, 509, 0, 494, 0, 2, 0, 8, 0, 
     1, 4294967295, 4294967295, 7, 0, 16, 1, 0, 4294967295, 4294967295, 2, 
     1, 8, 1, 1, 4294967295, 4294967295, 7, 1, 16, 2, 0, 4294967295, 4294967295, 
     2, 2, 8, 2, 1, 4294967295, 4294967295, 7, 2, 16, 3, 0, 4294967295, 4294967295, 
@@ -516,19 +536,21 @@ static _serializedATN: [u32; 467] = [
     4294967295, 4294967295, 1, 1, 8, 17, 1, 4294967295, 4294967295, 3, 1, 
     8, 18, 3, 24, 4294967295, 8, 1, 8, 21, 1, 4294967295, 4294967295, 1, 
     2, 32, 22, 1, 4294967295, 4294967295, 1, 2, 32, 23, 1, 4294967295, 4294967295, 
-    1, 2, 8, 24, 1, 4294967295, 4294967295, 1, 3, 32, 25, 1, 4294967295, 
-    4294967295, 1, 3, 8, 26, 1, 4294967295, 4294967295, 1, 3, 8, 27, 1, 
-    4294967295, 4294967295, 1, 4, 32, 28, 1, 4294967295, 4294967295, 1, 
-    4, 8, 29, 1, 4294967295, 4294967295, 1, 5, 32, 30, 1, 4294967295, 4294967295, 
-    1, 5, 72, 31, 1, 4294967295, 4294967295, 1, 5, 8, 32, 1, 4294967295, 
-    4294967295, 1, 5, 0, 33, 0, 4294967295, 4294967295, 1, 15, 0, 0, 0, 
-    1, 23, 0, 0, 0, 1, 25, 0, 0, 0, 1, 28, 0, 0, 0, 1, 31, 0, 0, 0, 1, 33, 
-    0, 0, 0, 3, 2, 1, 14, 0, 1, 12, 0, 0, 0, 1, 17, 0, 0, 0, 1, 13, 0, 0, 
-    0, 1, 16, 0, 0, 0, 1, 18, 0, 0, 0, 1, 15, 0, 0, 0, 5, 19, 4294967295, 
-    0, 0, 1, 1, 0, 0, 0, 3, 4, 2, 24, 0, 3, 6, 3, 24, 0, 3, 10, 5, 24, 0, 
-    1, 20, 0, 0, 0, 1, 21, 0, 0, 0, 1, 22, 0, 0, 0, 1, 3, 0, 0, 0, 5, 26, 
-    1, 0, 0, 5, 27, 4, 0, 0, 1, 5, 0, 0, 0, 5, 29, 2, 0, 0, 3, 8, 4, 30, 
-    0, 1, 7, 0, 0, 0, 5, 32, 4, 0, 0, 1, 9, 0, 0, 0, 5, 34, 3, 0, 0, 6, 
-    35, 5, 4294967295, 0, 1, 11, 0, 0, 0, 15, 23, 0, 2, 4, 6, 8, 10, 1, 
-    3, 5, 7, 9, 11
+    4, 2, 8, 24, 1, 28, 4294967295, 8, 2, 8, 25, 1, 4294967295, 4294967295, 
+    11, 2, 8, 26, 2, 4294967295, 4294967295, 12, 2, 8, 28, 1, 4294967295, 
+    29, 1, 3, 32, 29, 1, 4294967295, 4294967295, 1, 3, 8, 30, 1, 4294967295, 
+    4294967295, 1, 3, 8, 31, 1, 4294967295, 4294967295, 1, 4, 32, 32, 1, 
+    4294967295, 4294967295, 1, 4, 8, 33, 1, 4294967295, 4294967295, 1, 5, 
+    32, 34, 1, 4294967295, 4294967295, 1, 5, 72, 35, 1, 4294967295, 4294967295, 
+    1, 5, 8, 36, 1, 4294967295, 4294967295, 1, 5, 0, 37, 0, 4294967295, 
+    4294967295, 1, 15, 0, 0, 0, 1, 23, 0, 0, 0, 1, 25, 0, 0, 0, 1, 31, 0, 
+    0, 0, 1, 34, 0, 0, 0, 1, 36, 0, 0, 0, 3, 2, 1, 14, 0, 1, 12, 0, 0, 0, 
+    1, 17, 0, 0, 0, 1, 13, 0, 0, 0, 1, 16, 0, 0, 0, 1, 18, 0, 0, 0, 1, 15, 
+    0, 0, 0, 5, 19, 4294967295, 0, 0, 1, 1, 0, 0, 0, 3, 4, 2, 24, 0, 3, 
+    6, 3, 24, 0, 3, 10, 5, 24, 0, 1, 20, 0, 0, 0, 1, 21, 0, 0, 0, 1, 22, 
+    0, 0, 0, 1, 3, 0, 0, 0, 5, 27, 1, 0, 0, 5, 28, 4, 0, 0, 1, 26, 0, 0, 
+    0, 1, 29, 0, 0, 0, 1, 27, 0, 0, 0, 1, 30, 0, 0, 0, 1, 5, 0, 0, 0, 5, 
+    32, 2, 0, 0, 3, 8, 4, 33, 0, 1, 7, 0, 0, 0, 5, 35, 4, 0, 0, 1, 9, 0, 
+    0, 0, 5, 37, 3, 0, 0, 6, 38, 5, 4294967295, 0, 1, 11, 0, 0, 0, 15, 23, 
+    29, 0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11
 ];

@@ -1,0 +1,155 @@
+{#-
+======================================================================
+Parser.py.jinja — the `<name>_parser.py` typed parse-tree module for
+the `dbt_antlr` Python package (`dbt-antlr-codegen --python`). It has
+no counterpart in the Java tool's Rust.stg.
+
+The module imports the native extension module `_native` of its
+package, which must export the grammar under `bundleName`.
+======================================================================
+-#}
+{%- macro render_getters(getters) -%}
+{%- if getters | length == 0 %}
+    pass
+{%- else -%}
+{%- for getter in getters %}
+
+{% if getter.list %}
+    @_overload
+{% if getter.kind == "Rule" %}
+    def {{ getter.pythonName }}(self) -> tuple[{{ getter.targetCtx }}, ...]: ...
+
+    @_overload
+    def {{ getter.pythonName }}(self, i: int) -> {{ getter.targetCtx }} | None: ...
+
+    def {{ getter.pythonName }}(
+        self, i: int | None = None
+    ) -> tuple[{{ getter.targetCtx }}, ...] | {{ getter.targetCtx }} | None:
+        if i is None:
+            return self._rule_children({{ getter.ruleIndex }}, {{ getter.targetCtx }})
+        return self._rule_child({{ getter.ruleIndex }}, {{ getter.targetCtx }}, i)
+{% else %}
+    def {{ getter.pythonName }}(self) -> tuple[_Token, ...]: ...
+
+    @_overload
+    def {{ getter.pythonName }}(self, i: int) -> _Token | None: ...
+
+    def {{ getter.pythonName }}(
+        self, i: int | None = None
+    ) -> tuple[_Token, ...] | _Token | None:
+        if i is None:
+            return self._tokens({{ getter.tokenType }})
+        return self.token_by_type({{ getter.tokenType }}, i)
+{% endif %}
+{% else %}
+{% if getter.kind == "Rule" %}
+    def {{ getter.pythonName }}(self) -> {{ getter.targetCtx }} | None:
+        return self._rule_child({{ getter.ruleIndex }}, {{ getter.targetCtx }})
+{% else %}
+    def {{ getter.pythonName }}(self) -> _Token | None:
+        return self.token_by_type({{ getter.tokenType }})
+{% endif %}
+{% endif %}
+{%- endfor -%}
+{%- endif -%}
+{%- endmacro -%}
+# Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
+"""Typed parse trees and entry functions for the ``{{ grammarName }}`` grammar.
+
+Each entry function parses an input from one rule and returns a
+``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
+the typed root rule node. The tree is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+{% if hasListGetters %}
+
+from typing import overload as _overload
+{% endif %}
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import ParseContext as _ParseContext
+{% if hasTokenGetters %}
+from dbt_antlr import Token as _Token
+{% endif %}
+from dbt_antlr import Tree as _Tree
+
+from . import _native
+
+EOF = -1
+{% for token in tokens %}
+{{ token.pythonName }} = {{ token.value }}
+{% endfor %}
+
+{% for rule in rules %}
+RULE_{{ rule.name }} = {{ rule.index }}
+{% endfor %}
+{% for rule in rules %}
+
+
+class {{ rule.ctxName }}(_Tree):
+    """Rule context for ``{{ rule.name }}``."""
+
+    __slots__ = ()
+{% if rule.getters | length > 0 %}
+{{ render_getters(rule.getters) -}}
+{% endif %}
+{% for alt in rule.alts %}
+
+
+class {{ alt.ctxName }}({{ rule.ctxName }}):
+    """Alternative context ``# {{ alt.label }}`` of ``{{ rule.name }}``."""
+
+    __slots__ = ()
+{% if alt.getters | length > 0 %}
+{{ render_getters(alt.getters) -}}
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    {{ bundleName | py_str }},
+    rule_names=(
+{% for rule in rules %}
+        {{ rule.name | py_str }},
+{% endfor %}
+    ),
+    alt_labels=(
+{% for rule in rules %}
+{% if rule.alts | length == 0 %}
+        (),
+{% else %}
+        (
+{% for alt in rule.alts %}
+            {{ alt.label | py_str }},
+{% endfor %}
+        ),
+{% endif %}
+{% endfor %}
+    ),
+    rule_types=(
+{% for rule in rules %}
+{% if rule.alts | length == 0 %}
+        ({{ rule.ctxName }}, ()),
+{% else %}
+        (
+            {{ rule.ctxName }},
+            (
+{% for alt in rule.alts %}
+                {{ alt.ctxName }},
+{% endfor %}
+            ),
+        ),
+{% endif %}
+{% endfor %}
+    ),
+)
+{% for rule in rules if rule.entry %}
+
+
+def {{ rule.pythonName }}(input: _Input, *, recovery: bool = False) -> _ParseContext[{{ rule.ctxName }}]:
+    """Parses ``input`` from the rule ``{{ rule.name }}``."""
+    return _grammar._parse_typed({{ rule.index }}, input, {{ rule.ctxName }}, recovery=recovery)
+{% endfor %}

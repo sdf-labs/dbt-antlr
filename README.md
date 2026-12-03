@@ -15,10 +15,12 @@ for SQL-like languages.
   C ABI (`src/ffi/`, `include/antlr.h`, behind `features = ["ffi"]`) over
   parse trees and token lists for shared libraries and foreign-language
   bindings.
+- `python/` — the `dbt_antlr` Python package: zero-copy CFFI bindings and typed
+  parse trees over `dbt_antlr_runtime::ffi`.
 - `tests/runtime-testsuite` — harness and vendored post-rendered corpus of the
   ANTLR runtime conformance suite.
 - `tests/ffi-bundle` — a multi-grammar FFI bundle of test grammars, for the
-  C ABI tests.
+  Rust/C ABI tests and the Python tests.
 
 ## History and credits
 

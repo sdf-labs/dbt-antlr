@@ -13,7 +13,7 @@ mod common;
 
 use common::grammars_dir;
 use dbt_antlr_codegen::cli;
-use dbt_antlr_codegen::emission::{EmittedOutput, emit_files_with_options};
+use dbt_antlr_codegen::emission::{EmitOptions, EmittedOutput, emit_files_with_options};
 use dbt_antlr_codegen::{OptimizationOptions, Severity};
 
 fn emit(grammar_file: &str, static_lexer_dfa: bool) -> EmittedOutput {
@@ -23,9 +23,7 @@ fn emit(grammar_file: &str, static_lexer_dfa: bool) -> EmittedOutput {
     emit_files_with_options(
         &grammar,
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("emission succeeds")
@@ -371,9 +369,13 @@ fn spike_lexer_warnings_name_the_escape_reasons() {
         .join("tests/codegen-direct/fixtures/lexer-recursion/LexerRecursion.g4");
     let mut rec_optimization = OptimizationOptions::new();
     rec_optimization.static_lexer_dfa(true).report_only(true);
-    let rec_output =
-        emit_files_with_options(&rec_grammar, &[], true, false, false, &rec_optimization)
-            .expect("emission succeeds");
+    let rec_output = emit_files_with_options(
+        &rec_grammar,
+        &[],
+        &EmitOptions::default(),
+        &rec_optimization,
+    )
+    .expect("emission succeeds");
     assert!(rec_output.files.is_empty(), "report_only emits no files");
     let rec_escapes: Vec<_> = rec_output
         .diagnostics
@@ -489,9 +491,7 @@ fn emit_with(configure: impl FnOnce(&mut OptimizationOptions)) -> EmittedOutput 
     emit_files_with_options(
         &grammar,
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("emission succeeds")
@@ -675,9 +675,7 @@ fn emit_grammar(
     emit_files_with_options(
         &grammars_dir().join(grammar_file),
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("emission succeeds")
@@ -1035,9 +1033,7 @@ fn emit_static_only(
     emit_files_with_options(
         grammar,
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
 }
@@ -1204,9 +1200,7 @@ fn static_dfa_only_dumps_annotate_the_resolved_states() {
     let output = emit_files_with_options(
         &grammars_dir().join("ReferenceToATN.g4"),
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("the dump renders");
@@ -1230,9 +1224,7 @@ fn static_dfa_only_dumps_annotate_the_resolved_states() {
     let output = emit_files_with_options(
         &grammars_dir().join("parser/LowCoverage.g4"),
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("the dump renders");
@@ -1287,9 +1279,7 @@ fn static_dfa_only_guesses_the_minimum_viable_alternative_at_the_frontier() {
     let output = emit_files_with_options(
         &grammars_dir().join("parser/ParenExpr.g4"),
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("the dump renders");
@@ -1344,9 +1334,7 @@ fn static_dfa_only_keeps_the_stack_guards() {
     let output = emit_files_with_options(
         &grammars_dir().join("parser/InlineAlias.g4"),
         &[grammars_dir()],
-        true,
-        false,
-        false,
+        &EmitOptions::default(),
         &optimization,
     )
     .expect("the dump renders");
@@ -1529,9 +1517,13 @@ fn static_dfa_only_omits_sync_calls() {
 
         let mut static_dfa = OptimizationOptions::new();
         static_dfa.static_parser_dfa(true);
-        let hybrid =
-            emit_files_with_options(&path, &[grammars_dir()], true, false, false, &static_dfa)
-                .expect("static-parser-dfa emission succeeds");
+        let hybrid = emit_files_with_options(
+            &path,
+            &[grammars_dir()],
+            &EmitOptions::default(),
+            &static_dfa,
+        )
+        .expect("static-parser-dfa emission succeeds");
         let hybrid_src = lexer_content(&hybrid, parser_file);
         assert!(
             hybrid_src.contains("err_handler.sync("),

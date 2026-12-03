@@ -22,9 +22,7 @@ fn main() {
         dbt_antlr_codegen::emission::emit_files_with_options(
             &grammar,
             &[grammar.parent().unwrap().to_path_buf()],
-            true,
-            false,
-            false,
+            &dbt_antlr_codegen::emission::EmitOptions::default(),
             &dbt_antlr_codegen::OptimizationOptions::default(),
         )
         .map(|output| output.files)

@@ -23,7 +23,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use dbt_antlr_codegen::emission::emit_files_with_options;
+use dbt_antlr_codegen::emission::{emit_files_with_options, EmitOptions};
 use dbt_antlr_codegen::OptimizationOptions;
 use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager;
@@ -356,8 +356,13 @@ fn clickhouse_static_lexer_stress() {
     let library = [grammar.parent().expect("grammar has a dir").to_path_buf()];
     let mut optimization = OptimizationOptions::new();
     optimization.static_lexer_dfa(true);
-    let output = emit_files_with_options(&grammar, &library, false, false, false, &optimization)
-        .expect("--static-lexer-dfa emission succeeds");
+    let output = emit_files_with_options(
+        &grammar,
+        &library,
+        EmitOptions::new().listener(false),
+        &optimization,
+    )
+    .expect("--static-lexer-dfa emission succeeds");
     let lexer_file = output
         .files
         .iter()

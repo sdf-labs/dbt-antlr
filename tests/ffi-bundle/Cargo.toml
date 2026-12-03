@@ -8,8 +8,8 @@ license = { workspace = true }
 publish = false
 
 [lib]
-# Exported as a staticlib (to verify C-bundle linkage) and as an rlib (for the
-# Rust integration tests in tests/).
+# The C smoke test and the Python tests (python/tests) link the static library,
+# and the Rust integration tests (tests/) use the rlib.
 crate-type = ["rlib", "staticlib"]
 
 [features]

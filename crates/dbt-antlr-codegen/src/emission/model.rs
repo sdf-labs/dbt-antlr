@@ -873,3 +873,77 @@ pub struct FfiRuleModel {
     /// order.
     pub alt_labels: Vec<String>,
 }
+
+/// Root render context of `templates/Parser.py.jinja` (`<name>_parser.py`
+/// for the `dbt_antlr` Python package).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonFileContext {
+    pub grammar_file_name: String,
+    /// Grammar name (`CSV`), as [`ParserFileModel::grammar_name`].
+    pub grammar_name: String,
+    /// Name of the grammar in `export_grammars!` (`csv`); the Python module is
+    /// `<bundle_name>_parser.py`.
+    pub bundle_name: String,
+    pub has_list_getters: bool,
+    pub has_token_getters: bool,
+    pub rules: Vec<PythonRuleModel>,
+    pub tokens: Vec<PythonTokenModel>,
+}
+
+/// One parser rule of a [`PythonFileContext`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonRuleModel {
+    /// The rule name as the grammar spells it.
+    pub name: String,
+    /// The Python name of the entry function (`from` becomes `from_`).
+    pub python_name: String,
+    pub index: usize,
+    /// Whether a parse can start at the rule (no arguments, no modifiers).
+    pub entry: bool,
+    /// The generated Python rule context class name (`CsvFileContext`).
+    pub ctx_name: String,
+    pub getters: Vec<PythonGetterModel>,
+    pub alts: Vec<PythonAltModel>,
+}
+
+/// One labeled alternative (`# label`) of a [`PythonRuleModel`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonAltModel {
+    pub label: String,
+    pub ctx_name: String,
+    pub getters: Vec<PythonGetterModel>,
+}
+
+/// One typed child or token getter method on a Python context class.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonGetterModel {
+    pub python_name: String,
+    pub list: bool,
+    #[serde(flatten)]
+    pub kind: PythonGetterKind,
+}
+
+/// Target of a [`PythonGetterModel`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all_fields = "camelCase")]
+pub enum PythonGetterKind {
+    Rule {
+        rule_index: usize,
+        target_ctx: String,
+    },
+    Token {
+        token_type: i32,
+    },
+}
+
+/// One token constant of a [`PythonFileContext`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonTokenModel {
+    pub python_name: String,
+    pub value: i32,
+}
