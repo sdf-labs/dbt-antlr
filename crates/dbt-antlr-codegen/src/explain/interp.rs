@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 
-use dbt_antlr_runtime::atn::atn_simulator::ParserATNSimulatorManager;
+use dbt_antlr_runtime::atn::ParserATNSimulatorManager;
 use dbt_antlr_runtime::atn::atn_state::{
     ATNState, ATNStateType, RuleStartState, StarLoopEntryState,
 };

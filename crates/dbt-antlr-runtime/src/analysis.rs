@@ -34,7 +34,6 @@ pub use crate::atn::atn_config::{
 };
 pub use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
 pub use crate::atn::atn_simulator::IATNSimulator;
-pub use crate::atn::atn_simulator::ParserATNSimulatorManager;
 pub use crate::atn::atn_state::{
     ATNStateRef, ATNStateType, BasicBlockStartState, PlusBlockStartState, RuleStartState,
     StarBlockStartState, StarLoopEntryState,
@@ -45,6 +44,7 @@ pub use crate::atn::prediction_mode::{
     all_subsets_conflict, all_subsets_equal, get_alts, has_sll_conflict_terminating_prediction,
     PredictionMode,
 };
+pub use crate::atn::ParserATNSimulatorManager;
 pub use crate::atn::{ATN, INVALID_ALT};
 pub use crate::dfa::{DFAState, LexerDFAState, ParserDFAState, ProposedDFAState, DFA};
 pub use crate::int_stream::EOF;

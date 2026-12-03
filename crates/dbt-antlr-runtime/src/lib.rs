@@ -1227,7 +1227,7 @@ macro_rules! impl_parser_recog {
         {
             fn get_atn_simulator_man(
                 &self,
-            ) -> &'static $crate::atn::atn_simulator::ParserATNSimulatorManager {
+            ) -> &'static $crate::atn::ParserATNSimulatorManager {
                 &ATN_SIMULATOR_MANAGER
             }
         }
@@ -1370,7 +1370,7 @@ macro_rules! impl_lexer_recog {
 
             fn get_atn_simulator_man(
                 &self,
-            ) -> &'static $crate::atn::atn_simulator::LexerATNSimulatorManager {
+            ) -> &'static $crate::atn::LexerATNSimulatorManager {
                 &ATN_SIMULATOR_MANAGER
             }
         }

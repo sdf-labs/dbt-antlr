@@ -1,6 +1,6 @@
 // Generated from ReferenceToATN.g4 by dbt-antlr 0.14
 use dbt_antlr_runtime::prelude::*;
-use dbt_antlr_runtime::atn::atn_simulator::ParserATNSimulatorManager as ATNSimulatorManager;
+use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
 use super::referencetoatnlistener::*;
 dbt_antlr_runtime::check_version!("0","14");
 pub const ReferenceToATN_ID:i32=1; 

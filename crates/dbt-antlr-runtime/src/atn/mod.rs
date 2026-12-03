@@ -32,6 +32,8 @@ pub mod semantic_context;
 #[doc(hidden)]
 pub mod transition;
 
+pub use atn_simulator::{LexerATNSimulatorManager, ParserATNSimulatorManager};
+
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::pin::Pin;

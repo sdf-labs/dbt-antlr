@@ -14,7 +14,6 @@ use std::ops::{Deref, DerefMut};
 use std::fmt::{Debug, Formatter};
 
 use crate::arena::Arena;
-use crate::atn::atn_simulator::ParserATNSimulatorManager;
 use crate::atn::atn_state::{
     ATNState, ATNStateType, RuleStartState, StarLoopEntryState, ATNSTATE_INVALID_STATE_NUMBER,
 };
@@ -22,6 +21,7 @@ use crate::atn::transition::{
     ActionTransition, AtomTransition, PrecedencePredicateTransition, PredicateTransition,
     RuleTransition, TransitionType,
 };
+use crate::atn::ParserATNSimulatorManager;
 use crate::atn::ATN;
 use crate::error_strategy::{ErrorStrategy, ErrorStrategyDelegate};
 use crate::errors::{ANTLRError, ANTLRErrorKind};

@@ -7,8 +7,8 @@ use std::ops::{Deref, DerefMut};
 use std::fmt::{Debug, Formatter};
 
 use crate::arena::Arena;
-use crate::atn::atn_simulator::LexerATNSimulatorManager;
 use crate::atn::atn_type::ATNType;
+use crate::atn::LexerATNSimulatorManager;
 use crate::atn::ATN;
 use crate::char_stream::CharStream;
 use crate::errors::ANTLRError;
