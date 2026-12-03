@@ -17,17 +17,14 @@ mod common;
 
 use common::{compile_check, grammars_dir, mask_parser_atn_diff, report_first_diff};
 use dbt_antlr_codegen::OptimizationOptions;
-use dbt_antlr_codegen::emission::{EmittedFile, emit_files_with_options};
+use dbt_antlr_codegen::emission::{EmitOptions, EmittedFile, emit_files_with_options};
 
 fn emit_simplelr() -> Vec<EmittedFile> {
     let grammar = grammars_dir().join("SimpleLR.g4");
     emit_files_with_options(
         &grammar,
         &[grammars_dir()],
-        true,
-        false,
-        false,
-        false,
+        &EmitOptions::default(),
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")

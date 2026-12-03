@@ -9,7 +9,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::grammars_dir;
-use dbt_antlr_codegen::emission::{EmitError, EmittedOutput, emit_files_with_options};
+use dbt_antlr_codegen::emission::{EmitError, EmitOptions, EmittedOutput, emit_files_with_options};
 use dbt_antlr_codegen::{Config, OptimizationOptions};
 
 fn emit(grammar: &Path, gen_ffi: bool) -> Result<EmittedOutput, EmitError> {
@@ -21,10 +21,7 @@ fn emit(grammar: &Path, gen_ffi: bool) -> Result<EmittedOutput, EmitError> {
     emit_files_with_options(
         grammar,
         &library,
-        true,
-        false,
-        gen_ffi,
-        false,
+        EmitOptions::new().ffi(gen_ffi),
         &OptimizationOptions::default(),
     )
 }

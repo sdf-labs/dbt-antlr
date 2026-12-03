@@ -11,7 +11,7 @@ mod common;
 use std::path::Path;
 
 use common::grammars_dir;
-use dbt_antlr_codegen::emission::{EmitError, emit_files_with_options};
+use dbt_antlr_codegen::emission::{EmitError, EmitOptions, emit_files_with_options};
 use dbt_antlr_codegen::{Config, Diagnostic, OptimizationOptions, Severity};
 
 #[test]
@@ -31,10 +31,7 @@ fn generates_the_same_files_as_the_emission_api() {
     let expected = emit_files_with_options(
         &grammar,
         &[grammars_dir()],
-        true,
-        true,
-        false,
-        false,
+        EmitOptions::new().visitor(true),
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")

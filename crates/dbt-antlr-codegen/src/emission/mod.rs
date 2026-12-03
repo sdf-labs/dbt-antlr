@@ -117,7 +117,8 @@ pub fn emit_files(
     library_dirs: &[PathBuf],
 ) -> Result<Vec<EmittedFile>, EmitError> {
     let compilation = compile_grammar(grammar_path, library_dirs)?;
-    let (files, _) = render_recognizer_files(&compilation, grammar_path, true, true, false, false)?;
+    let (files, _) =
+        render_recognizer_files(&compilation, grammar_path, EmitOptions::new().visitor(true))?;
     Ok(files)
 }
 
@@ -143,35 +144,89 @@ pub struct EmittedOutput {
     /// Rendered stdout reports of the selected passes (`--dump-dfas` and
     /// `--profile-decisions`).
     pub reports: Vec<String>,
-    /// Generated Python modules (`<name>_parser.py`) when `gen_python` is set.
-    /// The `<parser>_ffi.rs` files that the modules need are in
-    /// [`files`](Self::files).
+    /// Generated Python modules (`<name>_parser.py`) when
+    /// [`EmitOptions::python`] is set. The `<parser>_ffi.rs` files that the
+    /// modules need are in [`files`](Self::files).
     pub python_files: Vec<EmittedFile>,
 }
 
-/// [`emit_files`] with explicit output flags and optimization options.
+/// Additional machinery that [`emit_files_with_options`] generates along side
+/// the lexer and parser files.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EmitOptions {
+    listener: bool,
+    visitor: bool,
+    ffi: bool,
+    python: bool,
+}
+
+impl EmitOptions {
+    /// Starts the default selection: the listener files only.
+    pub const fn new() -> Self {
+        Self {
+            listener: true,
+            visitor: false,
+            ffi: false,
+            python: false,
+        }
+    }
+
+    /// Selects the listener and base listener files. Default: `true`.
+    pub const fn listener(&mut self, generate: bool) -> &mut Self {
+        self.listener = generate;
+        self
+    }
+
+    /// Selects the visitor and base visitor files. Default: `false`.
+    pub const fn visitor(&mut self, generate: bool) -> &mut Self {
+        self.visitor = generate;
+        self
+    }
+
+    /// Selects one `<parser>_ffi.rs` file for each parser, for
+    /// `dbt_antlr_runtime::ffi` bundles. Default: `false`.
+    ///
+    /// The files are in [`EmittedOutput::files`].
+    pub const fn ffi(&mut self, enabled: bool) -> &mut Self {
+        self.ffi = enabled;
+        self
+    }
+
+    /// Selects one typed `<name>_parser.py` module for each parser, for the
+    /// `dbt_antlr` Python package. Default: `false`.
+    ///
+    /// `<name>` is the lowercase parser name without its `Parser` suffix. The
+    /// modules are in [`EmittedOutput::python_files`]. This option also
+    /// selects the `<parser>_ffi.rs` files, because the modules need them.
+    pub const fn python(&mut self, enabled: bool) -> &mut Self {
+        self.python = enabled;
+        self
+    }
+}
+
+impl Default for EmitOptions {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// [`emit_files`] with explicit output and optimization options.
 ///
-/// Applies `optimization` to the compilation and emission pipeline. When
-/// `gen_ffi` or `gen_python` is set, each parser also gets a `<parser>_ffi.rs`
-/// file in [`EmittedOutput::files`] for `dbt_antlr_runtime::ffi` bundles. When
-/// `gen_python` is set, each parser also gets a typed `<name>_parser.py`
-/// module in [`EmittedOutput::python_files`] for the `dbt_antlr` Python
-/// package (`<name>` is the lowercase parser name without its `Parser` suffix).
-/// When [`OptimizationOptions::report_only`] is enabled (or a report mode
-/// implies it), no files are generated.
+/// Generates the files that `options` selects and applies `optimization` to
+/// the compilation and emission pipeline. When
+/// [`OptimizationOptions::report_only`] is enabled (or a report mode implies
+/// it), no files are generated.
 ///
 /// # Errors
 ///
 /// See [`emit_lexer_files`]. Also returns [`EmitError::Unsupported`] when
-/// `gen_ffi` or `gen_python` is set and a parser grammar has no `tokenVocab`
-/// option, or when a generated Python module would define an identifier twice.
+/// [`EmitOptions::ffi`] or [`EmitOptions::python`] is set and a parser grammar
+/// has no `tokenVocab` option, or when a generated Python module would define
+/// an identifier twice.
 pub fn emit_files_with_options(
     grammar_path: &Path,
     library_dirs: &[PathBuf],
-    gen_listener: bool,
-    gen_visitor: bool,
-    gen_ffi: bool,
-    gen_python: bool,
+    options: &EmitOptions,
     optimization: &OptimizationOptions,
 ) -> Result<EmittedOutput, EmitError> {
     let plan = OptimizationPlan::from_options(optimization)?;
@@ -188,14 +243,7 @@ pub fn emit_files_with_options(
     let (files, python_files) = if plan.report_only() {
         (Vec::new(), Vec::new())
     } else {
-        render_recognizer_files(
-            &compilation,
-            grammar_path,
-            gen_listener,
-            gen_visitor,
-            gen_ffi,
-            gen_python,
-        )?
+        render_recognizer_files(&compilation, grammar_path, options)?
     };
     Ok(EmittedOutput {
         files,
@@ -210,10 +258,7 @@ pub fn emit_files_with_options(
 fn render_recognizer_files(
     compilation: &Compilation,
     grammar_path: &Path,
-    gen_listener: bool,
-    gen_visitor: bool,
-    gen_ffi: bool,
-    gen_python: bool,
+    options: &EmitOptions,
 ) -> Result<(Vec<EmittedFile>, Vec<EmittedFile>), EmitError> {
     let grammar_file_name = bare_file_name(grammar_path);
     let grammar_name = grammar_path.file_stem().map_or_else(
@@ -244,8 +289,8 @@ fn render_recognizer_files(
                 &compilation.sources,
                 &grammar_name,
                 &grammar_file_name,
-                gen_listener,
-                gen_visitor,
+                options.listener,
+                options.visitor,
                 compilation.static_parser_tables(parser_id),
             )?;
             let content = render_template(&minijinja::Value::from_serialize(&context))?;
@@ -255,17 +300,17 @@ fn render_recognizer_files(
                 &compiled.semantic.unit,
                 &grammar_name,
                 &grammar_file_name,
-                gen_listener,
-                gen_visitor,
+                options.listener,
+                options.visitor,
             )?);
-            if gen_ffi || gen_python {
+            if options.ffi || options.python {
                 let ffi = build_ffi_file_context(compiled, &context, combined_lexer)?;
                 files.push(EmittedFile {
                     name: format!("{}_ffi.rs", ffi.parser_module),
                     content: render_ffi_template(&minijinja::Value::from_serialize(&ffi))?,
                 });
             }
-            if gen_python {
+            if options.python {
                 let python = build_python_file_context(compiled, &context)?;
                 python_files.push(EmittedFile {
                     name: format!("{}_parser.py", python.bundle_name),

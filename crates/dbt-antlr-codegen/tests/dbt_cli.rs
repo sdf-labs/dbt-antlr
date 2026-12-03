@@ -10,7 +10,7 @@ mod common;
 use common::grammars_dir;
 use dbt_antlr_codegen::OptimizationOptions;
 use dbt_antlr_codegen::cli;
-use dbt_antlr_codegen::emission::emit_files_with_options;
+use dbt_antlr_codegen::emission::{EmitOptions, emit_files_with_options};
 
 #[test]
 fn cli_writes_the_emitted_files() {
@@ -33,10 +33,7 @@ fn cli_writes_the_emitted_files() {
     let expected = emit_files_with_options(
         &grammar,
         &[grammars_dir()],
-        true,
-        true,
-        false,
-        false,
+        EmitOptions::new().visitor(true),
         &OptimizationOptions::default(),
     )
     .expect("emission succeeds")

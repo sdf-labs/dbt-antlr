@@ -141,9 +141,9 @@ def test_abi_version_handshake(native) -> None:
     assert native.lib.antlr_abi_version() == 1
     stale_lib = types.SimpleNamespace(antlr_abi_version=lambda: 999)
     stale_native = types.SimpleNamespace(ffi=native.ffi, lib=stale_lib)
-    with pytest.raises(RuntimeError, match="ABI version mismatch"):
+    with pytest.raises(ImportError, match="ABI version mismatch"):
         GrammarBundle.load(stale_native)
 
     missing_native = types.SimpleNamespace(ffi=native.ffi, lib=types.SimpleNamespace())
-    with pytest.raises(RuntimeError, match="antlr_abi_version"):
+    with pytest.raises(ImportError, match="antlr_abi_version"):
         GrammarBundle.load(missing_native)

@@ -157,13 +157,13 @@ class GrammarBundle:
     def __init__(self, ffi: Any, lib: Any) -> None:
         abi_version_fn = getattr(lib, "antlr_abi_version", None)
         if abi_version_fn is None:
-            raise RuntimeError(
+            raise ImportError(
                 "the native module does not export antlr_abi_version: rebuild it with "
                 "dbt_antlr_runtime::ffi::export_grammars!"
             )
         actual_abi = abi_version_fn()
         if actual_abi != _ABI_VERSION:
-            raise RuntimeError(
+            raise ImportError(
                 f"ABI version mismatch: the native module has ABI version {actual_abi}, "
                 f"dbt_antlr expects {_ABI_VERSION}"
             )

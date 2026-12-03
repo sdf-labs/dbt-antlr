@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::OptimizationOptions;
 #[cfg(feature = "generator")]
-use crate::emission::emit_files_with_options;
+use crate::emission::{EmitOptions, emit_files_with_options};
 use crate::error::{Diagnostic, EmitError, Severity};
 
 /// Generator configuration, primarily for use from a `build.rs` build script.
@@ -458,10 +458,11 @@ impl Config {
             let output = emit_files_with_options(
                 grammar,
                 &self.lib_dirs,
-                self.gen_listener,
-                self.gen_visitor,
-                self.ffi,
-                self.python,
+                EmitOptions::new()
+                    .listener(self.gen_listener)
+                    .visitor(self.gen_visitor)
+                    .ffi(self.ffi)
+                    .python(self.python),
                 &self.optimization,
             )?;
             if let Some(out_dir) = out_dir {
