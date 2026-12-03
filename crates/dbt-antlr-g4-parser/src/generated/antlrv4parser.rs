@@ -1,8 +1,8 @@
-// Generated from ANTLRv4Parser.g4 by dbt-antlr 0.14
+// Generated from ANTLRv4Parser.g4 by dbt-antlr 0.15
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
 use super::antlrv4parserlistener::*;
-dbt_antlr_runtime::check_version!("0","14");
+dbt_antlr_runtime::check_version!("0","15");
 pub const ANTLRv4Parser_TOKEN_REF:i32=1; 
 pub const ANTLRv4Parser_RULE_REF:i32=2; 
 pub const ANTLRv4Parser_LEXER_CHAR_SET:i32=3; 
