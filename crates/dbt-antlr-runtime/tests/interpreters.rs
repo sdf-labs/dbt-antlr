@@ -7,24 +7,23 @@
 //! `ID: [a-z]+; WS: [ \t\r\n]+ -> skip;`) and from a generated `Ambig`
 //! grammar (`s: e '!'? EOF; e: ID '!' | ID;`).
 
-use std::cell::RefCell;
-use std::rc::Rc;
+mod common;
 
 use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
 use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
-use dbt_antlr_runtime::error_listener::{DiagnosticErrorListener, ErrorListener};
-use dbt_antlr_runtime::errors::ANTLRError;
+use dbt_antlr_runtime::error_listener::DiagnosticErrorListener;
 use dbt_antlr_runtime::lexer_interpreter::LexerInterpreter;
 use dbt_antlr_runtime::parser_interpreter::ParserInterpreter;
 use dbt_antlr_runtime::parser_rule_context::ParserRuleContext;
-use dbt_antlr_runtime::recognizer::Recognizer;
 use dbt_antlr_runtime::rule_context::RuleContext;
 use dbt_antlr_runtime::token::{Token, TOKEN_EOF};
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::tree::Tree;
 use dbt_antlr_runtime::vocabulary::{Vocabulary, VocabularyImpl};
 use dbt_antlr_runtime::{Arena, InputStream, Parser, TokenSource};
+
+use common::CollectingErrorListener;
 
 // ======= SimpleLR fixtures (copied from tests/gen) =======
 
@@ -127,36 +126,6 @@ fn ambig_parser_atn() -> &'static dbt_antlr_runtime::atn::ATN {
         .deserialize(&words)
         .expect("packed Ambig parser ATN deserializes")
         .into_static()
-}
-
-// ======= Error collection =======
-
-/// Collects `syntax_error` notifications in the format
-/// `line <line>:<column> <msg>`.
-#[derive(Clone, Default)]
-struct CollectingErrorListener {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for CollectingErrorListener
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending_symbol: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {}:{} {}", line, column, msg));
-    }
 }
 
 // ======= LexerInterpreter tests =======

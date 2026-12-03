@@ -29,45 +29,16 @@ mod gen {
     pub mod postfixsiblingparser_static;
 }
 
-use std::cell::RefCell;
-use std::rc::Rc;
+mod common;
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
-use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::recognizer::Recognizer;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::trees::string_tree;
 use dbt_antlr_runtime::Parser;
 use dbt_antlr_runtime::{Arena, InputStream};
 
-/// Collects `syntax_error` notifications.
-#[derive(Clone, Default)]
-struct CollectingErrorListener {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok>
-    dbt_antlr_runtime::error_listener::ErrorListener<'input, 'arena, R, Tok>
-    for CollectingErrorListener
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: dbt_antlr_runtime::token::Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending_symbol: Option<&dyn dbt_antlr_runtime::token::Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
-    }
-}
+use common::CollectingErrorListener;
 
 /// The tree and the syntax errors of one parse.
 #[derive(Debug, PartialEq)]

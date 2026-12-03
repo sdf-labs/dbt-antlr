@@ -18,16 +18,15 @@
 //! restart counters keep the differential honest: the escape grammars must
 //! fire escapes, the fully static one must not.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+#[path = "../common/mod.rs"]
+mod common;
 
-use dbt_antlr_runtime::error_listener::ErrorListener;
-use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::input_stream::InputStream;
-use dbt_antlr_runtime::recognizer::Recognizer;
 use dbt_antlr_runtime::token::{Token, TOKEN_EOF};
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::{Arena, Lexer, TokenSource};
+
+use common::CollectingErrorListener;
 
 #[rustfmt::skip]
 #[path = "../gen"]
@@ -61,32 +60,6 @@ struct Snap {
     restarts: usize,
 }
 
-#[derive(Clone, Default)]
-struct Collecting {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for Collecting
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
-    }
-}
-
 /// Drains one lexer over `text`: the full token stream, the error listener
 /// messages, and the static walker's escape/restart counters (0 for the
 /// adaptive side, which has no tables). `$make` builds the lexer wrapper
@@ -97,7 +70,7 @@ macro_rules! run_lexer {
         Arena::with(|arena| {
             let mut lexer = $make(arena, InputStream::new(text));
             lexer.remove_error_listeners();
-            let collecting = Collecting::default();
+            let collecting = CollectingErrorListener::default();
             let messages = collecting.messages.clone();
             lexer.add_error_listener(Box::new(collecting));
             let mut tokens = Vec::new();
