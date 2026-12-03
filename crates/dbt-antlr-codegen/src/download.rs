@@ -183,7 +183,10 @@ fn extract_binary(archive: &Path, destination: &Path) -> Result<(), EmitError> {
         let mut entry = zip_archive
             .by_index(index)
             .map_err(|error| EmitError::Download(format!("cannot read archive: {error}")))?;
-        if entry.name().ends_with(exe_name()) {
+        let name = entry
+            .name()
+            .map_err(|error| EmitError::Download(format!("cannot read archive: {error}")))?;
+        if name.ends_with(exe_name()) {
             let mut output =
                 std::fs::File::create(destination).map_err(|source| EmitError::Write {
                     path: destination.to_path_buf(),
