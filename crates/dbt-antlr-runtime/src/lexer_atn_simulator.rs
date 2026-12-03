@@ -174,7 +174,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        let scratch = bumpalo::Bump::new();
+        let scratch = self.base.scratch.acquire();
         self.mode.set(mode);
         self.start_index.set(start_index);
         self.prev_accept.set(None);
@@ -796,7 +796,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        let scratch = bumpalo::Bump::new();
+        let scratch = self.base.scratch.acquire();
         self.escape_count.set(self.escape_count.get() + 1);
         self.mode.set(mode);
         self.start_index.set(start_index);

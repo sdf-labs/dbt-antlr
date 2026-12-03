@@ -7,6 +7,7 @@ use std::vec::Vec;
 
 use crate::atn::ATN;
 use crate::atn_config_set::{ATNConfigSet, ConfigSet, LexerATNConfigSet};
+use crate::bump_pool::ScratchSlot;
 use crate::dfa::static_lexer_dfa::StaticLexerTables;
 use crate::dfa::static_parser_dfa::StaticParserTables;
 use crate::dfa::{EdgeSetStore, DFA};
@@ -50,6 +51,7 @@ where
     manager: &'sim (dyn CacheProvider<'sim, CS> + 'sim),
     caches: OnceCell<SimulatorCaches<'sim, CS>>,
     allocation_limit_bytes: usize,
+    pub(crate) scratch: ScratchSlot,
 
     #[cfg(feature = "perf-counters")]
     pub(crate) adaptive_predict_invocations: &'static AtomicUsize,
@@ -285,6 +287,7 @@ impl<CS: ConfigSet<'static> + 'static> ATNSimulatorMan<CS> {
             manager: self,
             caches: OnceCell::new(),
             allocation_limit_bytes: self.get_allocation_limit_bytes(),
+            scratch: ScratchSlot::new(),
 
             #[cfg(feature = "perf-counters")]
             adaptive_predict_invocations: self.adaptive_predict_invocations,
