@@ -41,6 +41,8 @@ mod gen {
     pub mod staticdfaparser;
 }
 
+mod common;
+
 use dbt_antlr_runtime::atn::atn_simulator::IATNSimulator;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
@@ -56,6 +58,8 @@ use crate::gen::lrdfalexer::LrDfaLexer;
 use crate::gen::lrdfaparser::LrDfaParser;
 use crate::gen::staticdfalexer::StaticDFALexer;
 use crate::gen::staticdfaparser::{DupContextAll, StaticDFAParser};
+
+use common::CollectingErrorListener;
 
 fn parse_static_dfa(input: &'static str, rule: &str) -> Result<String, ANTLRError> {
     Arena::with(|arena| {
@@ -165,36 +169,6 @@ fn exact_ambiguity_resolves_to_the_min_alternative() {
             "an exact ambiguity must resolve to the minimum alternative"
         );
     });
-}
-
-/// Collects `syntax_error` notifications in the format
-/// `line <line>:<column> <msg>`.
-#[derive(Clone, Default)]
-struct CollectingErrorListener {
-    messages: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok>
-    dbt_antlr_runtime::error_listener::ErrorListener<'input, 'arena, R, Tok>
-    for CollectingErrorListener
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: dbt_antlr_runtime::token::Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending_symbol: Option<&dyn dbt_antlr_runtime::token::Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
-    }
 }
 
 fn static_dfa_errors(input: &'static str, rule: &str) -> Vec<String> {

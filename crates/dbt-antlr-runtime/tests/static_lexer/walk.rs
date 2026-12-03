@@ -12,6 +12,9 @@
 //! counters keep the differential honest.
 #![cfg(all(feature = "static-dfa-build", not(target_family = "wasm")))]
 
+#[path = "../common/mod.rs"]
+mod common;
+
 use std::any::Any;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -24,17 +27,17 @@ use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::char_stream::CharStream;
 use dbt_antlr_runtime::dfa::static_dfa_build::{StaticLexerDfaBuildOutput, StaticLexerDfaBuilder};
 use dbt_antlr_runtime::dfa::static_lexer_dfa::{StaticLexerError, StaticLexerTables};
-use dbt_antlr_runtime::error_listener::ErrorListener;
-use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::input_stream::InputStream;
 use dbt_antlr_runtime::int_stream::IntStream;
 use dbt_antlr_runtime::lexer::{BaseLexer, LexerRecog};
-use dbt_antlr_runtime::recognizer::{Actions, Recognizer};
+use dbt_antlr_runtime::recognizer::Actions;
 use dbt_antlr_runtime::rule_context::EmptyRuleNode;
 use dbt_antlr_runtime::token::{CommonToken, Token, TOKEN_EOF};
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::vocabulary::{Vocabulary, VocabularyImpl};
 use dbt_antlr_runtime::{Arena, Lexer, TokenSource};
+
+use common::CollectingErrorListener;
 
 // ======= Grammar fixtures =======
 
@@ -280,32 +283,6 @@ enum Outcome {
     Panicked(String),
 }
 
-#[derive(Clone, Default)]
-struct Collecting {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for Collecting
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
-    }
-}
-
 fn panic_message(payload: Box<dyn Any + Send>) -> String {
     if let Some(s) = payload.downcast_ref::<String>() {
         s.clone()
@@ -352,7 +329,7 @@ where
                 lexer.get_interpreter_mut().set_static_tables(tables);
             }
             lexer.remove_error_listeners();
-            let collecting = Collecting::default();
+            let collecting = CollectingErrorListener::default();
             let messages = collecting.messages.clone();
             lexer.add_error_listener(Box::new(collecting));
 

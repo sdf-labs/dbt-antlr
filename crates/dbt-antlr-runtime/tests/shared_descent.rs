@@ -24,6 +24,8 @@ mod gen {
     pub mod parenexprparser_static_only;
 }
 
+mod common;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -46,6 +48,8 @@ use crate::gen::guardexprparser::{
     GuardExprParser, GuardExpr_EOF, GuardExpr_T__1, GuardExpr_T__2, GuardExpr_T__3, RULE_expr,
     RULE_value,
 };
+
+use common::CollectingErrorListener;
 
 /// Records parse listener events as text, prefixed with its tag.
 #[derive(Clone, Default)]
@@ -88,35 +92,6 @@ where
     fn exit_every_rule(&mut self, ctx: &TreeNode<'_, 'arena, Node, Tok>) -> Result<(), ANTLRError> {
         self.record(format!("exit {}", ctx.get_rule_index()));
         Ok(())
-    }
-}
-
-/// Collects `syntax_error` notifications.
-#[derive(Clone, Default)]
-struct CollectingErrorListener {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok>
-    dbt_antlr_runtime::error_listener::ErrorListener<'input, 'arena, R, Tok>
-    for CollectingErrorListener
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending_symbol: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
     }
 }
 

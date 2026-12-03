@@ -17,9 +17,10 @@
 //! build fully static with zero escapes; the assertions keep that honest.
 #![cfg(all(feature = "static-dfa-build", not(target_family = "wasm")))]
 
-use std::cell::RefCell;
+#[path = "../common/mod.rs"]
+mod common;
+
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::time::Instant;
 
 use dbt_antlr_codegen::emission::emit_files_with_options;
@@ -29,17 +30,17 @@ use dbt_antlr_runtime::atn::LexerATNSimulatorManager;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::dfa::static_dfa_build::{StaticLexerDfaBuildOutput, StaticLexerDfaBuilder};
 use dbt_antlr_runtime::dfa::static_lexer_dfa::StaticLexerTables;
-use dbt_antlr_runtime::error_listener::ErrorListener;
-use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::input_stream::InputStream;
 use dbt_antlr_runtime::lexer::{BaseLexer, LexerRecog};
-use dbt_antlr_runtime::recognizer::{Actions, Recognizer};
+use dbt_antlr_runtime::recognizer::Actions;
 use dbt_antlr_runtime::rule_context::EmptyRuleNode;
 use dbt_antlr_runtime::token::{CommonToken, Token, TOKEN_EOF};
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
 use dbt_antlr_runtime::vocabulary::{Vocabulary, VocabularyImpl};
 use dbt_antlr_runtime::Arena;
 use dbt_antlr_runtime::TokenSource;
+
+use common::CollectingErrorListener;
 
 /// Environment variable pointing at the ClickHouse grammar checkout.
 const STRESS_ENV: &str = "STATIC_LEXER_STRESS";
@@ -262,32 +263,6 @@ struct Snap {
     errors: Vec<String>,
 }
 
-#[derive(Clone, Default)]
-struct Collecting {
-    messages: Rc<RefCell<Vec<String>>>,
-}
-
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for Collecting
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        _recognizer: &R,
-        _offending: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        _error: Option<&ANTLRError>,
-    ) {
-        self.messages
-            .borrow_mut()
-            .push(format!("line {line}:{column} {msg}"));
-    }
-}
-
 /// How much of each token `drain` records: the correctness runs compare
 /// the full text; the timed runs skip the per-token text copy and compare
 /// type, channel, line, column, and span (start/stop) only, which together
@@ -328,7 +303,7 @@ fn drain(
             lexer.get_interpreter_mut().set_static_tables(tables);
         }
         lexer.remove_error_listeners();
-        let collecting = Collecting::default();
+        let collecting = CollectingErrorListener::default();
         let messages = collecting.messages.clone();
         lexer.add_error_listener(Box::new(collecting));
         let mut tokens = Vec::new();
