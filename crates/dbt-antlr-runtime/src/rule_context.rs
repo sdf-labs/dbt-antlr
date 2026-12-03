@@ -330,7 +330,7 @@ where
     Ext: CustomRuleContext<'input, 'arena, Tok, NodeKind = NodeKind>,
     Tok: Token + 'input,
 {
-    parent: Option<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>,
+    pub(crate) parent: Option<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>,
     pub(crate) ext: Ext,
 
     // Covariant over 'input, invariant over 'arena

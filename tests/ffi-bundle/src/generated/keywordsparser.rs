@@ -196,7 +196,7 @@ where
 		recog.base.set_state(15);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		while (((_la) & !0x3f) == 0 && ((1usize << _la) & 14) != 0) {
+		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0) {
 			{
 			{
 			recog.base.set_state(12);

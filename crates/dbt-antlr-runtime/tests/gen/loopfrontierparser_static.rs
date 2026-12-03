@@ -271,7 +271,7 @@ where
 		        	recog.base.set_state(13); 
 		        	recog.err_handler.sync(&mut recog.base)?;
 		        	_la = recog.base.input.la(1);
-		        	if !(((((_la - 3)) & !0x3f) == 0 && ((1usize << (_la - 3)) & 813571107) != 0)) {break}
+		        	if !(((((_la - 3)) & !0x3f) == 0 && ((1u64 << (_la - 3)) & 813571107) != 0)) {break}
 		        }
 		        recog.base.set_state(15);
 		        recog.base.match_token(LoopFrontier_EOF,&mut recog.err_handler)?;
@@ -792,7 +792,7 @@ where
 				recog.base.set_state(90);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
-				if ((((_la - 3)) & !0x3f) == 0 && ((1usize << (_la - 3)) & 813571107) != 0) {
+				if ((((_la - 3)) & !0x3f) == 0 && ((1u64 << (_la - 3)) & 813571107) != 0) {
 					{
 					recog.base.set_state(82);
 					recog.expr_rec(0)?;

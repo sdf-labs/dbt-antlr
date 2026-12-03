@@ -2416,7 +2416,7 @@ impl StaticLexerDFA {
     }
 }
 
-#[cfg(all(test, feature = "static-dfa-build"))]
+#[cfg(all(test, feature = "static-dfa-build", not(target_family = "wasm")))]
 mod tests {
     use std::path::{Path, PathBuf};
 

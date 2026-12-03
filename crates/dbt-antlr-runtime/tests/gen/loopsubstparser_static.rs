@@ -742,7 +742,7 @@ where
 				recog.base.set_state(78);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
-				if ((((_la - 1)) & !0x3f) == 0 && ((1usize << (_la - 1)) & 3254284355) != 0) {
+				if ((((_la - 1)) & !0x3f) == 0 && ((1u64 << (_la - 1)) & 3254284355) != 0) {
 					{
 					recog.base.set_state(70);
 					recog.expr_rec(0)?;

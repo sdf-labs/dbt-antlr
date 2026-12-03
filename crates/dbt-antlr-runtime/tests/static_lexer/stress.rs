@@ -15,7 +15,7 @@
 //! ClickHouseLexer.g4 is a flat lexer grammar (~310 rules, no modes, no
 //! predicates, no custom actions; `-> skip` commands only), so it must
 //! build fully static with zero escapes; the assertions keep that honest.
-#![cfg(feature = "static-dfa-build")]
+#![cfg(all(feature = "static-dfa-build", not(target_family = "wasm")))]
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

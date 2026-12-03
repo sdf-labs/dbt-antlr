@@ -153,6 +153,8 @@ pub struct AntlrTreeNode {
     pub body: AntlrNodeBody,
 }
 
+// Compile-time assertions to ensure the overlay layouts match the corresponding
+// Rust types they're laying over:
 const _: () = {
     use crate::lexer::LEXER_DEFAULT_MODE;
     use crate::rule_context::EmptyNodeKind;

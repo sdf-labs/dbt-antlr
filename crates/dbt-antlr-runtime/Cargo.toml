@@ -44,9 +44,11 @@ memchr = { workspace = true }
 stacker = { version = "0.1.23", optional = true }
 
 [dev-dependencies]
-cbindgen = { version = "0.29.4", default-features = false }
 serial_test = "3.4.0"
 dbt-antlr-runtime = { path = ".", features = ["atn-dump"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+cbindgen = { version = "0.29.4", default-features = false }
 dbt-antlr-codegen = { path = "../dbt-antlr-codegen", default-features = false, features = [
     "atn-export",
 ] }

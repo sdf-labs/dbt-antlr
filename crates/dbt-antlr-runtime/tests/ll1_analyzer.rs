@@ -1,5 +1,6 @@
 //! Tests for the LL(1) lookahead of `ATN::next_tokens_in_ctx` on grammars
 //! whose call graph doubles at each level.
+#![cfg(not(target_family = "wasm"))]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

@@ -537,6 +537,7 @@ pub enum RefType {
 #[derive(Clone, Copy, Eq, Debug)]
 pub struct PredictionContextRef<'ephemeral>(NonNull<PredictionContext<'ephemeral>>);
 
+const _: () = assert!(align_of::<PredictionContext<'static>>() >= 2);
 impl<'ephemeral> PredictionContextRef<'ephemeral> {
     pub fn new_empty() -> Self {
         PredictionContextRef(NonNull::from(

@@ -703,7 +703,7 @@ fn recursive_return_state(
     None
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 fn has_recursive_context(current_rule: i32, ctx: Option<PredictionContextRef>) -> bool {
     recursive_return_state(current_rule, ctx).is_some()
 }
@@ -1713,11 +1713,15 @@ fn commit_continuation(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(target_family = "wasm"))]
     use crate::atn_deserializer::ATNDeserializer;
+    #[cfg(not(target_family = "wasm"))]
     use crate::atn_state::ATNStateRef;
     use crate::dfa::static_lexer_dfa::ACCEL_POSITIVE;
+    #[cfg(not(target_family = "wasm"))]
     use crate::prediction_context::PredictionContext;
 
+    #[cfg(not(target_family = "wasm"))]
     fn push_ctx<'a>(
         scratch: &'a bumpalo::Bump,
         parent: Option<PredictionContextRef<'a>>,
@@ -1728,6 +1732,7 @@ mod tests {
         )
     }
 
+    #[cfg(not(target_family = "wasm"))]
     #[test]
     fn recursive_context_detection() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("grammars/XMLLexer.g4");
@@ -1961,7 +1966,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod accel_integration_tests {
     use crate::atn_deserializer::ATNDeserializer;
 

@@ -100,17 +100,16 @@ pub type EmptyParserRuleContext<'input, 'arena, Tok = CommonToken<'input>> = Bas
     Tok,
 >;
 
-/// Stops the compilation if the alignment of `Ext` is larger than the
-/// alignment of `usize`.
+/// Stops compilation if the alignment of `Ext` is more than 8 bytes.
 ///
-/// The context of a rule node starts at `TreeNode::body`, and it must have the
-/// exact same layout as `ParserRuleContextCommon`. An `Ext` with a larger
-/// alignment adds padding which moves the context and its fields away from
-/// these pre-determined offsets.
+/// The context of a rule node starts at `TreeNode::body` and uses the exact
+/// same layout as `ParserRuleContextCommon`. Both `TreeNode` and
+/// `BaseParserRuleContext` have 8-byte alignment. An `Ext` with larger
+/// alignment adds padding that moves fields away from these offsets.
 const fn assert_ext_layout<Ext>() {
     assert!(
-        align_of::<Ext>() <= align_of::<usize>(),
-        "the alignment of a rule context extension type must not be larger than the alignment of usize"
+        align_of::<Ext>() <= 8,
+        "the alignment of a rule context extension type must not be larger than 8 bytes"
     );
 }
 
@@ -121,7 +120,7 @@ const fn assert_ext_layout<Ext>() {
 /// This is Rust's version of the `ParserRuleContext` "abstract base class", it
 /// will be specialized into language-specific concrete types by monomorphizing
 /// the `Ext` type parameter, which is implemented by generated code.
-#[repr(C)]
+#[repr(C, align(8))]
 pub struct BaseParserRuleContext<'input, 'arena, Ext, NodeKind, Tok = CommonToken<'input>>
 where
     'input: 'arena,

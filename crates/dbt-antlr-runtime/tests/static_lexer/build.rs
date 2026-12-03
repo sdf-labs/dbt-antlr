@@ -5,7 +5,7 @@
 //! The per-grammar expectations assert directly on the committed
 //! [`StaticLexerDFA`] tables of `build.modes`. A test-only image decoder
 //! (`check_invariants`) keeps the packed image layout itself covered.
-#![cfg(feature = "static-dfa-build")]
+#![cfg(all(feature = "static-dfa-build", not(target_family = "wasm")))]
 
 use std::path::PathBuf;
 

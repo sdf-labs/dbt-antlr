@@ -223,7 +223,7 @@ where
 			recog.base.set_state(13); 
 			recog.err_handler.sync(&mut recog.base)?;
 			_la = recog.base.input.la(1);
-			if !((((_la) & !0x3f) == 0 && ((1usize << _la) & 13330) != 0)) {break}
+			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) {break}
 		}
 		recog.base.set_state(15);
 		recog.base.match_token(GuardExpr_EOF,&mut recog.err_handler)?;
@@ -1060,7 +1060,7 @@ where
 		        {
 		        recog.base.set_state(48);
 		        _la = recog.base.input.la(1);
-		        if { !((((_la) & !0x3f) == 0 && ((1usize << _la) & 388) != 0)) } {
+		        if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 388) != 0)) } {
 		        	recog.err_handler.recover_inline(&mut recog.base)?;
 		        }
 		        else {

@@ -483,7 +483,7 @@ fn test_ast_type_variance() {
 
 // Deep recursion support requires stacker. Without stacker, the test will
 // fail with stack overflow
-#[cfg(feature = "stacker")]
+#[cfg(all(feature = "stacker", not(target_family = "wasm")))]
 #[test]
 #[serial(labelsparser)]
 fn test_deep_recursion() {
@@ -522,7 +522,12 @@ fn test_deep_recursion() {
 #[test]
 #[serial(labelsparser)]
 fn test_recursion_limit() {
-    let input = "(".repeat(1998) + "a" + &(")".repeat(1998));
+    #[cfg(not(target_family = "wasm"))]
+    let (ok_depth, fail_limit) = (1998, 100);
+    #[cfg(target_family = "wasm")]
+    let (ok_depth, fail_limit) = (40, 20);
+
+    let input = "(".repeat(ok_depth) + "a" + &(")".repeat(ok_depth));
     Arena::with(|arena| {
         let input = InputStream::new(input.as_str());
         let lexer = LabelsLexer::<_>::new(arena, input);
@@ -537,12 +542,12 @@ fn test_recursion_limit() {
         let lexer = LabelsLexer::<_>::new(arena, input);
         let token_source = CommonTokenStream::new(lexer);
         let mut parser = LabelsParser::new(arena, token_source);
-        parser.set_recursion_limit(100);
+        parser.set_recursion_limit(fail_limit);
         let result = parser.s().unwrap_err();
         eprintln!("result: {}", result);
         assert!(result
             .to_string()
-            .contains("Recursion limit of 100 exceeded"));
+            .contains(&format!("Recursion limit of {fail_limit} exceeded")));
     });
 }
 
@@ -878,14 +883,38 @@ fn test_parse_tree_layout_for_raw_overlays() {
     const BODY: usize = 8;
     const LEAF_SYMBOL: usize = 0;
     const CTX_START: usize = 0;
+    #[cfg(target_pointer_width = "64")]
     const CTX_STOP: usize = 8;
+    #[cfg(target_pointer_width = "32")]
+    const CTX_STOP: usize = 4;
+    #[cfg(target_pointer_width = "64")]
     const CTX_CHILD_LEN: usize = 16;
+    #[cfg(target_pointer_width = "32")]
+    const CTX_CHILD_LEN: usize = 8;
+    #[cfg(target_pointer_width = "64")]
     const CTX_CHILD_CAP: usize = 20;
+    #[cfg(target_pointer_width = "32")]
+    const CTX_CHILD_CAP: usize = 12;
+    #[cfg(target_pointer_width = "64")]
     const CTX_CHILD_STORE: usize = 24;
+    #[cfg(target_pointer_width = "32")]
+    const CTX_CHILD_STORE: usize = 16;
+    #[cfg(target_pointer_width = "64")]
     const CTX_PARENT: usize = 48;
+    #[cfg(target_pointer_width = "32")]
+    const CTX_PARENT: usize = 32;
+    #[cfg(target_pointer_width = "64")]
     const TOKEN_START: usize = 12;
+    #[cfg(target_pointer_width = "32")]
+    const TOKEN_START: usize = 8;
+    #[cfg(target_pointer_width = "64")]
     const TOKEN_STOP: usize = 16;
+    #[cfg(target_pointer_width = "32")]
+    const TOKEN_STOP: usize = 12;
+    #[cfg(target_pointer_width = "64")]
     const TOKEN_INDEX: usize = 20;
+    #[cfg(target_pointer_width = "32")]
+    const TOKEN_INDEX: usize = 16;
 
     #[derive(Default)]
     struct Seen {

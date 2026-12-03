@@ -152,6 +152,11 @@ where
     }
 }
 
+// On 32-bit targets, 4 inline slots make `NodeChildren` 24 bytes so
+// `BaseParserRuleContext::base` stays at 8-byte aligned offset 32.
+#[cfg(target_pointer_width = "32")]
+pub(crate) const MAX_INLINE_CHILDREN: usize = 4;
+#[cfg(not(target_pointer_width = "32"))]
 pub(crate) const MAX_INLINE_CHILDREN: usize = 3;
 const INITIAL_SPILL_CAPACITY: usize = 8;
 
@@ -222,7 +227,8 @@ where
     #[inline(always)]
     pub(crate) fn as_slice(&self) -> &[&'arena TreeNode<'input, 'arena, NodeKind, Tok>] {
         let ptr = if self.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline array, and `MaybeUninit<T>` has the same layout as `T`.
+            // SAFETY: `cap == 0` selects the inline array, and `MaybeUninit<T>`
+            // has the same layout as `T`.
             unsafe {
                 self.storage
                     .inline
@@ -233,7 +239,8 @@ where
             // SAFETY: `cap > 0` selects the spilled arena buffer.
             unsafe { self.storage.spilled.as_ptr().cast_const() }
         };
-        // SAFETY: The first `self.len` elements in the active buffer are valid initialized references.
+        // SAFETY: The first `self.len` elements in the active buffer are valid
+        // initialized references.
         unsafe { slice::from_raw_parts(ptr, self.len as usize) }
     }
 
@@ -408,7 +415,51 @@ const _: () = {
 
     use crate::arena::NodeAllocLayout;
     use crate::parser_rule_context::BaseParserRuleContext;
-    use crate::rule_context::{EmptyContextAll, EmptyCustomRuleContext, EmptyNodeKind};
+    use crate::rule_context::{
+        BaseRuleContext, CustomRuleContext, EmptyContextAll, EmptyCustomRuleContext, EmptyNodeKind,
+    };
+
+    #[derive(Debug)]
+    #[repr(C, align(8))]
+    struct Align8Ext<'input, 'arena>(u64, PhantomData<(&'input (), *mut &'arena ())>);
+
+    impl<'input: 'arena, 'arena> CustomRuleContext<'input, 'arena, CommonToken<'input>>
+        for Align8Ext<'input, 'arena>
+    {
+        type NodeKind = EmptyNodeKind;
+        fn get_rule_index(&self) -> usize {
+            0
+        }
+        fn node_tag() -> Self::NodeKind {
+            EmptyNodeKind::EmptyContext
+        }
+        fn make_node(
+            _arena: &'arena Arena,
+            _ctx: BaseParserRuleContext<'input, 'arena, Self, Self::NodeKind, CommonToken<'input>>,
+        ) -> *mut TreeNode<'input, 'arena, Self::NodeKind, CommonToken<'input>> {
+            unimplemented!()
+        }
+        fn cast_from<'a>(
+            _node: &'a TreeNode<'input, 'arena, Self::NodeKind, CommonToken<'input>>,
+        ) -> Option<
+            &'a BaseParserRuleContext<'input, 'arena, Self, Self::NodeKind, CommonToken<'input>>,
+        > {
+            unimplemented!()
+        }
+        fn cast_from_mut<'a>(
+            _node: &'a mut TreeNode<'input, 'arena, Self::NodeKind, CommonToken<'input>>,
+        ) -> Option<
+            &'a mut BaseParserRuleContext<
+                'input,
+                'arena,
+                Self,
+                Self::NodeKind,
+                CommonToken<'input>,
+            >,
+        > {
+            unimplemented!()
+        }
+    }
 
     type Common = ParserRuleContextCommon<'static, 'static, EmptyNodeKind>;
     type Base = BaseParserRuleContext<
@@ -417,40 +468,86 @@ const _: () = {
         EmptyCustomRuleContext<'static, 'static>,
         EmptyNodeKind,
     >;
+    type BaseAlign8 =
+        BaseParserRuleContext<'static, 'static, Align8Ext<'static, 'static>, EmptyNodeKind>;
     type Node = TreeNode<'static, 'static, EmptyNodeKind>;
     type Leaf = TerminalNode<'static, 'static>;
     type Children = NodeChildren<'static, 'static, EmptyNodeKind>;
 
     assert!(size_of::<EmptyNodeKind>() == 2);
     assert!(size_of::<Node>() == 8);
+    assert!(align_of::<Node>() == 8);
     assert!(offset_of!(Node, label_tag) == 0);
     assert!(offset_of!(Node, node_tag) == 2);
     assert!(offset_of!(Node, invoking_state) == 4);
     assert!(offset_of!(Node, body) == 8);
-    assert!(size_of::<Children>() == 32);
-    assert!(align_of::<Children>() == 8);
+
     assert!(offset_of!(Children, len) == 0);
     assert!(offset_of!(Children, cap) == 4);
     assert!(offset_of!(Children, storage) == 8);
-    assert!(size_of::<Common>() == 56);
-    assert!(offset_of!(Common, start) == 0);
-    assert!(offset_of!(Common, stop) == 8);
-    assert!(offset_of!(Common, children) == 16);
-    assert!(offset_of!(Common, parent) == 48);
-    assert!(size_of::<Base>() == 56);
-    assert!(size_of::<NodeAllocLayout<Node, Base>>() == 64);
+
+    assert!(align_of::<Common>() == 8);
+    assert!(align_of::<Base>() == 8);
+    assert!(align_of::<BaseAlign8>() == 8);
+    assert!(align_of::<EmptyContextAll<'static, 'static>>() == 8);
+
     assert!(offset_of!(NodeAllocLayout<Node, Base>, body) == offset_of!(Node, body));
+    assert!(offset_of!(NodeAllocLayout<Node, BaseAlign8>, body) == offset_of!(Node, body));
     assert!(offset_of!(Common, start) == offset_of!(Base, start));
     assert!(offset_of!(Common, stop) == offset_of!(Base, stop));
     assert!(offset_of!(Common, children) == offset_of!(Base, children));
     assert!(offset_of!(Common, parent) == offset_of!(Base, base));
-    assert!(size_of::<EmptyContextAll<'static, 'static>>() == 64);
+    assert!(
+        offset_of!(Common, parent)
+            == offset_of!(BaseAlign8, base)
+                + offset_of!(
+                    BaseRuleContext<'static, 'static, Align8Ext<'static, 'static>, EmptyNodeKind>,
+                    parent
+                )
+    );
+    assert!(offset_of!(Common, start) == offset_of!(BaseAlign8, start));
+    assert!(offset_of!(Common, stop) == offset_of!(BaseAlign8, stop));
+    assert!(offset_of!(Common, children) == offset_of!(BaseAlign8, children));
+    assert!(
+        size_of::<EmptyContextAll<'static, 'static>>() == size_of::<Node>() + size_of::<Base>()
+    );
 
-    assert!(size_of::<Leaf>() == 8);
-    assert!(align_of::<Leaf>() == 8);
     assert!(offset_of!(Leaf, symbol) == 0);
-    assert!(size_of::<NodeAllocLayout<Node, Leaf>>() == 16);
     assert!(offset_of!(NodeAllocLayout<Node, Leaf>, body) == offset_of!(Node, body));
+
+    #[cfg(target_pointer_width = "64")]
+    {
+        assert!(size_of::<Children>() == 32);
+        assert!(align_of::<Children>() == 8);
+        assert!(size_of::<Common>() == 56);
+        assert!(offset_of!(Common, start) == 0);
+        assert!(offset_of!(Common, stop) == 8);
+        assert!(offset_of!(Common, children) == 16);
+        assert!(offset_of!(Common, parent) == 48);
+        assert!(size_of::<Base>() == 56);
+        assert!(size_of::<NodeAllocLayout<Node, Base>>() == 64);
+        assert!(size_of::<EmptyContextAll<'static, 'static>>() == 64);
+        assert!(size_of::<Leaf>() == 8);
+        assert!(align_of::<Leaf>() == 8);
+        assert!(size_of::<NodeAllocLayout<Node, Leaf>>() == 16);
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    {
+        assert!(size_of::<Children>() == 24);
+        assert!(align_of::<Children>() == 4);
+        assert!(size_of::<Common>() == 40);
+        assert!(offset_of!(Common, start) == 0);
+        assert!(offset_of!(Common, stop) == 4);
+        assert!(offset_of!(Common, children) == 8);
+        assert!(offset_of!(Common, parent) == 32);
+        assert!(size_of::<Base>() == 40);
+        assert!(size_of::<NodeAllocLayout<Node, Base>>() == 48);
+        assert!(size_of::<EmptyContextAll<'static, 'static>>() == 48);
+        assert!(size_of::<Leaf>() == 4);
+        assert!(align_of::<Leaf>() == 4);
+        assert!(size_of::<NodeAllocLayout<Node, Leaf>>() == 16);
+    }
 };
 
 #[derive(Debug)]
@@ -1720,14 +1817,29 @@ mod tests {
             BaseParserRuleContext<'i, 'a, EmptyCustomRuleContext<'i, 'a>, EmptyNodeKind>;
         type Node<'i, 'a> = TreeNode<'i, 'a, EmptyNodeKind>;
 
-        assert_eq!(size_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 32);
-        assert_eq!(align_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 8);
-        assert_eq!(size_of::<Common<'_, '_>>(), 56);
-        assert_eq!(size_of::<Base<'_, '_>>(), 56);
-        assert_eq!(
-            size_of::<crate::arena::NodeAllocLayout<Node<'_, '_>, Base<'_, '_>>>(),
-            64
-        );
+        #[cfg(target_pointer_width = "64")]
+        {
+            assert_eq!(size_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 32);
+            assert_eq!(align_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 8);
+            assert_eq!(size_of::<Common<'_, '_>>(), 56);
+            assert_eq!(size_of::<Base<'_, '_>>(), 56);
+            assert_eq!(
+                size_of::<crate::arena::NodeAllocLayout<Node<'_, '_>, Base<'_, '_>>>(),
+                64
+            );
+        }
+
+        #[cfg(target_pointer_width = "32")]
+        {
+            assert_eq!(size_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 24);
+            assert_eq!(align_of::<NodeChildren<'_, '_, EmptyNodeKind>>(), 4);
+            assert_eq!(size_of::<Common<'_, '_>>(), 40);
+            assert_eq!(size_of::<Base<'_, '_>>(), 40);
+            assert_eq!(
+                size_of::<crate::arena::NodeAllocLayout<Node<'_, '_>, Base<'_, '_>>>(),
+                48
+            );
+        }
 
         assert_eq!(
             offset_of!(Common<'_, '_>, start),
@@ -1753,9 +1865,29 @@ mod tests {
             Error(Base<'i, 'a>),
         }
 
-        assert_eq!(size_of::<LabeledAll<'_, '_>>(), 64);
+        assert_eq!(
+            size_of::<LabeledAll<'_, '_>>(),
+            size_of::<Node<'_, '_>>() + size_of::<Base<'_, '_>>()
+        );
         assert_eq!(align_of::<LabeledAll<'_, '_>>(), 8);
         assert_eq!(offset_of!(Node<'_, '_>, body), 8);
+
+        Arena::with(|arena| {
+            let node =
+                BaseParserRuleContext::create(arena, None, 42, EmptyCustomRuleContext(PhantomData))
+                    .expect("create node");
+            assert_eq!(node.node_tag(), EmptyNodeKind::EmptyContext);
+            assert_eq!(node.get_invoking_state(), 42);
+            let ctx = node
+                .as_rule_context::<BaseParserRuleContext<EmptyCustomRuleContext, EmptyNodeKind>>()
+                .expect("cast rule context");
+            assert_eq!(
+                ptr::from_ref(ctx) as usize - ptr::from_ref(node) as usize,
+                offset_of!(Node<'_, '_>, body)
+            );
+            assert!(ctx.start.is_none());
+            assert!(ctx.stop.is_none());
+        });
     }
 
     #[test]
@@ -1812,24 +1944,25 @@ mod tests {
             assert!(children.get(MAX_INLINE_CHILDREN).is_none());
 
             children.truncate(10);
-            assert_eq!(children.len(), 3);
+            assert_eq!(children.len(), MAX_INLINE_CHILDREN);
             children.pop();
-            assert_eq!(children.len(), 2);
+            assert_eq!(children.len(), MAX_INLINE_CHILDREN - 1);
             children.truncate(1);
             assert_eq!(children.len(), 1);
             assert_eq!(children.cap, 0);
             assert!(ptr::eq(children.get(0).unwrap(), nodes[0]));
 
-            children.push(nodes[1], arena);
-            children.push(nodes[2], arena);
+            for &node in &nodes[1..MAX_INLINE_CHILDREN] {
+                children.push(node, arena);
+            }
             assert_eq!(children.cap, 0);
-            assert_eq!(children.len(), 3);
+            assert_eq!(children.len(), MAX_INLINE_CHILDREN);
 
-            children.push(nodes[3], arena);
+            children.push(nodes[MAX_INLINE_CHILDREN], arena);
             assert_eq!(children.cap as usize, INITIAL_SPILL_CAPACITY);
-            assert_eq!(children.len(), 4);
+            assert_eq!(children.len(), MAX_INLINE_CHILDREN + 1);
 
-            for &node in &nodes[4..INITIAL_SPILL_CAPACITY] {
+            for &node in &nodes[(MAX_INLINE_CHILDREN + 1)..INITIAL_SPILL_CAPACITY] {
                 children.push(node, arena);
                 assert_eq!(children.cap as usize, INITIAL_SPILL_CAPACITY);
             }

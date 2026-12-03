@@ -867,7 +867,7 @@ where
 		        {
 		        recog.base.set_state(41);
 		        _la = recog.base.input.la(1);
-		        if { !((((_la) & !0x3f) == 0 && ((1usize << _la) & 224) != 0)) } {
+		        if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 224) != 0)) } {
 		        	recog.err_handler.recover_inline(&mut recog.base)?;
 		        }
 		        else {
