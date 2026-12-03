@@ -1,10 +1,10 @@
-// Generated from VisitorBasic.g4 by dbt-antlr 0.14
+// Generated from VisitorBasic.g4 by dbt-antlr 0.15
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
 use super::visitorbasiclistener::*;
 use super::visitorbasicvisitor::*;
 
-dbt_antlr_runtime::check_version!("0","14");
+dbt_antlr_runtime::check_version!("0","15");
 pub const VisitorBasic_A:i32=1;
 pub const VisitorBasic_EOF:i32=EOF;
 pub const RULE_s:usize = 0;
