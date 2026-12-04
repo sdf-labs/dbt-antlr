@@ -711,7 +711,39 @@ macro_rules! impl_deref {
 pub const STACKER_RED_ZONE_BYTES: usize = 64 * 1024;
 pub const STACKER_GROWTH_BYTES: usize = 1024 * 1024;
 
-#[cfg(feature = "stacker")]
+#[cfg(all(feature = "stacker", not(target_family = "wasm")))]
+#[cold]
+#[inline(never)]
+fn grow_rule_stack(
+    f: &mut dyn FnMut() -> Result<(), errors::ANTLRError>,
+) -> Result<(), errors::ANTLRError> {
+    stacker::grow(STACKER_GROWTH_BYTES, f)
+}
+
+#[cfg(all(feature = "stacker", not(target_family = "wasm")))]
+#[inline]
+#[doc(hidden)]
+pub fn run_rule_body<F: FnOnce() -> Result<(), errors::ANTLRError>>(
+    f: F,
+) -> Result<(), errors::ANTLRError> {
+    if stacker::remaining_stack().is_some_and(|rem| rem >= STACKER_RED_ZONE_BYTES) {
+        f()
+    } else {
+        let mut f = Some(f);
+        grow_rule_stack(&mut || f.take().unwrap()())
+    }
+}
+
+#[cfg(not(all(feature = "stacker", not(target_family = "wasm"))))]
+#[inline(always)]
+#[doc(hidden)]
+pub fn run_rule_body<F: FnOnce() -> Result<(), errors::ANTLRError>>(
+    f: F,
+) -> Result<(), errors::ANTLRError> {
+    f()
+}
+
+#[cfg(all(feature = "stacker", not(target_family = "wasm")))]
 #[macro_export]
 macro_rules! maybe_grow_stack {
     ($body:block) => {
@@ -722,7 +754,7 @@ macro_rules! maybe_grow_stack {
         )
     };
 }
-#[cfg(not(feature = "stacker"))]
+#[cfg(not(all(feature = "stacker", not(target_family = "wasm"))))]
 #[macro_export]
 macro_rules! maybe_grow_stack {
     ($body:block) => {
@@ -1068,17 +1100,18 @@ macro_rules! impl_ctx {
 macro_rules! parse_rule {
 
     (catch rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
-        $crate::maybe_grow_stack!({
+        {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             let $parentstate = $recog.base.get_state();
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
-                $body
-                ::std::result::Result::Ok(())
-            })();
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
+                $crate::run_rule_body(|| {
+                    $body
+                    ::std::result::Result::Ok(())
+                });
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1091,18 +1124,19 @@ macro_rules! parse_rule {
                 .base
                 .unroll_recursion_context($parentctx)
                 .map(|ctx| unsafe { ctx.as_rule_context_unchecked() })
-        })
+        }
     };
 
     (catch $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
-        $crate::maybe_grow_stack!({
+        {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
-                $body
-                ::std::result::Result::Ok(())
-            })();
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
+                $crate::run_rule_body(|| {
+                    $body
+                    ::std::result::Result::Ok(())
+                });
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1115,21 +1149,22 @@ macro_rules! parse_rule {
                 .base
                 .exit_rule()
                 .map(|ctx| unsafe { ctx.as_rule_context_unchecked() })
-        })
+        }
     };
 
     (rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block) => {
-        $crate::maybe_grow_stack!({
+        {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             let $parentstate = $recog.base.get_state();
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
-                $body
-                ::std::result::Result::Ok(())
-            })();
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
+                $crate::run_rule_body(|| {
+                    $body
+                    ::std::result::Result::Ok(())
+                });
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1137,18 +1172,19 @@ macro_rules! parse_rule {
                 .base
                 .unroll_recursion_context($parentctx)
                 .map(|ctx| unsafe { ctx.as_rule_context_unchecked() })
-        })
+        }
     };
 
     ($recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block) => {
-        $crate::maybe_grow_stack!({
+        {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
-                $body
-                ::std::result::Result::Ok(())
-            })();
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
+                $crate::run_rule_body(|| {
+                    $body
+                    ::std::result::Result::Ok(())
+                });
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1156,7 +1192,7 @@ macro_rules! parse_rule {
                 .base
                 .exit_rule()
                 .map(|ctx| unsafe { ctx.as_rule_context_unchecked() })
-        })
+        }
     };
 }
 
@@ -1375,4 +1411,116 @@ macro_rules! impl_lexer_recog {
             }
         }
     };
+}
+
+#[cfg(all(test, feature = "stacker"))]
+mod stacker_tests {
+    use std::cell::Cell;
+
+    use crate::errors::ANTLRError;
+    use crate::run_rule_body;
+
+    struct DropCounter<'a>(&'a Cell<usize>);
+
+    impl Drop for DropCounter<'_> {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    #[test]
+    fn run_rule_body_ok_err_and_drop() {
+        let drops = Cell::new(0);
+        let guard = DropCounter(&drops);
+
+        let res = run_rule_body(|| {
+            let _moved = guard;
+            Ok(())
+        });
+        assert!(res.is_ok());
+        assert_eq!(drops.get(), 1);
+
+        let drops = Cell::new(0);
+        let guard = DropCounter(&drops);
+        let err = run_rule_body(|| {
+            let _moved = guard;
+            Err(ANTLRError::custom_error(String::from("boom")))
+        });
+        assert!(err.is_err());
+        assert_eq!(drops.get(), 1);
+    }
+
+    #[cfg(panic = "unwind")]
+    #[test]
+    fn run_rule_body_panic_drops_captures_once() {
+        use std::panic::{self, AssertUnwindSafe};
+
+        let drops = Cell::new(0);
+        let guard = DropCounter(&drops);
+        let res = panic::catch_unwind(AssertUnwindSafe(|| {
+            let _ = run_rule_body(|| {
+                let _moved = guard;
+                panic!("rule panic");
+            });
+        }));
+        assert!(res.is_err());
+        assert_eq!(drops.get(), 1);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn grow_rule_stack_direct_ok_err_and_panic() {
+        use crate::grow_rule_stack;
+
+        let mut called = false;
+        let ok = grow_rule_stack(&mut || {
+            called = true;
+            Ok(())
+        });
+        assert!(ok.is_ok());
+        assert!(called);
+
+        let err = grow_rule_stack(&mut || Err(ANTLRError::custom_error(String::from("err"))));
+        assert!(err.is_err());
+
+        #[cfg(panic = "unwind")]
+        {
+            use std::panic::{self, AssertUnwindSafe};
+
+            let drops = Cell::new(0_usize);
+            let res = panic::catch_unwind(AssertUnwindSafe(|| {
+                let _ = grow_rule_stack(&mut || {
+                    let _guard = DropCounter(&drops);
+                    panic!("grown stack panic");
+                });
+            }));
+            assert!(res.is_err());
+            assert_eq!(drops.get(), 1);
+        }
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn run_rule_body_deep_recursion_switches_stack() {
+        fn recurse(depth: usize, acc: &mut usize) -> Result<(), ANTLRError> {
+            let pad = std::hint::black_box([depth as u8; 4096]);
+            std::hint::black_box(pad[0]);
+            if depth == 0 {
+                Ok(())
+            } else {
+                *acc += 1;
+                run_rule_body(|| recurse(depth - 1, acc))
+            }
+        }
+
+        let handle = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                let mut acc = 0;
+                recurse(500, &mut acc).unwrap();
+                acc
+            })
+            .unwrap();
+        assert_eq!(handle.join().unwrap(), 500);
+    }
 }
