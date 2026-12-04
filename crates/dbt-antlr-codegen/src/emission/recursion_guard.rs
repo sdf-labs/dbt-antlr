@@ -7,7 +7,7 @@
 //! drops below `STACKER_RED_ZONE_BYTES`.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
-//! operates on the compiled parser call graph and optional static DFA tables:
+//! operates on `compiled.semantic.call_graph` and optional static DFA tables:
 //! it keeps every rule guarded if it contains opaque user code, breaks every
 //! cycle in the call graph, and bounds every unguarded call chain to at most
 //! [`MAX_UNGUARDED_RULE_FRAMES`] consecutive frames.
@@ -30,13 +30,15 @@ pub(crate) fn compute_recursion_guards(
     compiled: &CompiledParser,
     static_tables: Option<&StaticParserTables>,
 ) -> BTreeSet<RuleId> {
-    let callees = call_graph_with_descent(compiled, static_tables);
+    #[cfg(debug_assertions)]
+    verify_descent_edges_in_call_graph(compiled, static_tables);
+
     let force_guard = forced_guards(compiled, static_tables);
-    assign_guards_for_graph(&callees, &force_guard)
+    assign_guards_for_graph(&compiled.semantic.call_graph, &force_guard)
 }
 
 fn assign_guards_for_graph(
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    callees: &BTreeMap<RuleId, Vec<RuleId>>,
     force_guard: &BTreeSet<RuleId>,
 ) -> BTreeSet<RuleId> {
     let all_rules: Vec<RuleId> = callees.keys().copied().collect();
@@ -83,7 +85,7 @@ fn assign_guards_for_graph(
 
 fn assign_dag_node(
     rule: RuleId,
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    callees: &BTreeMap<RuleId, Vec<RuleId>>,
     force_guard: &BTreeSet<RuleId>,
     guarded: &mut BTreeSet<RuleId>,
     unguarded_depth: &mut BTreeMap<RuleId, usize>,
@@ -110,7 +112,7 @@ fn assign_dag_node(
 
 fn select_cycle_guards(
     component: &[RuleId],
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    callees: &BTreeMap<RuleId, Vec<RuleId>>,
     force_guard: &BTreeSet<RuleId>,
 ) -> (BTreeSet<RuleId>, Vec<RuleId>) {
     let mut fvs: BTreeSet<RuleId> = component
@@ -144,10 +146,7 @@ fn select_cycle_guards(
     }
 }
 
-fn pick_cycle_hub(
-    cyclic_sccs: &[Vec<RuleId>],
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
-) -> RuleId {
+fn pick_cycle_hub(cyclic_sccs: &[Vec<RuleId>], callees: &BTreeMap<RuleId, Vec<RuleId>>) -> RuleId {
     let mut best = None;
 
     for scc in cyclic_sccs {
@@ -181,7 +180,7 @@ fn pick_cycle_hub(
 
 fn build_subgraph(
     nodes: &[RuleId],
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    callees: &BTreeMap<RuleId, Vec<RuleId>>,
 ) -> DiGraph<RuleId, ()> {
     let mut graph = DiGraph::<RuleId, ()>::with_capacity(nodes.len(), nodes.len());
     let mut index_map = BTreeMap::new();
@@ -199,41 +198,6 @@ fn build_subgraph(
         }
     }
     graph
-}
-
-fn call_graph_with_descent(
-    compiled: &CompiledParser,
-    static_tables: Option<&StaticParserTables>,
-) -> BTreeMap<RuleId, BTreeSet<RuleId>> {
-    let mut callees: BTreeMap<RuleId, BTreeSet<RuleId>> = compiled
-        .semantic
-        .call_graph
-        .iter()
-        .map(|(&rule, targets)| (rule, targets.iter().copied().collect()))
-        .collect();
-
-    let Some(tables) = static_tables else {
-        return callees;
-    };
-
-    let rules = &compiled.semantic.unit.rules;
-    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
-        let Some(plan) = tables.descent(decision) else {
-            continue;
-        };
-        let Some(owner) = compiled.graph.states[state_idx].rule else {
-            continue;
-        };
-        let entry = callees.entry(owner).or_default();
-        for group in &plan.groups {
-            debug_assert!(group.rule < rules.len());
-            if let Some(target) = rules.get(group.rule) {
-                entry.insert(target.id);
-            }
-        }
-    }
-
-    callees
 }
 
 fn forced_guards(
@@ -365,9 +329,36 @@ fn decision_can_adaptive_predict(
 }
 
 #[cfg(debug_assertions)]
+fn verify_descent_edges_in_call_graph(
+    compiled: &CompiledParser,
+    static_tables: Option<&StaticParserTables>,
+) {
+    let Some(tables) = static_tables else {
+        return;
+    };
+    let rules = &compiled.semantic.unit.rules;
+    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
+        let Some(plan) = tables.descent(decision) else {
+            continue;
+        };
+        let Some(owner) = compiled.graph.states[state_idx].rule else {
+            continue;
+        };
+        let targets = &compiled.semantic.call_graph[&owner];
+        for group in &plan.groups {
+            let target = rules[group.rule].id;
+            debug_assert!(
+                targets.contains(&target),
+                "shared-descent target {target:?} missing from semantic call graph of {owner:?}"
+            );
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
 fn verify_invariants(
     guarded: &BTreeSet<RuleId>,
-    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    callees: &BTreeMap<RuleId, Vec<RuleId>>,
     force_guard: &BTreeSet<RuleId>,
 ) {
     let unguarded: Vec<RuleId> = callees
@@ -477,14 +468,18 @@ mod tests {
         RuleId::new(index)
     }
 
-    fn edges(n: u32, pairs: &[(u32, u32)]) -> BTreeMap<RuleId, BTreeSet<RuleId>> {
-        let mut callees: BTreeMap<RuleId, BTreeSet<RuleId>> =
-            (0..n).map(|i| (rule_id(i), BTreeSet::new())).collect();
+    fn edges(n: u32, pairs: &[(u32, u32)]) -> BTreeMap<RuleId, Vec<RuleId>> {
+        let mut callees: BTreeMap<RuleId, Vec<RuleId>> =
+            (0..n).map(|i| (rule_id(i), Vec::new())).collect();
         for &(from, to) in pairs {
             callees
                 .get_mut(&rule_id(from))
                 .expect("from rule exists")
-                .insert(rule_id(to));
+                .push(rule_id(to));
+        }
+        for targets in callees.values_mut() {
+            targets.sort_unstable();
+            targets.dedup();
         }
         callees
     }
@@ -623,7 +618,7 @@ mod tests {
     }
 
     #[test]
-    fn shared_descent_group_edge_is_included_in_call_graph() {
+    fn shared_descent_targets_are_already_in_semantic_call_graph() {
         let grammar = r#"
             grammar DescentChain;
             top : '(' expr ';' | '(' expr ',' ;
@@ -635,34 +630,8 @@ mod tests {
             ..OptimizationOptions::default()
         })
         .expect("hybrid static-parser-dfa plan");
-        let temp = TempGrammar::new("DescentChain", grammar);
-        let compilation = compiler::compile_with_plan(
-            LoadOptions {
-                roots: vec![temp.path.clone()],
-                library_directories: Vec::new(),
-            },
-            &plan,
-        )
-        .expect("compile DescentChain");
-        let (&parser_id, compiled) = compilation.parsers.iter().next().expect("parser");
-        let static_tables = compilation
-            .static_parser_tables(parser_id)
-            .expect("static parser tables");
-        let callees = call_graph_with_descent(compiled, Some(static_tables));
-        let rule_id_by_name = |name: &str| {
-            compiled
-                .semantic
-                .unit
-                .rules
-                .iter()
-                .find(|r| r.name == name)
-                .unwrap()
-                .id
-        };
-        let top = rule_id_by_name("top");
-        let expr = rule_id_by_name("expr");
-        let expr_index = compiled.semantic.recognizer.rule_numbers[&expr];
-        assert!(static_tables.shared_rules().any(|r| r == expr_index));
-        assert!(callees[&top].contains(&expr));
+        let guards = compile_and_guard("DescentChain", grammar, &plan);
+        assert!(!guards["top"]);
+        assert!(guards["expr"]);
     }
 }
