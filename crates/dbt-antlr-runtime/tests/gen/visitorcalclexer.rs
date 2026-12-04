@@ -1,8 +1,8 @@
-// Generated from VisitorCalc.g4 by dbt-antlr 0.15
+// Generated from VisitorCalc.g4 by dbt-antlr 0.16
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager as ATNSimulatorManager;
 
-dbt_antlr_runtime::check_version!("0","15");
+dbt_antlr_runtime::check_version!("0","16");
 pub const INT:i32=1; 
 pub const MUL:i32=2; 
 pub const DIV:i32=3; 

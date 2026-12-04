@@ -1,4 +1,4 @@
-# Generated from Labels.g4 by dbt-antlr 0.15
+# Generated from Labels.g4 by dbt-antlr 0.16
 """Typed parse trees and entry functions for the ``Labels`` grammar.
 
 Each entry function parses an input from one rule and returns a
