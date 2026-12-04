@@ -720,7 +720,7 @@ where
 		if let Some(_node) = self.base.resume_take(RULE_e)? {
 		    return Ok(_node.as_rule_context().unwrap());
 		}
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, EContext<TF::Tok>, RULE_e, 14, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, EContext<TF::Tok>, RULE_e, 14, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena EContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 14;
 		let mut _la: i32 = -1;

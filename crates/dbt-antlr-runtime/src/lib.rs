@@ -1096,23 +1096,27 @@ macro_rules! impl_ctx {
     };
 }
 
+#[doc(hidden)]
 #[macro_export]
-macro_rules! parse_rule {
-    (@body guarded $body:block) => {
+macro_rules! parse_rule_body {
+    (guarded, $body:block) => {
         $crate::run_rule_body(|| {
-            $body
+            $body;
             ::std::result::Result::Ok(())
         })
     };
-    (@body unguarded $body:block) => {{
+    (unguarded, $body:block) => {{
         #[allow(clippy::redundant_closure_call)]
         (|| {
-            $body
+            $body;
             ::std::result::Result::Ok(())
         })()
     }};
+}
 
-    (@emit $mode:ident; catch rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
+#[macro_export]
+macro_rules! parse_rule {
+    ($mode:ident catch rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
@@ -1121,7 +1125,7 @@ macro_rules! parse_rule {
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule!(@body $mode $body);
+                $crate::parse_rule_body!($mode, $body);
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1137,13 +1141,13 @@ macro_rules! parse_rule {
         }
     };
 
-    (@emit $mode:ident; catch $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
+    ($mode:ident catch $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule!(@body $mode $body);
+                $crate::parse_rule_body!($mode, $body);
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1159,7 +1163,7 @@ macro_rules! parse_rule {
         }
     };
 
-    (@emit $mode:ident; rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block) => {
+    ($mode:ident rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
@@ -1168,7 +1172,7 @@ macro_rules! parse_rule {
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule!(@body $mode $body);
+                $crate::parse_rule_body!($mode, $body);
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1179,13 +1183,13 @@ macro_rules! parse_rule {
         }
     };
 
-    (@emit $mode:ident; $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block) => {
+    ($mode:ident $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $body:block) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule!(@body $mode $body);
+                $crate::parse_rule_body!($mode, $body);
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1194,32 +1198,6 @@ macro_rules! parse_rule {
                 .exit_rule()
                 .map(|ctx| unsafe { ctx.as_rule_context_unchecked() })
         }
-    };
-
-    (unguarded catch rec $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit unguarded; catch rec $recog = $($tt)*)
-    };
-    (unguarded catch $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit unguarded; catch $recog = $($tt)*)
-    };
-    (unguarded rec $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit unguarded; rec $recog = $($tt)*)
-    };
-    (unguarded $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit unguarded; $recog = $($tt)*)
-    };
-
-    (catch rec $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit guarded; catch rec $recog = $($tt)*)
-    };
-    (catch $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit guarded; catch $recog = $($tt)*)
-    };
-    (rec $recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit guarded; rec $recog = $($tt)*)
-    };
-    ($recog:ident = $($tt:tt)*) => {
-        $crate::parse_rule!(@emit guarded; $recog = $($tt)*)
     };
 }
 
@@ -1692,7 +1670,7 @@ mod parse_rule_tests {
         }
 
         fn plain_guarded(&mut self) -> Result<usize, ANTLRError> {
-            crate::parse_rule!(recog = self, _parentctx, MockCtx, 4, 14, |_parentctx| Ok::<_, ANTLRError>(MockCtx(6)); {
+            crate::parse_rule!(guarded recog = self, _parentctx, MockCtx, 4, 14, |_parentctx| Ok::<_, ANTLRError>(MockCtx(6)); {
                 let _ = recog.base.get_state();
             })
         }

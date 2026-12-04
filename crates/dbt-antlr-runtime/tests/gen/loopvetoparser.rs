@@ -238,7 +238,7 @@ where
 	}
 
 	fn send_rec(&mut self, _p: i32) -> Result<&'arena SendContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, SendContext<TF::Tok>, RULE_send, 2, |_parentctx| SendContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, SendContext<TF::Tok>, RULE_send, 2, |_parentctx| SendContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena SendContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
 		let mut _la: i32 = -1;

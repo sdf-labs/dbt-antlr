@@ -442,7 +442,7 @@ where
 	{{ "" }}{% if currentRule.modifiers %}{% for f in currentRule.modifiers %}{{ f }} {% endfor %}{% else %}pub {% endif %}fn {{ currentRule.escapedName }}(&mut self,{% for a in args %}{{ Decl(a, parser) }}{{ "," if not loop.last }}{% endfor %}) -> Result<&'arena {{ currentRule.ctxType }}All<'input, 'arena, TF::Tok>, ANTLRError> {
 {% if currentRule.resumeTarget %}{{ resumeTakeHook(currentRule) | st_indent("\t\t") }}
 {% endif %}
-        dbt_antlr_runtime::parse_rule!({% if not currentRule.stackGuard %}unguarded {% endif %}{% if exceptions or finallyAction %}catch {% endif %}recog = self, _parentctx, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); {
+        dbt_antlr_runtime::parse_rule!({% if currentRule.stackGuard %}guarded{% else %}unguarded{% endif %} {% if exceptions or finallyAction %}catch {% endif %}recog = self, _parentctx, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 {% if namedActions.init %}{{ Chunks(namedActions.init) | st_indent("\t\t") }}
 {% endif %}{% if locals %}{{ Decls(locals, parser) | st_indent("\t\t") }}
@@ -480,7 +480,7 @@ where
 	fn {{ currentRule.escapedName }}_rec(&mut self, _p: i32{% for a in args %}, {{ Decl(a, parser) }}{% endfor %}) -> Result<&'arena {{ currentRule.ctxType }}All<'input, 'arena, TF::Tok>, ANTLRError> {
 {% if currentRule.resumeTarget %}{{ resumeTakeHook(currentRule) | st_indent("\t\t") }}
 {% endif %}
-        dbt_antlr_runtime::parse_rule!({% if not currentRule.stackGuard %}unguarded {% endif %}{% if exceptions or finallyAction %}catch {% endif %}rec recog = self, _parentctx, _parentState, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); _p; {
+        dbt_antlr_runtime::parse_rule!({% if currentRule.stackGuard %}guarded{% else %}unguarded{% endif %} {% if exceptions or finallyAction %}catch {% endif %}rec recog = self, _parentctx, _parentState, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = {{ currentRule.startState }};
 {% if namedActions.init %}{{ Chunks(namedActions.init) | st_indent("\t\t") }}

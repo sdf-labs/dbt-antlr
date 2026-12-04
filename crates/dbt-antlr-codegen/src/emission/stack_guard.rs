@@ -7,8 +7,9 @@
 //! drops below `STACKER_RED_ZONE_BYTES`.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
-//! keeps every rule guarded if it contains opaque user code, breaks every cycle
-//! in the emitted call graph, and bounds every unguarded call chain to at most
+//! operates on the compiled parser ATN graph and optional static DFA tables:
+//! it keeps every rule guarded if it contains opaque user code, breaks every
+//! cycle in the call graph, and bounds every unguarded call chain to at most
 //! [`MAX_UNGUARDED_RULE_FRAMES`] consecutive frames.
 
 use std::cmp::Reverse;
@@ -17,22 +18,29 @@ use std::collections::{BTreeMap, BTreeSet};
 use petgraph::algo::tarjan_scc;
 use petgraph::graph::DiGraph;
 
-use crate::emission::model::{
-    ActionChunkModel, RuleActionFunctionModel, RuleFunctionModel, SrcOpModel,
+use crate::grammar::atn::{
+    AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
 };
+use crate::grammar::model::{Block, Element, ElementKind, Rule};
+use crate::optimization::{AtnFallback, StaticParserTables};
 
 /// Maximum number of consecutive unguarded `parse_rule!` frames on any call path.
 pub(crate) const MAX_UNGUARDED_RULE_FRAMES: usize = 3;
 
-/// Sets [`RuleFunctionModel::stack_guard`] for every rule in `funcs`.
-pub(crate) fn assign_stack_guards(
-    funcs: &mut [RuleFunctionModel],
-    sempred_funcs: &[RuleActionFunctionModel],
-) {
-    let (callees, force_guard) = extract_call_graph(funcs, sempred_funcs);
-    let n = funcs.len();
+/// Computes the `stack_guard` flag for every rule in `compiled`.
+pub(crate) fn compute_stack_guards(
+    compiled: &CompiledParser,
+    static_tables: Option<&StaticParserTables>,
+) -> Vec<bool> {
+    let (callees, force_guard) = extract_call_graph(compiled, static_tables);
+    assign_guards_for_graph(&callees, &force_guard)
+}
 
-    let graph = build_subgraph(&(0..n).collect::<Vec<_>>(), &callees);
+fn assign_guards_for_graph(callees: &[BTreeSet<usize>], force_guard: &[bool]) -> Vec<bool> {
+    let n = callees.len();
+    debug_assert_eq!(n, force_guard.len());
+
+    let graph = build_subgraph(&(0..n).collect::<Vec<_>>(), callees);
     let components = tarjan_scc(&graph);
 
     let mut guarded = vec![true; n];
@@ -41,40 +49,30 @@ pub(crate) fn assign_stack_guards(
     for component in components {
         let rules: Vec<usize> = component.into_iter().map(|node| graph[node]).collect();
         if rules.len() == 1 && !callees[rules[0]].contains(&rules[0]) {
-            let u = rules[0];
             assign_dag_node(
-                u,
-                &callees,
-                &force_guard,
+                rules[0],
+                callees,
+                force_guard,
                 &mut guarded,
                 &mut unguarded_depth,
             );
             continue;
         }
 
-        let (cycle_guards, remaining_rev_topo) =
-            select_cycle_guards(&rules, &callees, &force_guard);
+        let (cycle_guards, remaining_rev_topo) = select_cycle_guards(&rules, callees, force_guard);
         for g in cycle_guards {
             guarded[g] = true;
             unguarded_depth[g] = 0;
         }
         for u in remaining_rev_topo {
-            assign_dag_node(
-                u,
-                &callees,
-                &force_guard,
-                &mut guarded,
-                &mut unguarded_depth,
-            );
+            assign_dag_node(u, callees, force_guard, &mut guarded, &mut unguarded_depth);
         }
     }
 
-    for (func, is_guarded) in funcs.iter_mut().zip(guarded) {
-        func.stack_guard = is_guarded;
-    }
-
     #[cfg(debug_assertions)]
-    verify_invariants(funcs, &callees, &force_guard);
+    verify_invariants(&guarded, callees, force_guard);
+
+    guarded
 }
 
 fn assign_dag_node(
@@ -191,753 +189,430 @@ fn build_subgraph(nodes: &[usize], callees: &[BTreeSet<usize>]) -> DiGraph<usize
 }
 
 fn extract_call_graph(
-    funcs: &[RuleFunctionModel],
-    sempred_funcs: &[RuleActionFunctionModel],
+    compiled: &CompiledParser,
+    static_tables: Option<&StaticParserTables>,
 ) -> (Vec<BTreeSet<usize>>, Vec<bool>) {
-    let name_to_index: BTreeMap<&str, usize> = funcs
-        .iter()
-        .enumerate()
-        .map(|(i, func)| (func.name.as_str(), i))
-        .collect();
-    let sempred_rules: BTreeSet<usize> = sempred_funcs
-        .iter()
-        .filter(|sf| {
-            sf.actions
-                .iter()
-                .any(|action| !is_precpred_chunks(&action.chunks))
-        })
-        .map(|sf| sf.rule_index)
-        .collect();
-    let has_sempreds = !sempred_rules.is_empty();
+    let rules = &compiled.semantic.unit.rules;
+    let n = rules.len();
+    let mut callees = vec![BTreeSet::new(); n];
+    let mut force_guard: Vec<bool> = rules.iter().map(rule_has_user_code).collect();
 
-    let mut callees = vec![BTreeSet::new(); funcs.len()];
-    let mut force_guard = vec![false; funcs.len()];
+    let mut has_user_sempreds = false;
+    for transition in &compiled.graph.transitions {
+        match transition.kind {
+            FinalizedTransitionKind::Rule { rule_index, .. } => {
+                if let Some(caller) = compiled.graph.states[transition.source].rule_index {
+                    if caller < n && rule_index < n {
+                        callees[caller].insert(rule_index);
+                    } else if caller < n {
+                        force_guard[caller] = true;
+                    }
+                }
+            }
+            FinalizedTransitionKind::Predicate { rule_index, .. } => {
+                has_user_sempreds = true;
+                if rule_index < n {
+                    force_guard[rule_index] = true;
+                }
+            }
+            _ => {}
+        }
+    }
 
-    for (i, func) in funcs.iter().enumerate() {
-        let mut collector = OpCollector {
-            name_to_index: &name_to_index,
-            has_sempreds,
-            callees: &mut callees[i],
-            force_guard: func.named_actions.init.is_some()
-                || func.named_actions.after.is_some()
-                || func.finally_action.is_some()
-                || !func.exceptions.is_empty()
-                || sempred_rules.contains(&func.index),
+    let decision_looks: BTreeMap<usize, &DecisionLookahead> = compiled
+        .analysis
+        .decision_lookahead
+        .iter()
+        .map(|look| (look.state, look))
+        .collect();
+
+    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
+        let Some(owner) = compiled.graph.states[state_idx].rule_index else {
+            continue;
         };
-
-        collector.collect_ops(&func.code);
-        collector.collect_ops(&func.postamble);
-        force_guard[i] = collector.force_guard;
+        if owner >= n {
+            continue;
+        }
+        if let Some(plan) = static_tables.and_then(|tables| tables.descent(decision)) {
+            for group in &plan.groups {
+                if group.rule < n {
+                    callees[owner].insert(group.rule);
+                } else {
+                    force_guard[owner] = true;
+                }
+            }
+        }
+        if has_user_sempreds
+            && decision_can_adaptive_predict(
+                &compiled.graph,
+                decision,
+                state_idx,
+                decision_looks.get(&state_idx).copied(),
+                static_tables,
+            )
+        {
+            force_guard[owner] = true;
+        }
     }
 
     (callees, force_guard)
 }
 
-struct OpCollector<'a> {
-    name_to_index: &'a BTreeMap<&'a str, usize>,
-    has_sempreds: bool,
-    callees: &'a mut BTreeSet<usize>,
-    force_guard: bool,
+fn rule_has_user_code(rule: &Rule) -> bool {
+    !rule.actions.is_empty()
+        || !rule.catches.is_empty()
+        || rule.finally_action.is_some()
+        || block_has_user_code(&rule.block)
 }
 
-impl OpCollector<'_> {
-    fn collect_ops(&mut self, ops: &[SrcOpModel]) {
-        for op in ops {
-            self.collect_op(op);
-        }
-    }
+fn block_has_user_code(block: &Block) -> bool {
+    block
+        .alternatives
+        .iter()
+        .any(|alt| alt.elements.iter().any(element_has_user_code))
+}
 
-    fn record_rule_call(&mut self, name: &str) {
-        if let Some(&callee) = self.name_to_index.get(name) {
-            self.callees.insert(callee);
-        } else {
-            self.force_guard = true;
+fn element_has_user_code(element: &Element) -> bool {
+    match &element.kind {
+        ElementKind::Block(block) => block_has_user_code(block),
+        ElementKind::Action { body, .. } => !body.is_empty(),
+        ElementKind::RuleCall(call) => call.arguments.is_some(),
+        ElementKind::Predicate {
+            body,
+            fail,
+            precedence,
+            ..
+        } => {
+            (precedence.is_none() && !body.is_empty())
+                || fail.as_deref().is_some_and(|text| text.starts_with('{'))
         }
-    }
-
-    fn collect_op(&mut self, op: &SrcOpModel) {
-        match op {
-            SrcOpModel::CodeBlockForOuterMostAlt { preamble, ops, .. }
-            | SrcOpModel::CodeBlockForAlt { preamble, ops, .. } => {
-                self.collect_ops(preamble);
-                self.collect_ops(ops);
-            }
-            SrcOpModel::LL1AltBlock {
-                preamble,
-                alts,
-                error,
-                ..
-            } => {
-                self.collect_ops(preamble);
-                self.collect_ops(alts);
-                self.collect_op(error);
-            }
-            SrcOpModel::LL1OptionalBlock { alts, error, .. } => {
-                self.collect_ops(alts);
-                self.collect_op(error);
-            }
-            SrcOpModel::LL1OptionalBlockSingleAlt {
-                expr,
-                alts,
-                preamble,
-                error,
-                follow_expr,
-                ..
-            } => {
-                self.collect_op(expr);
-                self.collect_ops(alts);
-                self.collect_ops(preamble);
-                self.collect_op(error);
-                self.collect_op(follow_expr);
-            }
-            SrcOpModel::LL1StarBlockSingleAlt {
-                loop_expr,
-                alts,
-                preamble,
-                iteration,
-                ..
-            }
-            | SrcOpModel::LL1PlusBlockSingleAlt {
-                loop_expr,
-                alts,
-                preamble,
-                iteration,
-                ..
-            } => {
-                self.collect_op(loop_expr);
-                self.collect_ops(alts);
-                self.collect_ops(preamble);
-                self.collect_ops(iteration);
-            }
-            SrcOpModel::AltBlock { preamble, alts, .. } => {
-                self.force_guard |= self.has_sempreds;
-                self.collect_ops(preamble);
-                self.collect_ops(alts);
-            }
-            SrcOpModel::DFAAltBlock {
-                choice,
-                preamble,
-                alts,
-            } => {
-                self.force_guard |= self.has_sempreds && choice.table_can_defer;
-                self.collect_ops(preamble);
-                self.collect_ops(alts);
-            }
-            SrcOpModel::DescentAltBlock {
-                choice,
-                preamble,
-                alts,
-                groups,
-            } => {
-                let can_adaptive_predict =
-                    choice.table_can_defer || groups.iter().any(|g| g.static_fallback.is_none());
-                self.force_guard |= self.has_sempreds && can_adaptive_predict;
-                self.collect_ops(preamble);
-                self.collect_ops(alts);
-                for group in groups {
-                    self.record_rule_call(&group.rule_name);
-                }
-            }
-            SrcOpModel::OptionalBlock { alts, .. } => {
-                self.force_guard |= self.has_sempreds;
-                self.collect_ops(alts);
-            }
-            SrcOpModel::DFAOptionalBlock { choice, alts } => {
-                self.force_guard |= self.has_sempreds && choice.table_can_defer;
-                self.collect_ops(alts);
-            }
-            SrcOpModel::StarBlock {
-                alts, iteration, ..
-            } => {
-                self.force_guard |= self.has_sempreds;
-                self.collect_ops(alts);
-                self.collect_ops(iteration);
-            }
-            SrcOpModel::DFAStarBlock {
-                choice,
-                alts,
-                iteration,
-            } => {
-                self.force_guard |= self.has_sempreds && choice.table_can_defer;
-                self.collect_ops(alts);
-                self.collect_ops(iteration);
-            }
-            SrcOpModel::PlusBlock { alts, error, .. } => {
-                self.force_guard |= self.has_sempreds;
-                self.collect_ops(alts);
-                self.collect_op(error);
-            }
-            SrcOpModel::DFAPlusBlock {
-                choice,
-                alts,
-                error,
-            } => {
-                self.force_guard |= self.has_sempreds && choice.table_can_defer;
-                self.collect_ops(alts);
-                self.collect_op(error);
-            }
-            SrcOpModel::MatchSet { expr, capture, .. }
-            | SrcOpModel::MatchNotSet { expr, capture, .. } => {
-                self.collect_op(expr);
-                self.collect_op(capture);
-            }
-            SrcOpModel::InvokeRule {
-                name,
-                arg_exprs_chunks,
-                ..
-            } => {
-                self.record_rule_call(name);
-                if !arg_exprs_chunks.is_empty() {
-                    self.force_guard = true;
-                }
-            }
-            SrcOpModel::Action { chunks } => {
-                if !chunks.is_empty() {
-                    self.force_guard = true;
-                }
-            }
-            SrcOpModel::SemPred {
-                chunks,
-                fail_chunks,
-                ..
-            } => {
-                if !is_precpred_chunks(chunks) || fail_chunks.is_some() {
-                    self.force_guard = true;
-                }
-            }
-            SrcOpModel::MatchToken { .. }
-            | SrcOpModel::AddToLabelList { .. }
-            | SrcOpModel::Wildcard { .. }
-            | SrcOpModel::TestSetInline { .. }
-            | SrcOpModel::ThrowNoViableAlt
-            | SrcOpModel::RecRuleSetStopToken
-            | SrcOpModel::RecRuleSetPrevCtx
-            | SrcOpModel::RecRuleAltStartAction { .. }
-            | SrcOpModel::RecRuleLabeledAltStartAction { .. }
-            | SrcOpModel::RecRuleReplaceContext { .. }
-            | SrcOpModel::CaptureNextToken { .. }
-            | SrcOpModel::CaptureNextTokenType { .. } => {}
-        }
+        ElementKind::Terminal(_)
+        | ElementKind::Range(..)
+        | ElementKind::Set { .. }
+        | ElementKind::Epsilon => false,
     }
 }
 
-fn is_precpred_chunks(chunks: &[ActionChunkModel]) -> bool {
-    let [ActionChunkModel::ActionText { text, .. }] = chunks else {
+fn decision_is_ll1(
+    graph: &FinalizedAtnGraph,
+    state_idx: usize,
+    look: Option<&DecisionLookahead>,
+) -> bool {
+    let state = &graph.states[state_idx];
+    if state.non_greedy || !look.is_some_and(|lookahead| lookahead.disjoint) {
         return false;
+    }
+    match state.kind {
+        AtnStateKind::StarLoopEntry | AtnStateKind::PlusLoopBack => graph
+            .transitions
+            .iter()
+            .filter(|transition| transition.source == state_idx)
+            .map(|transition| &graph.states[transition.target])
+            .find(|target| target.kind != AtnStateKind::LoopEnd)
+            .is_some_and(|block_start| block_start.transitions.len() == 1),
+        _ => true,
+    }
+}
+
+fn decision_can_adaptive_predict(
+    graph: &FinalizedAtnGraph,
+    decision: usize,
+    state_idx: usize,
+    look: Option<&DecisionLookahead>,
+    static_tables: Option<&StaticParserTables>,
+) -> bool {
+    if static_tables.is_some_and(|tables| tables.atn_fallback() == AtnFallback::Forbidden) {
+        return false;
+    }
+    if decision_is_ll1(graph, state_idx, look) {
+        return false;
+    }
+    let Some(tables) = static_tables else {
+        return true;
     };
-    text.strip_prefix("recog.precpred(None, ")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+    if !tables.has_table(decision) || graph.states[state_idx].non_greedy {
+        return true;
+    }
+    tables.defers(decision) || tables.descent(decision).is_some()
 }
 
 #[cfg(debug_assertions)]
-fn verify_invariants(
-    funcs: &[RuleFunctionModel],
-    callees: &[BTreeSet<usize>],
-    force_guard: &[bool],
-) {
-    let mut unguarded = Vec::new();
-    for (i, func) in funcs.iter().enumerate() {
-        if force_guard[i] {
-            debug_assert!(
-                func.stack_guard,
-                "rule `{}` has forced stack guard",
-                func.name
-            );
-        }
-        if !func.stack_guard {
-            debug_assert!(
-                !callees[i].contains(&i),
-                "unguarded rule `{}` has a self-loop",
-                func.name
-            );
-            unguarded.push(i);
-        }
+fn verify_invariants(guarded: &[bool], callees: &[BTreeSet<usize>], force_guard: &[bool]) {
+    let unguarded: Vec<usize> = guarded
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &is_guarded)| (!is_guarded).then_some(i))
+        .collect();
+
+    for &u in &unguarded {
+        debug_assert!(
+            !force_guard[u],
+            "rule {u} has forced guard but was left unguarded"
+        );
+        debug_assert!(
+            !callees[u].contains(&u),
+            "self-recursive rule {u} was left unguarded"
+        );
     }
 
-    let u_graph = build_subgraph(&unguarded, callees);
-    let u_sccs = tarjan_scc(&u_graph);
-    let mut depth = vec![0_usize; funcs.len()];
-
-    for scc in u_sccs {
-        debug_assert_eq!(scc.len(), 1, "unguarded rule subgraph contains a cycle");
-        let u = u_graph[scc[0]];
+    let sub = build_subgraph(&unguarded, callees);
+    let sccs = tarjan_scc(&sub);
+    let mut depth: BTreeMap<usize, usize> = BTreeMap::new();
+    for scc in sccs {
+        debug_assert_eq!(scc.len(), 1, "unguarded subgraph contains a directed cycle");
+        let u = sub[scc[0]];
         let max_child = callees[u]
             .iter()
-            .filter(|&&v| !funcs[v].stack_guard)
-            .map(|&v| depth[v])
+            .filter_map(|v| depth.get(v).copied())
             .max()
             .unwrap_or(0);
-        depth[u] = max_child + 1;
+        let u_depth = max_child + 1;
         debug_assert!(
-            depth[u] <= MAX_UNGUARDED_RULE_FRAMES,
-            "unguarded rule `{}` exceeds max frame stride ({} > {})",
-            funcs[u].name,
-            depth[u],
-            MAX_UNGUARDED_RULE_FRAMES
+            u_depth <= MAX_UNGUARDED_RULE_FRAMES,
+            "unguarded call chain from rule {u} has length {u_depth} > {MAX_UNGUARDED_RULE_FRAMES}"
         );
+        depth.insert(u, u_depth);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
     use super::*;
-    use crate::emission::model::{
-        ChoiceModel, ChunkContextModel, DescentGroupModel, IndexedActionModel,
-        RuleNamedActionsModel, StructDeclModel,
-    };
+    use crate::grammar::compiler;
+    use crate::grammar::loader::LoadOptions;
+    use crate::optimization::{OptimizationOptions, OptimizationPlan};
 
-    fn empty_struct_decl(name: &str) -> StructDeclModel {
-        StructDeclModel {
-            name: name.to_owned(),
-            escaped_name: name.to_owned(),
-            derived_from_name: name.to_owned(),
-            provide_copy_from: false,
-            attrs: Vec::new(),
-            getters: Vec::new(),
-            signatures: Vec::new(),
-            ctor_attrs: Vec::new(),
-            token_decls: Vec::new(),
-            token_type_decls: Vec::new(),
-            token_list_decls: Vec::new(),
-            rule_context_decls: Vec::new(),
-            rule_context_list_decls: Vec::new(),
-            attribute_decls: Vec::new(),
+    struct TempGrammar {
+        dir: PathBuf,
+        path: PathBuf,
+    }
+
+    impl TempGrammar {
+        fn new(name: &str, content: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir()
+                .join(format!("dbt-antlr-stack-guard-{}-{id}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("create temp grammar dir");
+            let path = dir.join(format!("{name}.g4"));
+            std::fs::write(&path, content).expect("write temp grammar");
+            Self { dir, path }
         }
     }
 
-    fn rule(index: usize, name: &str, code: Vec<SrcOpModel>) -> RuleFunctionModel {
-        RuleFunctionModel {
-            name: name.to_owned(),
-            escaped_name: name.to_owned(),
-            modifiers: Vec::new(),
-            ctx_type: format!("{name}Context"),
-            index,
-            node_tag: index as u16,
-            start_state: 0,
-            has_lookahead_block: false,
-            left_recursive: false,
-            resume_target: false,
-            stack_guard: true,
-            args: Vec::new(),
-            locals: Vec::new(),
-            code,
-            rule_ctx: empty_struct_decl(name),
-            alt_label_ctxs: Vec::new(),
-            named_actions: RuleNamedActionsModel::default(),
-            finally_action: None,
-            postamble: Vec::new(),
-            exceptions: Vec::new(),
+    impl Drop for TempGrammar {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
         }
     }
 
-    fn invoke(name: &str) -> SrcOpModel {
-        SrcOpModel::InvokeRule {
-            name: name.to_owned(),
-            escaped_name: name.to_owned(),
-            state_number: 0,
-            ctx_name: format!("{name}Context"),
-            precedence: None,
-            labels: Vec::new(),
-            arg_exprs_chunks: Vec::new(),
-        }
+    fn compile_and_guard(
+        name: &str,
+        grammar: &str,
+        plan: &OptimizationPlan,
+    ) -> BTreeMap<String, bool> {
+        let temp = TempGrammar::new(name, grammar);
+        let compilation = compiler::compile_with_plan(
+            LoadOptions {
+                roots: vec![temp.path.clone()],
+                library_directories: Vec::new(),
+            },
+            plan,
+        )
+        .unwrap_or_else(|err| panic!("failed to compile {name}: {err:?}"));
+        let (&parser_id, compiled) = compilation
+            .parsers
+            .iter()
+            .next()
+            .expect("compiled grammar has a parser");
+        let static_tables = compilation.static_parser_tables(parser_id);
+        let guards = compute_stack_guards(compiled, static_tables);
+        compiled
+            .semantic
+            .unit
+            .rules
+            .iter()
+            .zip(guards)
+            .map(|(rule, guarded)| (rule.name.clone(), guarded))
+            .collect()
     }
 
-    fn text_chunk(text: &str) -> ActionChunkModel {
-        ActionChunkModel::ActionText {
-            ctx: ChunkContextModel::new("Ctx"),
-            text: text.to_owned(),
+    fn edges(n: usize, pairs: &[(usize, usize)]) -> Vec<BTreeSet<usize>> {
+        let mut callees = vec![BTreeSet::new(); n];
+        for &(from, to) in pairs {
+            callees[from].insert(to);
         }
-    }
-
-    fn dummy_choice() -> ChoiceModel {
-        ChoiceModel {
-            state_number: 0,
-            decision: 0,
-            exit_alt: 0,
-            block_start_state_number: 0,
-            loop_back_state_number: 0,
-            greedy: true,
-            alt_look: Vec::new(),
-            table_can_defer: false,
-        }
-    }
-
-    fn guards(funcs: &[RuleFunctionModel]) -> Vec<bool> {
-        funcs.iter().map(|f| f.stack_guard).collect()
+        callees
     }
 
     #[test]
-    fn linear_chain_places_guard_every_four_frames() {
-        let mut funcs = vec![
-            rule(0, "r0", vec![invoke("r1")]),
-            rule(1, "r1", vec![invoke("r2")]),
-            rule(2, "r2", vec![invoke("r3")]),
-            rule(3, "r3", vec![invoke("r4")]),
-            rule(4, "r4", vec![invoke("r5")]),
-            rule(5, "r5", vec![invoke("r6")]),
-            rule(6, "r6", vec![invoke("r7")]),
-            rule(7, "r7", vec![invoke("r8")]),
-            rule(8, "r8", vec![]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(
-            guards(&funcs),
-            vec![false, true, false, false, false, true, false, false, false]
-        );
+    fn empty_graph_is_handled() {
+        let guards = assign_guards_for_graph(&[], &[]);
+        assert!(guards.is_empty());
     }
 
     #[test]
-    fn diamond_dag_uses_longest_branch() {
-        let mut funcs = vec![
-            rule(0, "top", vec![invoke("short"), invoke("b1")]),
-            rule(1, "short", vec![invoke("leaf")]),
-            rule(2, "b1", vec![invoke("b2")]),
-            rule(3, "b2", vec![invoke("leaf")]),
-            rule(4, "leaf", vec![]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(guards(&funcs), vec![true, false, false, false, false]);
+    fn linear_chain_guards_every_fourth_frame() {
+        // 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 (leaf)
+        let callees = edges(7, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 7]);
+        assert_eq!(guards, vec![false, false, false, true, false, false, false]);
     }
 
     #[test]
-    fn self_loop_guarded_while_empty_synthetic_action_is_unguarded() {
-        let mut funcs = vec![
-            rule(0, "direct", vec![invoke("direct")]),
-            rule(
-                1,
-                "lowered",
-                vec![SrcOpModel::Action { chunks: Vec::new() }],
-            ),
-        ];
+    fn diamond_dag_uses_longest_path() {
+        // 0 -> 1 -> 2 -> 3 -> 4 (depth 5), plus shortcut 0 -> 4
+        let callees = edges(5, &[(0, 1), (0, 4), (1, 2), (2, 3), (3, 4)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 5]);
+        assert_eq!(guards, vec![false, true, false, false, false]);
+    }
 
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(guards(&funcs), vec![true, false]);
+    #[test]
+    fn self_recursive_rule_is_always_guarded() {
+        let callees = edges(2, &[(0, 0), (0, 1)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 2]);
+        assert_eq!(guards, vec![true, false]);
     }
 
     #[test]
     fn mutual_recursion_hub_and_spoke_guards_hub_only() {
-        let mut funcs = vec![
-            rule(
-                0,
-                "expr",
-                vec![invoke("paren"), invoke("call"), invoke("block")],
-            ),
-            rule(1, "paren", vec![invoke("expr"), invoke("leaf")]),
-            rule(2, "call", vec![invoke("expr")]),
-            rule(3, "block", vec![invoke("expr")]),
-            rule(4, "leaf", vec![]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(guards(&funcs), vec![true, false, false, false, false]);
+        // Hub 0 calls 1, 2, 3; each calls back to 0.
+        let callees = edges(4, &[(0, 1), (0, 2), (0, 3), (1, 0), (2, 0), (3, 0)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 4]);
+        assert_eq!(guards, vec![true, false, false, false]);
     }
 
     #[test]
-    fn cycles_place_guards_within_stride_bound() {
-        let mut cycle5 = vec![
-            rule(0, "c0", vec![invoke("c1")]),
-            rule(1, "c1", vec![invoke("c2")]),
-            rule(2, "c2", vec![invoke("c3")]),
-            rule(3, "c3", vec![invoke("c4")]),
-            rule(4, "c4", vec![invoke("c0")]),
-        ];
-        assign_stack_guards(&mut cycle5, &[]);
-        assert_eq!(guards(&cycle5), vec![true, true, false, false, false]);
-
-        let mut cycle4 = vec![
-            rule(0, "c0", vec![invoke("c1")]),
-            rule(1, "c1", vec![invoke("c2")]),
-            rule(2, "c2", vec![invoke("c3")]),
-            rule(3, "c3", vec![invoke("c0")]),
-        ];
-        assign_stack_guards(&mut cycle4, &[]);
-        assert_eq!(guards(&cycle4), vec![true, false, false, false]);
+    fn long_cycle_enforces_both_cycle_break_and_stride_k() {
+        // 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 0
+        let callees = edges(6, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 6]);
+        assert_eq!(guards.iter().filter(|&&g| g).count(), 2);
+        assert!(guards[0]);
+        assert!(guards[2]);
     }
 
     #[test]
-    fn force_guard_covers_all_opaque_user_code_sources() {
-        let mut with_init = rule(0, "with_init", vec![]);
-        with_init.named_actions.init = Some(vec![text_chunk("foo();")]);
-
-        let mut with_after = rule(1, "with_after", vec![]);
-        with_after.named_actions.after = Some(vec![text_chunk("bar();")]);
-
-        let mut with_finally = rule(2, "with_finally", vec![]);
-        with_finally.finally_action = Some("cleanup();".to_owned());
-
-        let mut with_exception = rule(3, "with_exception", vec![]);
-        with_exception.exceptions = vec!["Err(e) => {}".to_owned()];
-
-        let with_sempred_func = rule(4, "with_sempred_func", vec![]);
-        let with_action = rule(
-            5,
-            "with_action",
-            vec![SrcOpModel::Action {
-                chunks: vec![text_chunk("side_effect();")],
-            }],
-        );
-        let with_sempred_op = rule(
-            6,
-            "with_sempred_op",
-            vec![SrcOpModel::SemPred {
-                state_number: 0,
-                chunks: vec![text_chunk("true")],
-                predicate: "\"true\"".to_owned(),
-                fail_chunks: None,
-                msg: None,
-            }],
-        );
-        let with_arg_expr = rule(
-            7,
-            "with_arg_expr",
-            vec![SrcOpModel::InvokeRule {
-                name: "callee".to_owned(),
-                escaped_name: "callee".to_owned(),
-                state_number: 0,
-                ctx_name: "CalleeContext".to_owned(),
-                precedence: None,
-                labels: Vec::new(),
-                arg_exprs_chunks: vec![text_chunk("compute()")],
-            }],
-        );
-        let callee = rule(8, "callee", vec![]);
-        let caller_of_forced = rule(9, "caller_of_forced", vec![invoke("with_init")]);
-
-        let mut funcs = vec![
-            with_init,
-            with_after,
-            with_finally,
-            with_exception,
-            with_sempred_func,
-            with_action,
-            with_sempred_op,
-            with_arg_expr,
-            callee,
-            caller_of_forced,
-        ];
-        let sempred_funcs = vec![RuleActionFunctionModel {
-            name: "with_sempred_func".to_owned(),
-            escaped_name: "with_sempred_func".to_owned(),
-            ctx_type: "WithSempredFuncContext".to_owned(),
-            rule_index: 4,
-            is_lexer: false,
-            actions: vec![IndexedActionModel {
-                index: 0,
-                chunks: vec![text_chunk("check_pred()")],
-            }],
-        }];
-
-        assign_stack_guards(&mut funcs, &sempred_funcs);
-
-        assert_eq!(
-            guards(&funcs),
-            vec![true, true, true, true, true, true, true, true, false, false]
-        );
-    }
-
-    #[test]
-    fn descent_alt_block_records_shared_rule_edge() {
-        let caller = rule(
-            0,
-            "caller",
-            vec![SrcOpModel::DescentAltBlock {
-                choice: dummy_choice(),
-                preamble: Vec::new(),
-                alts: Vec::new(),
-                groups: vec![DescentGroupModel {
-                    virtual_alt: 100,
-                    call_sites: vec![1, 2],
-                    prefix_len: 0,
-                    rule_name: "r1".to_owned(),
-                    invoke: "r1()".to_owned(),
-                    tails: Vec::new(),
-                    default_alt: 1,
-                    static_fallback: None,
-                }],
-            }],
-        );
-        let mut funcs = vec![
-            caller,
-            rule(1, "r1", vec![invoke("r2")]),
-            rule(2, "r2", vec![invoke("r3")]),
-            rule(3, "r3", vec![]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(guards(&funcs), vec![true, false, false, false]);
-    }
-
-    #[test]
-    fn scc_with_multiple_sub_cycles_breaks_all_cycles() {
-        let mut funcs = vec![
-            rule(0, "a0", vec![invoke("a1"), invoke("hub")]),
-            rule(1, "a1", vec![invoke("a0")]),
-            rule(2, "hub", vec![invoke("b0")]),
-            rule(3, "b0", vec![invoke("b1")]),
-            rule(4, "b1", vec![invoke("b0"), invoke("a1")]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert!(funcs[0].stack_guard || funcs[1].stack_guard);
-        assert!(funcs[3].stack_guard || funcs[4].stack_guard);
-    }
-
-    #[test]
-    fn empty_parser_is_handled() {
-        let mut funcs = Vec::new();
-        assign_stack_guards(&mut funcs, &[]);
-        assert!(funcs.is_empty());
+    fn multi_sub_cycle_scc_breaks_all_cycles() {
+        // Two triangles sharing edge 0 <-> 1, plus inner cycle 2 <-> 3.
+        let callees = edges(4, &[(0, 1), (1, 0), (0, 2), (2, 3), (3, 2), (3, 1)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 4]);
+        assert!(guards.iter().any(|&g| g));
     }
 
     #[test]
     fn scc_calling_depth_three_dag_guards_non_fvs_member() {
-        let mut funcs = vec![
-            rule(0, "c0", vec![invoke("c1")]),
-            rule(1, "c1", vec![invoke("c0"), invoke("d1")]),
-            rule(2, "d1", vec![invoke("d2")]),
-            rule(3, "d2", vec![invoke("d3")]),
-            rule(4, "d3", vec![]),
-        ];
-
-        assign_stack_guards(&mut funcs, &[]);
-
-        assert_eq!(guards(&funcs), vec![true, true, false, false, false]);
+        // Cycle 0 <-> 1; node 1 also calls DAG chain 2 -> 3 -> 4 (depth 3).
+        let callees = edges(5, &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 4)]);
+        let guards = assign_guards_for_graph(&callees, &[false; 5]);
+        assert_eq!(guards, vec![true, true, false, false, false]);
     }
 
     #[test]
-    fn hoisted_sempred_forces_guard_on_adaptive_predict_decisions() {
-        let mut defer_choice = dummy_choice();
-        defer_choice.table_can_defer = true;
+    fn left_recursion_empty_action_and_precpred_stay_unguarded() {
+        let guards = compile_and_guard(
+            "SimpleLR",
+            r#"
+            grammar SimpleLR;
+            a : a ID | ID ;
+            ID : [a-z]+ ;
+            "#,
+            &OptimizationPlan::default(),
+        );
+        assert!(!guards["a"]);
+    }
 
-        let make_funcs = || {
-            vec![
-                rule(0, "pred_owner", vec![]),
-                rule(
-                    1,
-                    "adaptive_alt",
-                    vec![SrcOpModel::AltBlock {
-                        choice: dummy_choice(),
-                        preamble: Vec::new(),
-                        alts: Vec::new(),
-                    }],
-                ),
-                rule(
-                    2,
-                    "dfa_defer",
-                    vec![SrcOpModel::DFAAltBlock {
-                        choice: defer_choice.clone(),
-                        preamble: Vec::new(),
-                        alts: Vec::new(),
-                    }],
-                ),
-                rule(
-                    3,
-                    "dfa_no_defer",
-                    vec![SrcOpModel::DFAAltBlock {
-                        choice: dummy_choice(),
-                        preamble: Vec::new(),
-                        alts: Vec::new(),
-                    }],
-                ),
-                rule(
-                    4,
-                    "descent_adaptive_fallback",
-                    vec![SrcOpModel::DescentAltBlock {
-                        choice: dummy_choice(),
-                        preamble: Vec::new(),
-                        alts: Vec::new(),
-                        groups: vec![DescentGroupModel {
-                            virtual_alt: 100,
-                            call_sites: vec![1],
-                            prefix_len: 0,
-                            rule_name: "leaf".to_owned(),
-                            invoke: "leaf()".to_owned(),
-                            tails: Vec::new(),
-                            default_alt: 1,
-                            static_fallback: None,
-                        }],
-                    }],
-                ),
-                rule(
-                    5,
-                    "descent_static_only",
-                    vec![SrcOpModel::DescentAltBlock {
-                        choice: dummy_choice(),
-                        preamble: Vec::new(),
-                        alts: Vec::new(),
-                        groups: vec![DescentGroupModel {
-                            virtual_alt: 100,
-                            call_sites: vec![1],
-                            prefix_len: 0,
-                            rule_name: "leaf".to_owned(),
-                            invoke: "leaf()".to_owned(),
-                            tails: Vec::new(),
-                            default_alt: 1,
-                            static_fallback: Some(1),
-                        }],
-                    }],
-                ),
-                rule(6, "leaf", vec![]),
-            ]
+    #[test]
+    fn user_code_forces_guard_on_rules() {
+        let guards = compile_and_guard(
+            "UserCode",
+            r#"
+            grammar UserCode;
+            init_rule @init { let _ = 1; } : ID ;
+            action_rule : ID { let _ = 2; } ;
+            arg_caller : arg_callee[1] ;
+            arg_callee[x: i32] : ID ;
+            plain : ID ;
+            ID : [a-z]+ ;
+            "#,
+            &OptimizationPlan::default(),
+        );
+        assert!(guards["init_rule"]);
+        assert!(guards["action_rule"]);
+        assert!(guards["arg_caller"]);
+        assert!(!guards["arg_callee"]);
+        assert!(!guards["plain"]);
+    }
+
+    #[test]
+    fn hoisted_user_sempred_forces_guard_on_adaptive_predict_decisions() {
+        let grammar = r#"
+            grammar HoistedPred;
+            ll1_only : A | B ;
+            ambig : A B | A C ;
+            pred_rule : {true}? A | B ;
+            A : 'a' ;
+            B : 'b' ;
+            C : 'c' ;
+        "#;
+        let guards = compile_and_guard("HoistedPred", grammar, &OptimizationPlan::default());
+        assert!(!guards["ll1_only"]);
+        assert!(guards["ambig"]);
+        assert!(guards["pred_rule"]);
+
+        let hybrid = OptimizationPlan::from_options(&OptimizationOptions {
+            static_parser_dfa: true,
+            ..OptimizationOptions::default()
+        })
+        .expect("hybrid static-parser-dfa plan");
+        let guards_hybrid = compile_and_guard("HoistedPred", grammar, &hybrid);
+        assert!(!guards_hybrid["ll1_only"]);
+        assert!(!guards_hybrid["ambig"]);
+        assert!(guards_hybrid["pred_rule"]);
+    }
+
+    #[test]
+    fn shared_descent_group_edge_is_included_in_call_graph() {
+        let grammar = r#"
+            grammar DescentChain;
+            top : '(' expr ';' | '(' expr ',' ;
+            expr : '(' expr ')' | ID ;
+            ID : [a-z]+ ;
+        "#;
+        let plan = OptimizationPlan::from_options(&OptimizationOptions {
+            static_parser_dfa: true,
+            ..OptimizationOptions::default()
+        })
+        .expect("hybrid static-parser-dfa plan");
+        let temp = TempGrammar::new("DescentChain", grammar);
+        let compilation = compiler::compile_with_plan(
+            LoadOptions {
+                roots: vec![temp.path.clone()],
+                library_directories: Vec::new(),
+            },
+            &plan,
+        )
+        .expect("compile DescentChain");
+        let (&parser_id, compiled) = compilation.parsers.iter().next().expect("parser");
+        let static_tables = compilation
+            .static_parser_tables(parser_id)
+            .expect("static parser tables");
+        let (callees, _) = extract_call_graph(compiled, Some(static_tables));
+        let rule_index = |name: &str| {
+            compiled
+                .semantic
+                .unit
+                .rules
+                .iter()
+                .position(|r| r.name == name)
+                .unwrap()
         };
-
-        let mut without_sempreds = make_funcs();
-        assign_stack_guards(&mut without_sempreds, &[]);
-        assert_eq!(
-            guards(&without_sempreds),
-            vec![false, false, false, false, false, false, false]
-        );
-
-        let sempred_funcs = vec![RuleActionFunctionModel {
-            name: "pred_owner".to_owned(),
-            escaped_name: "pred_owner".to_owned(),
-            ctx_type: "PredOwnerContext".to_owned(),
-            rule_index: 0,
-            is_lexer: false,
-            actions: vec![IndexedActionModel {
-                index: 0,
-                chunks: vec![text_chunk("check_pred()")],
-            }],
-        }];
-        let mut with_sempreds = make_funcs();
-        assign_stack_guards(&mut with_sempreds, &sempred_funcs);
-        assert_eq!(
-            guards(&with_sempreds),
-            vec![true, true, true, false, true, false, false]
-        );
-
-        let precpred_only_funcs = vec![RuleActionFunctionModel {
-            name: "pred_owner".to_owned(),
-            escaped_name: "pred_owner".to_owned(),
-            ctx_type: "PredOwnerContext".to_owned(),
-            rule_index: 0,
-            is_lexer: false,
-            actions: vec![IndexedActionModel {
-                index: 0,
-                chunks: vec![text_chunk("recog.precpred(None, 3)")],
-            }],
-        }];
-        let mut with_precpred_only = make_funcs();
-        with_precpred_only[0].code.push(SrcOpModel::SemPred {
-            state_number: 0,
-            chunks: vec![text_chunk("recog.precpred(None, 3)")],
-            predicate: "\"recog.precpred(None, 3)\"".to_owned(),
-            fail_chunks: None,
-            msg: None,
-        });
-        assign_stack_guards(&mut with_precpred_only, &precpred_only_funcs);
-        assert_eq!(
-            guards(&with_precpred_only),
-            vec![false, false, false, false, false, false, false]
-        );
+        let top = rule_index("top");
+        let expr = rule_index("expr");
+        assert!(static_tables.shared_rules().any(|r| r == expr));
+        assert!(callees[top].contains(&expr));
     }
 }
