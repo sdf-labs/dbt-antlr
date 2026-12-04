@@ -23,6 +23,7 @@ workspace = true
 [features]
 arena-allocation-limit = []
 recursion-limit = []
+deep-recursion = ["dep:stacker"]
 atn-dump = []
 static-dfa-build = []
 ffi = []
@@ -41,6 +42,8 @@ bumpalo = { version = "3.20.2", features = [
   "boxed",
 ] }
 memchr = { workspace = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 stacker = { version = "0.1.23", optional = true }
 
 [dev-dependencies]
