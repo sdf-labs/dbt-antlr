@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.15.0...dbt-antlr-runtime-v0.16.0) - 2026-12-04
+
+### Added
+
+- *(python,codegen)* CPython bindings with typed parse-tree generation (--python) ([#149](https://github.com/sdf-labs/dbt-antlr/pull/149))
+
+### Other
+
+- *(codegen,runtime)* elide stacker guards with bounded unguarded stride (K=3) ([#170](https://github.com/sdf-labs/dbt-antlr/pull/170))
+- *(runtime)* eliminate code bloat when feature=stacker is enabled ([#169](https://github.com/sdf-labs/dbt-antlr/pull/169))
+- share one `Transition::match_set` across runtime and codegen ([#167](https://github.com/sdf-labs/dbt-antlr/pull/167))
+
 ## [0.15.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.14.0...dbt-antlr-runtime-v0.15.0) - 2026-12-03
 
 ### Added
