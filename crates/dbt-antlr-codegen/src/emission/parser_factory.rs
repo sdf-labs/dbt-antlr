@@ -67,7 +67,7 @@ pub(crate) fn build_parser_file_context(
         static_tables,
     );
 
-    let recursion_guards = compute_recursion_guards(compiled, static_tables);
+    let recursion_guards = compute_recursion_guards(&compiled.semantic);
     let mut funcs = Vec::new();
     let mut sempred_funcs = Vec::new();
     for (rule_index, rule) in unit.rules.iter().enumerate() {

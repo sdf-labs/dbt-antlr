@@ -7,10 +7,10 @@
 //! drops below `STACKER_RED_ZONE_BYTES`.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
-//! operates on `compiled.semantic.call_graph` and optional static DFA tables:
-//! it keeps every rule guarded if it contains opaque user code, breaks every
-//! cycle in the call graph, and bounds every unguarded call chain to at most
-//! [`MAX_UNGUARDED_RULE_FRAMES`] consecutive frames.
+//! operates on [`SemanticGrammar`]: it keeps every rule guarded if it contains
+//! opaque user code, breaks every cycle in `grammar.call_graph`, and bounds
+//! every unguarded call chain to at most [`MAX_UNGUARDED_RULE_FRAMES`]
+//! consecutive frames.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,23 +18,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use petgraph::algo::tarjan_scc;
 use petgraph::graph::DiGraph;
 
-use crate::grammar::atn::{AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph};
-use crate::grammar::model::{Block, Element, ElementKind, Rule, RuleId};
-use crate::optimization::{AtnFallback, StaticParserTables};
+use crate::grammar::model::{Block, Element, ElementKind, Rule, RuleId, SemanticGrammar};
 
 /// Maximum number of consecutive unguarded `parse_rule!` frames on any call path.
 pub(crate) const MAX_UNGUARDED_RULE_FRAMES: usize = 3;
 
-/// Returns the set of rules in `compiled` that require a recursion guard.
-pub(crate) fn compute_recursion_guards(
-    compiled: &CompiledParser,
-    static_tables: Option<&StaticParserTables>,
-) -> BTreeSet<RuleId> {
-    #[cfg(debug_assertions)]
-    verify_descent_edges_in_call_graph(compiled, static_tables);
-
-    let force_guard = forced_guards(compiled, static_tables);
-    assign_guards_for_graph(&compiled.semantic.call_graph, &force_guard)
+/// Returns the set of rules in `grammar` that require a recursion guard.
+pub(crate) fn compute_recursion_guards(grammar: &SemanticGrammar) -> BTreeSet<RuleId> {
+    let force_guard = forced_guards(grammar);
+    assign_guards_for_graph(&grammar.call_graph, &force_guard)
 }
 
 fn assign_guards_for_graph(
@@ -200,12 +192,8 @@ fn build_subgraph(
     graph
 }
 
-fn forced_guards(
-    compiled: &CompiledParser,
-    static_tables: Option<&StaticParserTables>,
-) -> BTreeSet<RuleId> {
-    let mut forced: BTreeSet<RuleId> = compiled
-        .semantic
+fn forced_guards(grammar: &SemanticGrammar) -> BTreeSet<RuleId> {
+    let mut forced: BTreeSet<RuleId> = grammar
         .unit
         .rules
         .iter()
@@ -213,37 +201,9 @@ fn forced_guards(
         .map(|rule| rule.id)
         .collect();
 
-    let mut has_user_sempreds = false;
-    for predicate in compiled.semantic.bindings.predicates.values() {
+    for predicate in grammar.bindings.predicates.values() {
         if predicate.precedence.is_none() {
-            has_user_sempreds = true;
             forced.insert(predicate.rule);
-        }
-    }
-
-    if !has_user_sempreds {
-        return forced;
-    }
-
-    let decision_looks: BTreeMap<usize, &DecisionLookahead> = compiled
-        .analysis
-        .decision_lookahead
-        .iter()
-        .map(|look| (look.state, look))
-        .collect();
-
-    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
-        let Some(owner) = compiled.graph.states[state_idx].rule else {
-            continue;
-        };
-        if decision_can_adaptive_predict(
-            &compiled.graph,
-            decision,
-            state_idx,
-            decision_looks.get(&state_idx).copied(),
-            static_tables,
-        ) {
-            forced.insert(owner);
         }
     }
 
@@ -282,76 +242,6 @@ fn element_has_user_code(element: &Element) -> bool {
         | ElementKind::Range(..)
         | ElementKind::Set { .. }
         | ElementKind::Epsilon => false,
-    }
-}
-
-fn decision_is_ll1(
-    graph: &FinalizedAtnGraph,
-    state_idx: usize,
-    look: Option<&DecisionLookahead>,
-) -> bool {
-    let state = &graph.states[state_idx];
-    if state.non_greedy || !look.is_some_and(|lookahead| lookahead.disjoint) {
-        return false;
-    }
-    match state.kind {
-        AtnStateKind::StarLoopEntry | AtnStateKind::PlusLoopBack => graph
-            .transitions
-            .iter()
-            .filter(|transition| transition.source == state_idx)
-            .map(|transition| &graph.states[transition.target])
-            .find(|target| target.kind != AtnStateKind::LoopEnd)
-            .is_some_and(|block_start| block_start.transitions.len() == 1),
-        _ => true,
-    }
-}
-
-fn decision_can_adaptive_predict(
-    graph: &FinalizedAtnGraph,
-    decision: usize,
-    state_idx: usize,
-    look: Option<&DecisionLookahead>,
-    static_tables: Option<&StaticParserTables>,
-) -> bool {
-    if static_tables.is_some_and(|tables| tables.atn_fallback() == AtnFallback::Forbidden) {
-        return false;
-    }
-    if decision_is_ll1(graph, state_idx, look) {
-        return false;
-    }
-    let Some(tables) = static_tables else {
-        return true;
-    };
-    if !tables.has_table(decision) || graph.states[state_idx].non_greedy {
-        return true;
-    }
-    tables.defers(decision) || tables.descent(decision).is_some()
-}
-
-#[cfg(debug_assertions)]
-fn verify_descent_edges_in_call_graph(
-    compiled: &CompiledParser,
-    static_tables: Option<&StaticParserTables>,
-) {
-    let Some(tables) = static_tables else {
-        return;
-    };
-    let rules = &compiled.semantic.unit.rules;
-    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
-        let Some(plan) = tables.descent(decision) else {
-            continue;
-        };
-        let Some(owner) = compiled.graph.states[state_idx].rule else {
-            continue;
-        };
-        let targets = &compiled.semantic.call_graph[&owner];
-        for group in &plan.groups {
-            let target = rules[group.rule].id;
-            debug_assert!(
-                targets.contains(&target),
-                "shared-descent target {target:?} missing from semantic call graph of {owner:?}"
-            );
-        }
     }
 }
 
@@ -406,7 +296,7 @@ mod tests {
     use super::*;
     use crate::grammar::compiler;
     use crate::grammar::loader::LoadOptions;
-    use crate::optimization::{OptimizationOptions, OptimizationPlan};
+    use crate::optimization::OptimizationPlan;
 
     struct TempGrammar {
         dir: PathBuf,
@@ -434,27 +324,22 @@ mod tests {
         }
     }
 
-    fn compile_and_guard(
-        name: &str,
-        grammar: &str,
-        plan: &OptimizationPlan,
-    ) -> BTreeMap<String, bool> {
+    fn compile_and_guard(name: &str, grammar: &str) -> BTreeMap<String, bool> {
         let temp = TempGrammar::new(name, grammar);
         let compilation = compiler::compile_with_plan(
             LoadOptions {
                 roots: vec![temp.path.clone()],
                 library_directories: Vec::new(),
             },
-            plan,
+            &OptimizationPlan::default(),
         )
         .unwrap_or_else(|err| panic!("failed to compile {name}: {err:?}"));
-        let (&parser_id, compiled) = compilation
+        let compiled = compilation
             .parsers
-            .iter()
+            .values()
             .next()
             .expect("compiled grammar has a parser");
-        let static_tables = compilation.static_parser_tables(parser_id);
-        let guards = compute_recursion_guards(compiled, static_tables);
+        let guards = compute_recursion_guards(&compiled.semantic);
         compiled
             .semantic
             .unit
@@ -563,13 +448,12 @@ mod tests {
             a : a ID | ID ;
             ID : [a-z]+ ;
             "#,
-            &OptimizationPlan::default(),
         );
         assert!(!guards["a"]);
     }
 
     #[test]
-    fn user_code_forces_guard_on_rules() {
+    fn user_code_and_sempreds_force_guard_only_on_their_owning_rule() {
         let guards = compile_and_guard(
             "UserCode",
             r#"
@@ -578,60 +462,21 @@ mod tests {
             action_rule : ID { let _ = 2; } ;
             arg_caller : arg_callee[1] ;
             arg_callee[x: i32] : ID ;
+            pred_rule : {true}? A | B ;
+            ambig : A B | A C ;
             plain : ID ;
+            A : 'a' ;
+            B : 'b' ;
+            C : 'c' ;
             ID : [a-z]+ ;
             "#,
-            &OptimizationPlan::default(),
         );
         assert!(guards["init_rule"]);
         assert!(guards["action_rule"]);
         assert!(guards["arg_caller"]);
         assert!(!guards["arg_callee"]);
-        assert!(!guards["plain"]);
-    }
-
-    #[test]
-    fn hoisted_user_sempred_forces_guard_on_adaptive_predict_decisions() {
-        let grammar = r#"
-            grammar HoistedPred;
-            ll1_only : A | B ;
-            ambig : A B | A C ;
-            pred_rule : {true}? A | B ;
-            A : 'a' ;
-            B : 'b' ;
-            C : 'c' ;
-        "#;
-        let guards = compile_and_guard("HoistedPred", grammar, &OptimizationPlan::default());
-        assert!(!guards["ll1_only"]);
-        assert!(guards["ambig"]);
         assert!(guards["pred_rule"]);
-
-        let hybrid = OptimizationPlan::from_options(&OptimizationOptions {
-            static_parser_dfa: true,
-            ..OptimizationOptions::default()
-        })
-        .expect("hybrid static-parser-dfa plan");
-        let guards_hybrid = compile_and_guard("HoistedPred", grammar, &hybrid);
-        assert!(!guards_hybrid["ll1_only"]);
-        assert!(!guards_hybrid["ambig"]);
-        assert!(guards_hybrid["pred_rule"]);
-    }
-
-    #[test]
-    fn shared_descent_targets_are_already_in_semantic_call_graph() {
-        let grammar = r#"
-            grammar DescentChain;
-            top : '(' expr ';' | '(' expr ',' ;
-            expr : '(' expr ')' | ID ;
-            ID : [a-z]+ ;
-        "#;
-        let plan = OptimizationPlan::from_options(&OptimizationOptions {
-            static_parser_dfa: true,
-            ..OptimizationOptions::default()
-        })
-        .expect("hybrid static-parser-dfa plan");
-        let guards = compile_and_guard("DescentChain", grammar, &plan);
-        assert!(!guards["top"]);
-        assert!(guards["expr"]);
+        assert!(!guards["ambig"]);
+        assert!(!guards["plain"]);
     }
 }
