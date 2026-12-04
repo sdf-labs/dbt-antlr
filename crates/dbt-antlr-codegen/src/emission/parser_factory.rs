@@ -26,6 +26,7 @@ use crate::emission::model::{
     RuleNamedActionsModel, RuleRefModel, SrcOpModel, StaticParserTablesModel, StructDeclModel,
     TokenInfoModel,
 };
+use crate::emission::recursion_guard::compute_recursion_guards;
 use crate::error::EmitError;
 use crate::grammar::atn::{
     AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
@@ -66,10 +67,17 @@ pub(crate) fn build_parser_file_context(
         static_tables,
     );
 
+    let recursion_guards = compute_recursion_guards(&compiled.semantic);
     let mut funcs = Vec::new();
     let mut sempred_funcs = Vec::new();
     for (rule_index, rule) in unit.rules.iter().enumerate() {
-        let (func, sempred_func) = build_rule_function(&walk, unit, rule, rule_index)?;
+        let (func, sempred_func) = build_rule_function(
+            &walk,
+            unit,
+            rule,
+            rule_index,
+            recursion_guards.contains(&rule.id),
+        )?;
         funcs.push(func);
         if let Some(sempred_func) = sempred_func {
             sempred_funcs.push(sempred_func);
@@ -409,6 +417,7 @@ fn build_rule_function(
     unit: &GrammarUnit,
     rule: &Rule,
     rule_index: usize,
+    recursion_guard: bool,
 ) -> Result<(RuleFunctionModel, Option<RuleActionFunctionModel>), EmitError> {
     let left_recursion = rule.left_recursion.is_some();
     if !rule.throws.is_empty() || !rule.catches.is_empty() || rule.finally_action.is_some() {
@@ -500,6 +509,7 @@ fn build_rule_function(
             has_lookahead_block,
             left_recursive: left_recursion,
             resume_target: walk.resume_targets.contains(&rule_index),
+            recursion_guard,
             args: ctxs.args,
             locals,
             code,
