@@ -26,6 +26,7 @@ use crate::emission::model::{
     RuleNamedActionsModel, RuleRefModel, SrcOpModel, StaticParserTablesModel, StructDeclModel,
     TokenInfoModel,
 };
+use crate::emission::stack_guard::assign_stack_guards;
 use crate::error::EmitError;
 use crate::grammar::atn::{
     AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
@@ -75,6 +76,7 @@ pub(crate) fn build_parser_file_context(
             sempred_funcs.push(sempred_func);
         }
     }
+    assign_stack_guards(&mut funcs, &sempred_funcs);
 
     let recognizer_name = if grammar_name.ends_with("Parser") {
         grammar_name.to_owned()
@@ -500,6 +502,7 @@ fn build_rule_function(
             has_lookahead_block,
             left_recursive: left_recursion,
             resume_target: walk.resume_targets.contains(&rule_index),
+            stack_guard: true,
             args: ctxs.args,
             locals,
             code,

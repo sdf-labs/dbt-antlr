@@ -235,7 +235,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn top(&mut self,) -> Result<&'arena TopContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TopContext<TF::Tok>, RULE_top, 0, |_parentctx| TopContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, TopContext<TF::Tok>, RULE_top, 0, |_parentctx| TopContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TopContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(32);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -668,7 +668,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r0(&mut self,) -> Result<&'arena R0ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R0Context<TF::Tok>, RULE_r0, 4, |_parentctx| R0ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R0Context<TF::Tok>, RULE_r0, 4, |_parentctx| R0ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R0Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(79);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -759,7 +759,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r1(&mut self,) -> Result<&'arena R1ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R1Context<TF::Tok>, RULE_r1, 6, |_parentctx| R1ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R1Context<TF::Tok>, RULE_r1, 6, |_parentctx| R1ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R1Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(89);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -850,7 +850,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r2(&mut self,) -> Result<&'arena R2ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R2Context<TF::Tok>, RULE_r2, 8, |_parentctx| R2ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R2Context<TF::Tok>, RULE_r2, 8, |_parentctx| R2ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R2Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(99);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1032,7 +1032,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r4(&mut self,) -> Result<&'arena R4ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R4Context<TF::Tok>, RULE_r4, 12, |_parentctx| R4ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R4Context<TF::Tok>, RULE_r4, 12, |_parentctx| R4ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R4Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(119);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1123,7 +1123,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r5(&mut self,) -> Result<&'arena R5ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R5Context<TF::Tok>, RULE_r5, 14, |_parentctx| R5ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R5Context<TF::Tok>, RULE_r5, 14, |_parentctx| R5ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R5Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(129);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1214,7 +1214,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r6(&mut self,) -> Result<&'arena R6ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R6Context<TF::Tok>, RULE_r6, 16, |_parentctx| R6ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R6Context<TF::Tok>, RULE_r6, 16, |_parentctx| R6ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R6Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(139);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1396,7 +1396,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r8(&mut self,) -> Result<&'arena R8ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R8Context<TF::Tok>, RULE_r8, 20, |_parentctx| R8ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R8Context<TF::Tok>, RULE_r8, 20, |_parentctx| R8ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R8Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(159);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1487,7 +1487,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r9(&mut self,) -> Result<&'arena R9ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R9Context<TF::Tok>, RULE_r9, 22, |_parentctx| R9ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R9Context<TF::Tok>, RULE_r9, 22, |_parentctx| R9ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R9Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(169);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -1550,7 +1550,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn r10(&mut self,) -> Result<&'arena R10ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, R10Context<TF::Tok>, RULE_r10, 24, |_parentctx| R10ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, R10Context<TF::Tok>, RULE_r10, 24, |_parentctx| R10ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena R10Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{

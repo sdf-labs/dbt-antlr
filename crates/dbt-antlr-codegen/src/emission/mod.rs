@@ -17,6 +17,7 @@ mod listener_factory;
 pub mod model;
 mod parser_factory;
 mod python_factory;
+mod stack_guard;
 pub mod template;
 
 use std::path::{Path, PathBuf};
