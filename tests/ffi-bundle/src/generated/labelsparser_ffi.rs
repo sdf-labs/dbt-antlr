@@ -1,4 +1,4 @@
-// Generated from Labels.g4 by dbt-antlr 0.15
+// Generated from Labels.g4 by dbt-antlr 0.16
 //! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
