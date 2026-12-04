@@ -272,7 +272,7 @@ pub struct RuleFunctionModel {
     /// Whether a shared-descent group shares this rule: its function starts
     /// with the `resume_take` hook.
     pub resume_target: bool,
-    /// Whether this rule runs its body through the recursion guard.
+    /// Whether the rule function starts with the stack guard.
     pub recursion_guard: bool,
     pub args: Vec<DeclModel>,
     pub locals: Vec<DeclModel>,
