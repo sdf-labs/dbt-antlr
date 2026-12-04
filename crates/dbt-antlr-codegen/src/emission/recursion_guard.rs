@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
-//! Stack-guard placement for generated parser rule functions.
+//! Recursion-guard placement for generated parser rule functions.
 //!
 //! Each generated rule function wraps its body in `parse_rule!`. A guarded
 //! rule runs `run_rule_body`, which grows the stack when remaining stack space
 //! drops below `STACKER_RED_ZONE_BYTES`.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
-//! operates on the compiled parser ATN graph and optional static DFA tables:
+//! operates on the compiled parser call graph and optional static DFA tables:
 //! it keeps every rule guarded if it contains opaque user code, breaks every
 //! cycle in the call graph, and bounds every unguarded call chain to at most
 //! [`MAX_UNGUARDED_RULE_FRAMES`] consecutive frames.
@@ -18,37 +18,37 @@ use std::collections::{BTreeMap, BTreeSet};
 use petgraph::algo::tarjan_scc;
 use petgraph::graph::DiGraph;
 
-use crate::grammar::atn::{
-    AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
-};
-use crate::grammar::model::{Block, Element, ElementKind, Rule};
+use crate::grammar::atn::{AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph};
+use crate::grammar::model::{Block, Element, ElementKind, Rule, RuleId};
 use crate::optimization::{AtnFallback, StaticParserTables};
 
 /// Maximum number of consecutive unguarded `parse_rule!` frames on any call path.
 pub(crate) const MAX_UNGUARDED_RULE_FRAMES: usize = 3;
 
-/// Computes the `stack_guard` flag for every rule in `compiled`.
-pub(crate) fn compute_stack_guards(
+/// Returns the set of rules in `compiled` that require a recursion guard.
+pub(crate) fn compute_recursion_guards(
     compiled: &CompiledParser,
     static_tables: Option<&StaticParserTables>,
-) -> Vec<bool> {
-    let (callees, force_guard) = extract_call_graph(compiled, static_tables);
+) -> BTreeSet<RuleId> {
+    let callees = call_graph_with_descent(compiled, static_tables);
+    let force_guard = forced_guards(compiled, static_tables);
     assign_guards_for_graph(&callees, &force_guard)
 }
 
-fn assign_guards_for_graph(callees: &[BTreeSet<usize>], force_guard: &[bool]) -> Vec<bool> {
-    let n = callees.len();
-    debug_assert_eq!(n, force_guard.len());
-
-    let graph = build_subgraph(&(0..n).collect::<Vec<_>>(), callees);
+fn assign_guards_for_graph(
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    force_guard: &BTreeSet<RuleId>,
+) -> BTreeSet<RuleId> {
+    let all_rules: Vec<RuleId> = callees.keys().copied().collect();
+    let graph = build_subgraph(&all_rules, callees);
     let components = tarjan_scc(&graph);
 
-    let mut guarded = vec![true; n];
-    let mut unguarded_depth = vec![0_usize; n];
+    let mut guarded = BTreeSet::new();
+    let mut unguarded_depth: BTreeMap<RuleId, usize> = BTreeMap::new();
 
     for component in components {
-        let rules: Vec<usize> = component.into_iter().map(|node| graph[node]).collect();
-        if rules.len() == 1 && !callees[rules[0]].contains(&rules[0]) {
+        let rules: Vec<RuleId> = component.into_iter().map(|node| graph[node]).collect();
+        if rules.len() == 1 && !callees[&rules[0]].contains(&rules[0]) {
             assign_dag_node(
                 rules[0],
                 callees,
@@ -60,12 +60,18 @@ fn assign_guards_for_graph(callees: &[BTreeSet<usize>], force_guard: &[bool]) ->
         }
 
         let (cycle_guards, remaining_rev_topo) = select_cycle_guards(&rules, callees, force_guard);
-        for g in cycle_guards {
-            guarded[g] = true;
-            unguarded_depth[g] = 0;
+        for rule in cycle_guards {
+            guarded.insert(rule);
+            unguarded_depth.insert(rule, 0);
         }
-        for u in remaining_rev_topo {
-            assign_dag_node(u, callees, force_guard, &mut guarded, &mut unguarded_depth);
+        for rule in remaining_rev_topo {
+            assign_dag_node(
+                rule,
+                callees,
+                force_guard,
+                &mut guarded,
+                &mut unguarded_depth,
+            );
         }
     }
 
@@ -76,54 +82,53 @@ fn assign_guards_for_graph(callees: &[BTreeSet<usize>], force_guard: &[bool]) ->
 }
 
 fn assign_dag_node(
-    u: usize,
-    callees: &[BTreeSet<usize>],
-    force_guard: &[bool],
-    guarded: &mut [bool],
-    unguarded_depth: &mut [usize],
+    rule: RuleId,
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    force_guard: &BTreeSet<RuleId>,
+    guarded: &mut BTreeSet<RuleId>,
+    unguarded_depth: &mut BTreeMap<RuleId, usize>,
 ) {
-    if force_guard[u] {
-        guarded[u] = true;
-        unguarded_depth[u] = 0;
+    if force_guard.contains(&rule) {
+        guarded.insert(rule);
+        unguarded_depth.insert(rule, 0);
         return;
     }
 
-    let max_callee_depth = callees[u]
+    let max_callee_depth = callees[&rule]
         .iter()
-        .map(|&callee| unguarded_depth[callee])
+        .filter_map(|callee| unguarded_depth.get(callee).copied())
         .max()
         .unwrap_or(0);
     let depth = max_callee_depth + 1;
     if depth <= MAX_UNGUARDED_RULE_FRAMES {
-        guarded[u] = false;
-        unguarded_depth[u] = depth;
+        unguarded_depth.insert(rule, depth);
     } else {
-        guarded[u] = true;
-        unguarded_depth[u] = 0;
+        guarded.insert(rule);
+        unguarded_depth.insert(rule, 0);
     }
 }
 
 fn select_cycle_guards(
-    component: &[usize],
-    callees: &[BTreeSet<usize>],
-    force_guard: &[bool],
-) -> (BTreeSet<usize>, Vec<usize>) {
-    let mut fvs: BTreeSet<usize> = component
+    component: &[RuleId],
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    force_guard: &BTreeSet<RuleId>,
+) -> (BTreeSet<RuleId>, Vec<RuleId>) {
+    let mut fvs: BTreeSet<RuleId> = component
         .iter()
         .copied()
-        .filter(|&u| force_guard[u] || callees[u].contains(&u))
+        .filter(|rule| force_guard.contains(rule) || callees[rule].contains(rule))
         .collect();
 
     loop {
-        let remaining: Vec<usize> = component
+        let remaining: Vec<RuleId> = component
             .iter()
             .copied()
-            .filter(|u| !fvs.contains(u))
+            .filter(|rule| !fvs.contains(rule))
             .collect();
         let sub_graph = build_subgraph(&remaining, callees);
         let sub_sccs = tarjan_scc(&sub_graph);
 
-        let cyclic_sccs: Vec<Vec<usize>> = sub_sccs
+        let cyclic_sccs: Vec<Vec<RuleId>> = sub_sccs
             .iter()
             .filter(|scc| scc.len() > 1)
             .map(|scc| scc.iter().map(|&node| sub_graph[node]).collect())
@@ -139,18 +144,21 @@ fn select_cycle_guards(
     }
 }
 
-fn pick_cycle_hub(cyclic_sccs: &[Vec<usize>], callees: &[BTreeSet<usize>]) -> usize {
+fn pick_cycle_hub(
+    cyclic_sccs: &[Vec<RuleId>],
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+) -> RuleId {
     let mut best = None;
 
     for scc in cyclic_sccs {
-        let members: BTreeSet<usize> = scc.iter().copied().collect();
-        let mut in_deg: BTreeMap<usize, usize> = BTreeMap::new();
-        let mut out_deg: BTreeMap<usize, usize> = BTreeMap::new();
+        let members: BTreeSet<RuleId> = scc.iter().copied().collect();
+        let mut in_deg: BTreeMap<RuleId, usize> = BTreeMap::new();
+        let mut out_deg: BTreeMap<RuleId, usize> = BTreeMap::new();
 
         for &u in &members {
             in_deg.entry(u).or_insert(0);
             out_deg.entry(u).or_insert(0);
-            for &v in &callees[u] {
+            for &v in &callees[&u] {
                 if members.contains(&v) {
                     *out_deg.entry(u).or_insert(0) += 1;
                     *in_deg.entry(v).or_insert(0) += 1;
@@ -171,52 +179,86 @@ fn pick_cycle_hub(cyclic_sccs: &[Vec<usize>], callees: &[BTreeSet<usize>]) -> us
     best.expect("cyclic_sccs is non-empty").1
 }
 
-fn build_subgraph(nodes: &[usize], callees: &[BTreeSet<usize>]) -> DiGraph<usize, ()> {
-    let mut graph = DiGraph::<usize, ()>::with_capacity(nodes.len(), nodes.len());
+fn build_subgraph(
+    nodes: &[RuleId],
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+) -> DiGraph<RuleId, ()> {
+    let mut graph = DiGraph::<RuleId, ()>::with_capacity(nodes.len(), nodes.len());
     let mut index_map = BTreeMap::new();
     for &u in nodes {
         index_map.insert(u, graph.add_node(u));
     }
     for &u in nodes {
         let from = index_map[&u];
-        for &v in &callees[u] {
-            if let Some(&to) = index_map.get(&v) {
-                graph.add_edge(from, to, ());
+        if let Some(targets) = callees.get(&u) {
+            for &v in targets {
+                if let Some(&to) = index_map.get(&v) {
+                    graph.add_edge(from, to, ());
+                }
             }
         }
     }
     graph
 }
 
-fn extract_call_graph(
+fn call_graph_with_descent(
     compiled: &CompiledParser,
     static_tables: Option<&StaticParserTables>,
-) -> (Vec<BTreeSet<usize>>, Vec<bool>) {
+) -> BTreeMap<RuleId, BTreeSet<RuleId>> {
+    let mut callees: BTreeMap<RuleId, BTreeSet<RuleId>> = compiled
+        .semantic
+        .call_graph
+        .iter()
+        .map(|(&rule, targets)| (rule, targets.iter().copied().collect()))
+        .collect();
+
+    let Some(tables) = static_tables else {
+        return callees;
+    };
+
     let rules = &compiled.semantic.unit.rules;
-    let n = rules.len();
-    let mut callees = vec![BTreeSet::new(); n];
-    let mut force_guard: Vec<bool> = rules.iter().map(rule_has_user_code).collect();
+    for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
+        let Some(plan) = tables.descent(decision) else {
+            continue;
+        };
+        let Some(owner) = compiled.graph.states[state_idx].rule else {
+            continue;
+        };
+        let entry = callees.entry(owner).or_default();
+        for group in &plan.groups {
+            debug_assert!(group.rule < rules.len());
+            if let Some(target) = rules.get(group.rule) {
+                entry.insert(target.id);
+            }
+        }
+    }
+
+    callees
+}
+
+fn forced_guards(
+    compiled: &CompiledParser,
+    static_tables: Option<&StaticParserTables>,
+) -> BTreeSet<RuleId> {
+    let mut forced: BTreeSet<RuleId> = compiled
+        .semantic
+        .unit
+        .rules
+        .iter()
+        .filter(|rule| rule_has_user_code(rule))
+        .map(|rule| rule.id)
+        .collect();
 
     let mut has_user_sempreds = false;
-    for transition in &compiled.graph.transitions {
-        match transition.kind {
-            FinalizedTransitionKind::Rule { rule_index, .. } => {
-                if let Some(caller) = compiled.graph.states[transition.source].rule_index {
-                    if caller < n && rule_index < n {
-                        callees[caller].insert(rule_index);
-                    } else if caller < n {
-                        force_guard[caller] = true;
-                    }
-                }
-            }
-            FinalizedTransitionKind::Predicate { rule_index, .. } => {
-                has_user_sempreds = true;
-                if rule_index < n {
-                    force_guard[rule_index] = true;
-                }
-            }
-            _ => {}
+    for predicate in compiled.semantic.bindings.predicates.values() {
+        if predicate.precedence.is_none() {
+            has_user_sempreds = true;
+            forced.insert(predicate.rule);
         }
+    }
+
+    if !has_user_sempreds {
+        return forced;
     }
 
     let decision_looks: BTreeMap<usize, &DecisionLookahead> = compiled
@@ -227,35 +269,21 @@ fn extract_call_graph(
         .collect();
 
     for (decision, &state_idx) in compiled.graph.decisions.iter().enumerate() {
-        let Some(owner) = compiled.graph.states[state_idx].rule_index else {
+        let Some(owner) = compiled.graph.states[state_idx].rule else {
             continue;
         };
-        if owner >= n {
-            continue;
-        }
-        if let Some(plan) = static_tables.and_then(|tables| tables.descent(decision)) {
-            for group in &plan.groups {
-                if group.rule < n {
-                    callees[owner].insert(group.rule);
-                } else {
-                    force_guard[owner] = true;
-                }
-            }
-        }
-        if has_user_sempreds
-            && decision_can_adaptive_predict(
-                &compiled.graph,
-                decision,
-                state_idx,
-                decision_looks.get(&state_idx).copied(),
-                static_tables,
-            )
-        {
-            force_guard[owner] = true;
+        if decision_can_adaptive_predict(
+            &compiled.graph,
+            decision,
+            state_idx,
+            decision_looks.get(&state_idx).copied(),
+            static_tables,
+        ) {
+            forced.insert(owner);
         }
     }
 
-    (callees, force_guard)
+    forced
 }
 
 fn rule_has_user_code(rule: &Rule) -> bool {
@@ -337,31 +365,35 @@ fn decision_can_adaptive_predict(
 }
 
 #[cfg(debug_assertions)]
-fn verify_invariants(guarded: &[bool], callees: &[BTreeSet<usize>], force_guard: &[bool]) {
-    let unguarded: Vec<usize> = guarded
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &is_guarded)| (!is_guarded).then_some(i))
+fn verify_invariants(
+    guarded: &BTreeSet<RuleId>,
+    callees: &BTreeMap<RuleId, BTreeSet<RuleId>>,
+    force_guard: &BTreeSet<RuleId>,
+) {
+    let unguarded: Vec<RuleId> = callees
+        .keys()
+        .copied()
+        .filter(|rule| !guarded.contains(rule))
         .collect();
 
     for &u in &unguarded {
         debug_assert!(
-            !force_guard[u],
-            "rule {u} has forced guard but was left unguarded"
+            !force_guard.contains(&u),
+            "rule {u:?} has forced guard but was left unguarded"
         );
         debug_assert!(
-            !callees[u].contains(&u),
-            "self-recursive rule {u} was left unguarded"
+            !callees[&u].contains(&u),
+            "self-recursive rule {u:?} was left unguarded"
         );
     }
 
     let sub = build_subgraph(&unguarded, callees);
     let sccs = tarjan_scc(&sub);
-    let mut depth: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut depth: BTreeMap<RuleId, usize> = BTreeMap::new();
     for scc in sccs {
         debug_assert_eq!(scc.len(), 1, "unguarded subgraph contains a directed cycle");
         let u = sub[scc[0]];
-        let max_child = callees[u]
+        let max_child = callees[&u]
             .iter()
             .filter_map(|v| depth.get(v).copied())
             .max()
@@ -369,7 +401,7 @@ fn verify_invariants(guarded: &[bool], callees: &[BTreeSet<usize>], force_guard:
         let u_depth = max_child + 1;
         debug_assert!(
             u_depth <= MAX_UNGUARDED_RULE_FRAMES,
-            "unguarded call chain from rule {u} has length {u_depth} > {MAX_UNGUARDED_RULE_FRAMES}"
+            "unguarded call chain from rule {u:?} has length {u_depth} > {MAX_UNGUARDED_RULE_FRAMES}"
         );
         depth.insert(u, u_depth);
     }
@@ -394,8 +426,10 @@ mod tests {
         fn new(name: &str, content: &str) -> Self {
             static COUNTER: AtomicU64 = AtomicU64::new(0);
             let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir()
-                .join(format!("dbt-antlr-stack-guard-{}-{id}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!(
+                "dbt-antlr-recursion-guard-{}-{id}",
+                std::process::id()
+            ));
             std::fs::create_dir_all(&dir).expect("create temp grammar dir");
             let path = dir.join(format!("{name}.g4"));
             std::fs::write(&path, content).expect("write temp grammar");
@@ -429,86 +463,100 @@ mod tests {
             .next()
             .expect("compiled grammar has a parser");
         let static_tables = compilation.static_parser_tables(parser_id);
-        let guards = compute_stack_guards(compiled, static_tables);
+        let guards = compute_recursion_guards(compiled, static_tables);
         compiled
             .semantic
             .unit
             .rules
             .iter()
-            .zip(guards)
-            .map(|(rule, guarded)| (rule.name.clone(), guarded))
+            .map(|rule| (rule.name.clone(), guards.contains(&rule.id)))
             .collect()
     }
 
-    fn edges(n: usize, pairs: &[(usize, usize)]) -> Vec<BTreeSet<usize>> {
-        let mut callees = vec![BTreeSet::new(); n];
+    fn rule_id(index: u32) -> RuleId {
+        RuleId::new(index)
+    }
+
+    fn edges(n: u32, pairs: &[(u32, u32)]) -> BTreeMap<RuleId, BTreeSet<RuleId>> {
+        let mut callees: BTreeMap<RuleId, BTreeSet<RuleId>> =
+            (0..n).map(|i| (rule_id(i), BTreeSet::new())).collect();
         for &(from, to) in pairs {
-            callees[from].insert(to);
+            callees
+                .get_mut(&rule_id(from))
+                .expect("from rule exists")
+                .insert(rule_id(to));
         }
         callees
     }
 
+    fn guard_flags(n: u32, guards: &BTreeSet<RuleId>) -> Vec<bool> {
+        (0..n).map(|i| guards.contains(&rule_id(i))).collect()
+    }
+
     #[test]
     fn empty_graph_is_handled() {
-        let guards = assign_guards_for_graph(&[], &[]);
+        let guards = assign_guards_for_graph(&BTreeMap::new(), &BTreeSet::new());
         assert!(guards.is_empty());
     }
 
     #[test]
     fn linear_chain_guards_every_fourth_frame() {
-        // 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 (leaf)
         let callees = edges(7, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 6)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 7]);
-        assert_eq!(guards, vec![false, false, false, true, false, false, false]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(
+            guard_flags(7, &guards),
+            vec![false, false, false, true, false, false, false]
+        );
     }
 
     #[test]
     fn diamond_dag_uses_longest_path() {
-        // 0 -> 1 -> 2 -> 3 -> 4 (depth 5), plus shortcut 0 -> 4
         let callees = edges(5, &[(0, 1), (0, 4), (1, 2), (2, 3), (3, 4)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 5]);
-        assert_eq!(guards, vec![false, true, false, false, false]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(
+            guard_flags(5, &guards),
+            vec![false, true, false, false, false]
+        );
     }
 
     #[test]
     fn self_recursive_rule_is_always_guarded() {
         let callees = edges(2, &[(0, 0), (0, 1)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 2]);
-        assert_eq!(guards, vec![true, false]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(guard_flags(2, &guards), vec![true, false]);
     }
 
     #[test]
     fn mutual_recursion_hub_and_spoke_guards_hub_only() {
-        // Hub 0 calls 1, 2, 3; each calls back to 0.
         let callees = edges(4, &[(0, 1), (0, 2), (0, 3), (1, 0), (2, 0), (3, 0)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 4]);
-        assert_eq!(guards, vec![true, false, false, false]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(guard_flags(4, &guards), vec![true, false, false, false]);
     }
 
     #[test]
     fn long_cycle_enforces_both_cycle_break_and_stride_k() {
-        // 0 -> 1 -> 2 -> 3 -> 4 -> 5 -> 0
         let callees = edges(6, &[(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 6]);
-        assert_eq!(guards.iter().filter(|&&g| g).count(), 2);
-        assert!(guards[0]);
-        assert!(guards[2]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(guards.len(), 2);
+        assert!(guards.contains(&rule_id(0)));
+        assert!(guards.contains(&rule_id(2)));
     }
 
     #[test]
     fn multi_sub_cycle_scc_breaks_all_cycles() {
-        // Two triangles sharing edge 0 <-> 1, plus inner cycle 2 <-> 3.
         let callees = edges(4, &[(0, 1), (1, 0), (0, 2), (2, 3), (3, 2), (3, 1)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 4]);
-        assert!(guards.iter().any(|&g| g));
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert!(!guards.is_empty());
     }
 
     #[test]
     fn scc_calling_depth_three_dag_guards_non_fvs_member() {
-        // Cycle 0 <-> 1; node 1 also calls DAG chain 2 -> 3 -> 4 (depth 3).
         let callees = edges(5, &[(0, 1), (1, 0), (1, 2), (2, 3), (3, 4)]);
-        let guards = assign_guards_for_graph(&callees, &[false; 5]);
-        assert_eq!(guards, vec![true, true, false, false, false]);
+        let guards = assign_guards_for_graph(&callees, &BTreeSet::new());
+        assert_eq!(
+            guard_flags(5, &guards),
+            vec![true, true, false, false, false]
+        );
     }
 
     #[test]
@@ -600,19 +648,21 @@ mod tests {
         let static_tables = compilation
             .static_parser_tables(parser_id)
             .expect("static parser tables");
-        let (callees, _) = extract_call_graph(compiled, Some(static_tables));
-        let rule_index = |name: &str| {
+        let callees = call_graph_with_descent(compiled, Some(static_tables));
+        let rule_id_by_name = |name: &str| {
             compiled
                 .semantic
                 .unit
                 .rules
                 .iter()
-                .position(|r| r.name == name)
+                .find(|r| r.name == name)
                 .unwrap()
+                .id
         };
-        let top = rule_index("top");
-        let expr = rule_index("expr");
-        assert!(static_tables.shared_rules().any(|r| r == expr));
-        assert!(callees[top].contains(&expr));
+        let top = rule_id_by_name("top");
+        let expr = rule_id_by_name("expr");
+        let expr_index = compiled.semantic.recognizer.rule_numbers[&expr];
+        assert!(static_tables.shared_rules().any(|r| r == expr_index));
+        assert!(callees[&top].contains(&expr));
     }
 }
