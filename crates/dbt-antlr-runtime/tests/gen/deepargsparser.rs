@@ -183,7 +183,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn start(&mut self,) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.start());
+        dbt_antlr_runtime::check_thread_stack!(self.start());
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StartContext<TF::Tok>, RULE_start, 0, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
@@ -261,7 +261,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn nest(&mut self,depth: i32,label: String) -> Result<&'arena NestContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.nest(depth, label));
+        dbt_antlr_runtime::check_thread_stack!(self.nest(depth, label));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NestContext<TF::Tok>, RULE_nest, 2, |_parentctx| NestContextExt::create(recog.get_arena(), _parentctx, recog.get_state(), depth, label); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NestContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(14);
@@ -334,7 +334,7 @@ where
 	}
 
 	fn expr_rec(&mut self, _p: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.expr_rec(_p));
+        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p));
         dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, ExprContext<TF::Tok>, RULE_expr, 4, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;

@@ -253,7 +253,7 @@ where
 	}
 
 	fn p_rec(&mut self, _p: i32) -> Result<&'arena PContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.p_rec(_p));
+        dbt_antlr_runtime::check_thread_stack!(self.p_rec(_p));
         dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, PContext<TF::Tok>, RULE_p, 2, |_parentctx| PContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena PContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;

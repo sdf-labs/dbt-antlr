@@ -541,7 +541,7 @@ where
 	}
 
 	fn b_rec(&mut self, _p: i32) -> Result<&'arena BContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.b_rec(_p));
+        dbt_antlr_runtime::check_thread_stack!(self.b_rec(_p));
         dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, BContext<TF::Tok>, RULE_b, 2, |_parentctx| BContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena BContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
@@ -926,7 +926,7 @@ where
 	}
 
 	fn v_rec(&mut self, _p: i32) -> Result<&'arena VContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.v_rec(_p));
+        dbt_antlr_runtime::check_thread_stack!(self.v_rec(_p));
         dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, VContext<TF::Tok>, RULE_v, 6, |_parentctx| VContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena VContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 6;

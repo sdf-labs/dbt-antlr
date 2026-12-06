@@ -704,43 +704,35 @@ macro_rules! impl_deref {
     };
 }
 
-pub const STACKER_RED_ZONE_BYTES: usize = 64 * 1024;
-pub const STACKER_GROWTH_BYTES: usize = 1024 * 1024;
+#[cfg(all(feature = "deep-recursion", target_family = "wasm"))]
+compile_error!("the `deep-recursion` feature does not support wasm targets");
 
-#[cfg(all(feature = "deep-recursion", not(target_family = "wasm")))]
-mod rule_stack;
-#[cfg(all(feature = "deep-recursion", not(target_family = "wasm")))]
+#[cfg(feature = "deep-recursion")]
+mod thread_stack;
+#[cfg(feature = "deep-recursion")]
 #[doc(hidden)]
-pub use rule_stack::{grow_rule_stack, rule_stack_is_low};
+pub use thread_stack::{grow_thread_stack, thread_stack_is_low};
 
-/// Starts a guarded rule function. If less than [`STACKER_RED_ZONE_BYTES`]
-/// of stack remain, or if the stack limit is unknown, the macro evaluates
-/// `$call` on a new stack segment and returns its result.
-///
-/// `$call` must call the same rule function with the same arguments. The
-/// rule body then stays in one copy and uses one stack frame for each level.
-/// Without the `deep-recursion` feature, or on wasm targets, the macro
-/// expands to nothing.
-#[cfg(all(feature = "deep-recursion", not(target_family = "wasm")))]
+#[cfg(feature = "deep-recursion")]
 #[doc(hidden)]
 #[macro_export]
-macro_rules! guard_rule_stack {
+macro_rules! check_thread_stack {
     ($call:expr) => {
-        if $crate::rule_stack_is_low() {
+        if $crate::thread_stack_is_low() {
             let mut call = ::std::option::Option::Some(|| $call);
             let mut result = ::std::option::Option::None;
-            $crate::grow_rule_stack(&mut || {
+            $crate::grow_thread_stack(&mut || {
                 result = ::std::option::Option::Some((call.take().unwrap())());
-            });
+            })?;
             return result.unwrap();
         }
     };
 }
 
-#[cfg(not(all(feature = "deep-recursion", not(target_family = "wasm"))))]
+#[cfg(not(feature = "deep-recursion"))]
 #[doc(hidden)]
 #[macro_export]
-macro_rules! guard_rule_stack {
+macro_rules! check_thread_stack {
     ($call:expr) => {};
 }
 
@@ -1078,18 +1070,8 @@ macro_rules! impl_ctx {
     };
 }
 
-#[doc(hidden)]
-#[macro_export]
-macro_rules! parse_rule_body {
-    ($body:block) => {{
-        #[allow(clippy::redundant_closure_call)]
-        (|| {
-            $body;
-            ::std::result::Result::Ok(())
-        })()
-    }};
-}
-
+// Each arm calls `$body` in a closure. Thus `?` in `$body` returns the error to
+// the arm, not from the rule function.
 #[macro_export]
 macro_rules! parse_rule {
     (catch rec $recog:ident = $self:expr, $parentctx:ident, $parentstate:ident, $ctx:ty, $rule:expr, $state:expr, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
@@ -1100,8 +1082,10 @@ macro_rules! parse_rule {
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule_body!($body);
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
+                $body;
+                ::std::result::Result::Ok(())
+            })();
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1122,8 +1106,10 @@ macro_rules! parse_rule {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule_body!($body);
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
+                $body;
+                ::std::result::Result::Ok(())
+            })();
             match result {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
@@ -1147,8 +1133,10 @@ macro_rules! parse_rule {
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule_body!($body);
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
+                $body;
+                ::std::result::Result::Ok(())
+            })();
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1164,8 +1152,10 @@ macro_rules! parse_rule {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
-            let result: ::std::result::Result<(), $crate::errors::ANTLRError> =
-                $crate::parse_rule_body!($body);
+            let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
+                $body;
+                ::std::result::Result::Ok(())
+            })();
             if let ::std::result::Result::Err(e) = result {
                 $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
             }
@@ -1395,6 +1385,7 @@ macro_rules! impl_lexer_recog {
 }
 
 #[cfg(test)]
+#[allow(clippy::redundant_closure_call)]
 mod parse_rule_tests {
     use crate::errors::ANTLRError;
 
@@ -1533,8 +1524,8 @@ mod parse_rule_tests {
             }; []; [*finally_ran = true;])
         }
 
-        fn guarded(&mut self, name: String) -> Result<usize, ANTLRError> {
-            crate::guard_rule_stack!(self.guarded(name));
+        fn checked(&mut self, name: String) -> Result<usize, ANTLRError> {
+            crate::check_thread_stack!(self.checked(name));
             crate::parse_rule!(recog = self, _parentctx, MockCtx, 4, 14, |_parentctx| Ok::<_, ANTLRError>(MockCtx(name.len())); {
                 let _ = recog.base.get_state();
             })
@@ -1560,7 +1551,7 @@ mod parse_rule_tests {
         assert_eq!(p.catch_rec(5, &mut fin2, true).unwrap(), 99);
         assert!(fin2);
 
-        assert_eq!(p.guarded(String::from("rule")).unwrap(), 42);
+        assert_eq!(p.checked(String::from("rule")).unwrap(), 42);
         assert_eq!(p.base.entered.last(), Some(&(4, 14, 4, None)));
 
         assert_eq!(p.base.exited, 4);

@@ -312,7 +312,7 @@ where
 	}
 
 	fn e_rec(&mut self, _p: i32) -> Result<&'arena EContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.e_rec(_p));
+        dbt_antlr_runtime::check_thread_stack!(self.e_rec(_p));
         dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, EContext<TF::Tok>, RULE_e, 2, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena EContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
@@ -673,7 +673,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn c3(&mut self,) -> Result<&'arena C3ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.c3());
+        dbt_antlr_runtime::check_thread_stack!(self.c3());
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, C3Context<TF::Tok>, RULE_c3, 12, |_parentctx| C3ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena C3Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(96);
@@ -910,7 +910,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn c7(&mut self,) -> Result<&'arena C7ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::guard_rule_stack!(self.c7());
+        dbt_antlr_runtime::check_thread_stack!(self.c7());
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, C7Context<TF::Tok>, RULE_c7, 20, |_parentctx| C7ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena C7Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(136);

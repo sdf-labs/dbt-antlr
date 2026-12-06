@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Bo Lin
 //! Recursion-guard placement for generated parser rule functions.
 //!
-//! A guarded rule function starts with `guard_rule_stack!`. When less than
-//! `STACKER_RED_ZONE_BYTES` of stack remain, the guard calls the rule
-//! function again on a new stack segment.
+//! A guarded rule function starts with `check_thread_stack!`. When less than
+//! `THREAD_STACK_RED_ZONE_BYTES` of the thread stack remain, the check calls
+//! the rule function again on a new segment of the thread stack.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
 //! operates on [`SemanticGrammar`]: it keeps every rule guarded if it contains

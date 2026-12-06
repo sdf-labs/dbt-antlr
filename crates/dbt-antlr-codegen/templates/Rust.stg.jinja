@@ -443,7 +443,7 @@ where
 {% if currentRule.resumeTarget %}{{ resumeTakeHook(currentRule) | st_indent("\t\t") }}
 {% endif %}
 {% if currentRule.recursionGuard %}
-        dbt_antlr_runtime::guard_rule_stack!(self.{{ currentRule.escapedName }}({% for a in currentRule.args %}{{ a.escapedName }}{{ ", " if not loop.last }}{% endfor %}));
+        dbt_antlr_runtime::check_thread_stack!(self.{{ currentRule.escapedName }}({% for a in currentRule.args %}{{ a.escapedName }}{{ ", " if not loop.last }}{% endfor %}));
 {% endif %}
         dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}recog = self, _parentctx, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
@@ -484,7 +484,7 @@ where
 {% if currentRule.resumeTarget %}{{ resumeTakeHook(currentRule) | st_indent("\t\t") }}
 {% endif %}
 {% if currentRule.recursionGuard %}
-        dbt_antlr_runtime::guard_rule_stack!(self.{{ currentRule.escapedName }}_rec(_p{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}));
+        dbt_antlr_runtime::check_thread_stack!(self.{{ currentRule.escapedName }}_rec(_p{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}));
 {% endif %}
         dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}rec recog = self, _parentctx, _parentState, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, {{ currentRule.startState }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, recog.get_state(){% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};

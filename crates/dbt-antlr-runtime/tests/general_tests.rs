@@ -481,8 +481,8 @@ fn test_ast_type_variance() {
     }
 }
 
-// Without the `deep-recursion` feature, this input overflows the stack.
-#[cfg(all(feature = "deep-recursion", not(target_family = "wasm")))]
+// Without the `deep-recursion` feature, this input overflows the thread stack.
+#[cfg(feature = "deep-recursion")]
 #[test]
 #[serial(labelsparser)]
 fn test_deep_recursion() {
