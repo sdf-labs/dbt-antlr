@@ -37,9 +37,15 @@ with labels_parser.e("1 + a * 2") as expr:
             left, right = expr.e()
 ```
 
-The tree is valid only in the `with` block. After the block, the arena is
-free, and all `Tree` and `Token` objects of the parse raise
-`ReferenceError`. A tree is also valid only on the thread that parsed it.
+The tree is valid only in the `with` block. After the block, all `Tree` and
+`Token` objects of the parse raise `ReferenceError`.
+
+Any thread can read the tree, and any thread can end the `with` block.
+Usually, the end of the block frees the arena at once. But a different
+thread (not the thread that started the block) can read the tree or end the
+block. Then a read can still be in progress when the block ends. In that
+case, the arena stays in memory until no `Tree` or `Token` object of the
+parse is left.
 
 - Without `recovery`, a parse with syntax errors raises `ParseSyntaxError`.
   `error.errors` holds the `SyntaxDiagnostic` values.
@@ -74,9 +80,9 @@ type. The tokens of lexer rules with `-> skip` are not in the list.
 - Without `recovery`, input that the lexer does not recognize raises
   `ParseSyntaxError`. With `recovery=True`, the lexer skips that input, and
   `tokens.syntax_errors` holds the diagnostics.
-- The same lifetime rules apply as for a parse tree: the token list and its
-  tokens are valid only in the `with` block, and only on the thread that
-  lexed.
+- The same lifetime and thread rules apply as for a parse tree: the token
+  list and its tokens are valid only in the `with` block, and any thread can
+  read them.
 - A rule named `lex` gets the entry function `lex_`.
 
 ## Building a bundle

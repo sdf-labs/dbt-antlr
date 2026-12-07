@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import threading
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -17,6 +17,12 @@ from dbt_antlr import (
 
 DEFAULT = 0
 HIDDEN = 1
+
+
+def _on_thread(function):
+    """Calls ``function`` on a new thread and returns its result."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(function).result()
 
 
 def _lexed(module, tokens):
@@ -258,46 +264,29 @@ def test_leaked_token_lists_raise_reference_error(csv_parser) -> None:
     assert first == first
 
 
-def test_token_lists_belong_to_their_thread(csv_parser) -> None:
-    results = {}
-    with csv_parser.lex("a\n") as tokens:
+def test_token_lists_can_be_read_from_other_threads(keywords_parser) -> None:
+    with keywords_parser.lex('"a\\"b"\nclass x') as tokens:
 
-        def use_tokens() -> None:
-            results["repr"] = repr(tokens)
-            try:
-                len(tokens)
-            except ReferenceError as error:
-                results["error"] = str(error)
+        def describe():
+            return [(token.text, token.line, token.column) for token in tokens]
 
-        thread = threading.Thread(target=use_tokens)
-        thread.start()
-        thread.join()
-        assert len(tokens) == 3
-    assert results == {
-        "repr": "<TokenList (other thread)>",
-        "error": "the token list belongs to a different thread",
-    }
+        expected = describe()
+        assert expected[2] == ('"', 1, 2)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            batches = list(pool.map(lambda _: [describe() for _ in range(50)], range(8)))
+        assert all(result == expected for batch in batches for result in batch)
+        assert _on_thread(lambda: repr(tokens)) == "<TokenList of 8 tokens>"
 
 
-def test_lex_contexts_exit_on_their_thread(csv_parser) -> None:
+def test_lex_contexts_can_exit_on_another_thread(csv_parser) -> None:
     context = csv_parser.lex("a\n")
     tokens = context.__enter__()
-    errors: list[str] = []
-
-    def exit_context() -> None:
-        try:
-            context.__exit__(None, None, None)
-        except RuntimeError as error:
-            errors.append(str(error))
-
-    try:
-        thread = threading.Thread(target=exit_context)
-        thread.start()
-        thread.join()
-        assert errors == ["a token list must be closed by the thread that lexed it"]
-        assert len(tokens) == 3
-    finally:
-        context.__exit__(None, None, None)
+    first = tokens[0]
+    _on_thread(lambda: context.__exit__(None, None, None))
+    for access in (lambda: len(tokens), lambda: first.text):
+        with pytest.raises(ReferenceError, match="the token list is closed"):
+            access()
+    assert repr(tokens) == "<TokenList (closed)>"
 
 
 def test_reentrant_lex_context_raises_runtime_error(csv_parser) -> None:
@@ -312,6 +301,32 @@ def test_reentrant_lex_context_raises_runtime_error(csv_parser) -> None:
         assert second is not first
         assert second[0] != first_token
         assert second[0].text == "a"
+
+
+def test_unstarted_token_iterators_raise_reference_error(csv_parser) -> None:
+    with csv_parser.lex("a\n") as tokens:
+        iterators = (iter(tokens), reversed(tokens))
+    for iterator in iterators:
+        with pytest.raises(ReferenceError, match="closed"):
+            next(iterator)
+
+
+def test_index_conversions_that_exit_raise_reference_error(csv_parser) -> None:
+    context = csv_parser.lex("a,b\n")
+
+    class ExitingIndex:
+        def __index__(self) -> int:
+            context.__exit__(None, None, None)
+            return 1
+
+    for access in (
+        lambda tokens: tokens[ExitingIndex()],
+        lambda tokens: tokens[ExitingIndex() :],
+        lambda tokens: tokens[: ExitingIndex()],
+    ):
+        tokens = context.__enter__()
+        with pytest.raises(ReferenceError, match="closed"):
+            access(tokens)
 
 
 def test_token_lists_come_from_a_lex_context() -> None:
