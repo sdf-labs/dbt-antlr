@@ -170,3 +170,8 @@ echo "Generating: parser/DescentContext"
 echo "Generating: descentcontextparser_static"
 "$GEN_BIN" -no-listener --static-parser-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/DescentContext.g4"
 mv "$STATIC_TMP/descentcontextparser.rs" "$SCRIPT_DIR/tests/gen/descentcontextparser_static.rs"
+
+# The thread stack check witness for rule functions with arguments
+# (tests/deep_recursion.rs).
+echo "Generating: parser/DeepArgs"
+"$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/DeepArgs.g4"

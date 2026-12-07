@@ -54,6 +54,14 @@ runtime dependency or generate the parser again.
   `include/antlr.h`), for shared libraries and bindings in other languages.
   Generate the grammar descriptions with `dbt-antlr-codegen --ffi`.
 - `recursion-limit` — a limit on the parser rule recursion depth.
+- `deep-recursion` — enable parsing of deeply nested input. Automatically grows
+  the thread stack at 1 MiB incremental segments to accommodate deeply nested
+  grammatical constructs, up to `THREAD_STACK_MAX_SEGMENTS` (64) segments, at
+  which point parsing fails with a `NestingLimitExceededError`. Without this
+  feature, deeply nested input can overflow the thread stack and stop the
+  process. This feature only works on platforms supported by
+  [`stacker`](https://crates.io/crates/stacker). Most notably, this feature is
+  incompatible with wasm targets.
 - `arena-allocation-limit` — a limit on the size of the parse tree arena.
 - `perf-counters` — counters for profiling. Do not use this feature in
   production builds.

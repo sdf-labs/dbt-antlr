@@ -280,7 +280,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	pub fn start(&mut self,) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(unguarded recog = self, _parentctx, StartContext<TF::Tok>, RULE_start, 0, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StartContext<TF::Tok>, RULE_start, 0, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.base.set_state(39);
 		recog.err_handler.sync(&mut recog.base)?;
@@ -414,7 +414,8 @@ where
 	}
 
 	fn expr_rec(&mut self, _p: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, ExprContext<TF::Tok>, RULE_expr, 2, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, ExprContext<TF::Tok>, RULE_expr, 2, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
         let mut _alt: i32;
@@ -539,7 +540,8 @@ where
 	}
 
 	fn term_rec(&mut self, _p: i32) -> Result<&'arena TermContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, TermContext<TF::Tok>, RULE_term, 4, |_parentctx| TermContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::check_thread_stack!(self.term_rec(_p));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, TermContext<TF::Tok>, RULE_term, 4, |_parentctx| TermContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena TermContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;
         let mut _alt: i32;
@@ -650,7 +652,8 @@ where
 	}
 
 	fn cond_rec(&mut self, _p: i32) -> Result<&'arena CondContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, CondContext<TF::Tok>, RULE_cond, 6, |_parentctx| CondContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::check_thread_stack!(self.cond_rec(_p));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, CondContext<TF::Tok>, RULE_cond, 6, |_parentctx| CondContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena CondContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 6;
         let mut _alt: i32;
@@ -787,7 +790,8 @@ where
 	}
 
 	fn tail_rec(&mut self, _p: i32) -> Result<&'arena TailContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, TailContext<TF::Tok>, RULE_tail, 8, |_parentctx| TailContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::check_thread_stack!(self.tail_rec(_p));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, TailContext<TF::Tok>, RULE_tail, 8, |_parentctx| TailContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena TailContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 8;
         let mut _alt: i32;
@@ -934,7 +938,8 @@ where
 	}
 
 	fn prec_rec(&mut self, _p: i32) -> Result<&'arena PrecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(guarded rec recog = self, _parentctx, _parentState, PrecContext<TF::Tok>, RULE_prec, 10, |_parentctx| PrecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+        dbt_antlr_runtime::check_thread_stack!(self.prec_rec(_p));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, PrecContext<TF::Tok>, RULE_prec, 10, |_parentctx| PrecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena PrecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 10;
         let mut _alt: i32;

@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Bo Lin
 //! Recursion-guard placement for generated parser rule functions.
 //!
-//! Each generated rule function wraps its body in `parse_rule!`. A guarded
-//! rule runs `run_rule_body`, which grows the stack when remaining stack space
-//! drops below `STACKER_RED_ZONE_BYTES`.
+//! A guarded rule function starts with `check_thread_stack!`. When less than
+//! `THREAD_STACK_RED_ZONE_BYTES` of the thread stack remain, the check calls
+//! the rule function again on a new segment of the thread stack.
 //!
 //! Eliding the guard on a rule removes that check on the hot path. This pass
 //! operates on [`SemanticGrammar`]: it keeps every rule guarded if it contains
@@ -20,7 +20,7 @@ use petgraph::graph::DiGraph;
 
 use crate::grammar::model::{Block, Element, ElementKind, Rule, RuleId, SemanticGrammar};
 
-/// Maximum number of consecutive unguarded `parse_rule!` frames on any call path.
+/// Maximum number of consecutive unguarded rule frames on any call path.
 pub(crate) const MAX_UNGUARDED_RULE_FRAMES: usize = 3;
 
 /// Returns the set of rules in `grammar` that require a recursion guard.

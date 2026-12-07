@@ -175,6 +175,10 @@ impl ANTLRError {
             .into()
     }
 
+    pub fn nesting_limit_exceeded() -> Self {
+        ANTLRErrorKind::FallThrough(Arc::new(NestingLimitExceededError)).into()
+    }
+
     pub fn no_alt<'input, 'arena, TF, P>(recog: &mut P) -> Self
     where
         'input: 'arena,
@@ -358,6 +362,20 @@ impl Display for RecursionLimitExceededError {
 }
 
 impl Error for RecursionLimitExceededError {}
+
+/// The rule calls of a parse nest deeper than the thread stack check of the
+/// `deep-recursion` feature permits.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct NestingLimitExceededError;
+
+impl Display for NestingLimitExceededError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "Nesting limit exceeded: the rule recursion is too deep")
+    }
+}
+
+impl Error for NestingLimitExceededError {}
 
 /// Common part of ANTLR parser errors
 #[derive(Debug, Clone)]

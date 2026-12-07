@@ -481,9 +481,8 @@ fn test_ast_type_variance() {
     }
 }
 
-// Deep recursion support requires stacker. Without stacker, the test will
-// fail with stack overflow
-#[cfg(all(feature = "stacker", not(target_family = "wasm")))]
+// Without the `deep-recursion` feature, this input overflows the thread stack.
+#[cfg(feature = "deep-recursion")]
 #[test]
 #[serial(labelsparser)]
 fn test_deep_recursion() {
