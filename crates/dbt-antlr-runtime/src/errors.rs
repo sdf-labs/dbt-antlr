@@ -366,6 +366,7 @@ impl Error for RecursionLimitExceededError {}
 /// The rule calls of a parse nest deeper than the thread stack check of the
 /// `deep-recursion` feature permits.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct NestingLimitExceededError;
 
 impl Display for NestingLimitExceededError {

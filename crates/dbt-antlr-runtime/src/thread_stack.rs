@@ -11,16 +11,18 @@ use std::thread::LocalKey;
 
 use crate::errors::ANTLRError;
 
-pub const THREAD_STACK_RED_ZONE_BYTES: usize = 64 * 1024;
-pub const THREAD_STACK_GROWTH_BYTES: usize = 1024 * 1024;
+const THREAD_STACK_RED_ZONE_BYTES: usize = 64 * 1024;
+const THREAD_STACK_GROWTH_BYTES: usize = 1024 * 1024;
 /// The maximum number of segments of [`THREAD_STACK_GROWTH_BYTES`] that
 /// `check_thread_stack!` adds to the thread stack. A parse that needs more
 /// segments fails with [`NestingLimitExceededError`](crate::errors::NestingLimitExceededError).
-pub const THREAD_STACK_MAX_SEGMENTS: usize = 64;
+const THREAD_STACK_MAX_SEGMENTS: usize = 64;
 /// The maximum nesting depth of checked rule calls on a thread stack that
 /// `stacker` cannot measure and cannot grow. A deeper parse fails with
-/// [`NestingLimitExceededError`](crate::errors::NestingLimitExceededError).
-pub const THREAD_STACK_MAX_UNMEASURED_DEPTH: usize = 1000;
+/// [`NestingLimitExceededError`](crate::errors::NestingLimitExceededError). We
+/// don't officially support these odd platforms, so this is just a best-effort
+/// attempt to prevent stack overflows.
+const THREAD_STACK_MAX_UNMEASURED_DEPTH: usize = 1000;
 
 #[inline]
 fn has_room() -> bool {
@@ -30,7 +32,13 @@ fn has_room() -> bool {
 #[doc(hidden)]
 #[inline]
 pub fn thread_stack_is_low() -> bool {
-    !has_room() && !SKIP_CHECK.replace(false)
+    !has_room() && !should_skip_check()
+}
+
+#[cold]
+#[inline(never)]
+fn should_skip_check() -> bool {
+    SKIP_NEXT_CHECK.replace(false)
 }
 
 // Type-erase the closure before passing to `stacker::grow` -- prevents
@@ -53,7 +61,7 @@ fn call_on_new_segment(f: &mut dyn FnMut(), remaining: Option<usize>) -> Result<
     // On some targets, `stacker::grow` may run `f` without a new segment, or
     // the limit of the thread stack stays unknown. If the limit is known, the
     // thread stack is still low, so the rule call fails. If the limit is
-    // unknown, `f` runs with `SKIP_CHECK` set to prevent calling the rule (i.e.
+    // unknown, `f` runs with `SKIP_NEXT_CHECK` set to prevent calling the rule (i.e.
     // `f()`) infinitely, and `THREAD_STACK_MAX_UNMEASURED_DEPTH` limits the
     // depth of these calls.
     match remaining {
@@ -66,7 +74,7 @@ fn call_on_new_segment(f: &mut dyn FnMut(), remaining: Option<usize>) -> Result<
                 return Err(ANTLRError::nesting_limit_exceeded());
             }
             let _level = NestingLevel::enter(&UNMEASURED_DEPTH);
-            SKIP_CHECK.set(true);
+            let _skip_check = NextCheck::skip();
             f();
         }
         Some(_) => return Err(ANTLRError::nesting_limit_exceeded()),
@@ -89,6 +97,21 @@ impl Drop for NestingLevel {
     }
 }
 
+struct NextCheck;
+
+impl NextCheck {
+    fn skip() -> Self {
+        SKIP_NEXT_CHECK.set(true);
+        Self
+    }
+}
+
+impl Drop for NextCheck {
+    fn drop(&mut self) {
+        SKIP_NEXT_CHECK.set(false)
+    }
+}
+
 thread_local! {
     // The number of segments that `grow_thread_stack` added to the thread
     // stack.
@@ -98,7 +121,7 @@ thread_local! {
     static UNMEASURED_DEPTH: Cell<usize> = const { Cell::new(0) };
     // True from the start of such a rule call to its thread stack check. The
     // check then lets the rule body run without a new segment.
-    static SKIP_CHECK: Cell<bool> = const { Cell::new(false) };
+    static SKIP_NEXT_CHECK: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(test)]

@@ -1082,6 +1082,7 @@ macro_rules! parse_rule {
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
+            #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
                 ::std::result::Result::Ok(())
@@ -1106,6 +1107,7 @@ macro_rules! parse_rule {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
+            #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
                 ::std::result::Result::Ok(())
@@ -1133,6 +1135,7 @@ macro_rules! parse_rule {
             $recog
                 .base
                 .enter_recursion_rule(($create)($parentctx)?, $state, $rule, $prec)?;
+            #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
                 ::std::result::Result::Ok(())
@@ -1152,6 +1155,7 @@ macro_rules! parse_rule {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog.base.enter_rule(($create)($parentctx)?, $state, $rule)?;
+            #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
                 ::std::result::Result::Ok(())
@@ -1385,7 +1389,6 @@ macro_rules! impl_lexer_recog {
 }
 
 #[cfg(test)]
-#[allow(clippy::redundant_closure_call)]
 mod parse_rule_tests {
     use crate::errors::ANTLRError;
 
