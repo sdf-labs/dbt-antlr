@@ -27,9 +27,6 @@ use crate::tree::{
 use crate::utils::cell_update;
 use crate::vocabulary::Vocabulary;
 
-#[cfg(feature = "recursion-limit")]
-const DEFAULT_RECURSION_LIMIT: u32 = 2000;
-
 /// parser functionality required for `ParserATNSimulator` to work
 #[allow(missing_docs)]
 pub trait Parser<'input, 'arena, TF>: Recognizer<'input, 'arena, TF::Tok>
@@ -101,11 +98,6 @@ where
     fn get_state(&self) -> i32;
     fn set_state(&mut self, v: i32);
     fn get_rule_invocation_stack(&self) -> Vec<String>;
-
-    #[cfg(feature = "recursion-limit")]
-    fn get_recursion_limit(&self) -> u32;
-    #[cfg(feature = "recursion-limit")]
-    fn set_recursion_limit(&mut self, v: u32);
 }
 
 /// The parser state that the neutral parse of a shared-descent group saves and
@@ -249,10 +241,6 @@ where
     /// Token stream that is currently used by this parser
     pub input: Input,
     precedence_stack: PrecedenceStack,
-    #[cfg(feature = "recursion-limit")]
-    pub recursion_limit: u32,
-    #[cfg(feature = "recursion-limit")]
-    current_recursion_depth: u32,
 
     parse_listeners: Vec<Box<Node::Listener>>,
     listeners_active: bool,
@@ -563,16 +551,6 @@ where
         }
         vec
     }
-
-    #[cfg(feature = "recursion-limit")]
-    fn get_recursion_limit(&self) -> u32 {
-        self.recursion_limit
-    }
-
-    #[cfg(feature = "recursion-limit")]
-    fn set_recursion_limit(&mut self, v: u32) {
-        self.recursion_limit = v;
-    }
 }
 
 #[allow(missing_docs)] // todo docs
@@ -605,10 +583,6 @@ where
             state: -1,
             input,
             precedence_stack: PrecedenceStack::new(),
-            #[cfg(feature = "recursion-limit")]
-            recursion_limit: DEFAULT_RECURSION_LIMIT,
-            #[cfg(feature = "recursion-limit")]
-            current_recursion_depth: 0,
             parse_listeners: vec![],
             listeners_active: false,
             _syntax_errors: Cell::new(0),
@@ -1426,13 +1400,6 @@ where
             self.trigger_enter_rule_event_cold()?;
         }
 
-        #[cfg(feature = "recursion-limit")]
-        {
-            self.current_recursion_depth += 1;
-            if self.current_recursion_depth > self.recursion_limit {
-                return Err(ANTLRError::recursion_limit_exceeded(self.recursion_limit));
-            }
-        }
         Ok(())
     }
 
@@ -1442,10 +1409,6 @@ where
     ) -> Result<&'arena TreeNode<'input, 'arena, Node, TF::Tok>, ANTLRError> {
         debug_assert!(self.ctx().is_some());
 
-        #[cfg(feature = "recursion-limit")]
-        {
-            self.current_recursion_depth -= 1;
-        }
         let stop = if self.matched_eof {
             // if we have matched EOF, it cannot consume past EOF so we use LT(1) here
             self.input.lt(1)
@@ -1485,13 +1448,6 @@ where
             self.trigger_enter_rule_event_cold()?;
         }
 
-        #[cfg(feature = "recursion-limit")]
-        {
-            self.current_recursion_depth += 1;
-            if self.current_recursion_depth > self.recursion_limit {
-                return Err(ANTLRError::recursion_limit_exceeded(self.recursion_limit));
-            }
-        }
         Ok(())
     }
 
@@ -1548,10 +1504,6 @@ where
     ) -> Result<&'arena TreeNode<'input, 'arena, Node, TF::Tok>, ANTLRError> {
         debug_assert!(self.ctx().is_some());
 
-        #[cfg(feature = "recursion-limit")]
-        {
-            self.current_recursion_depth -= 1;
-        }
         self.precedence_stack.pop();
         let stop = self.input.lt(-1);
         if self.listeners_active {

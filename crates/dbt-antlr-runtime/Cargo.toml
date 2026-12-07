@@ -22,7 +22,6 @@ workspace = true
 
 [features]
 arena-allocation-limit = []
-recursion-limit = []
 deep-recursion = ["dep:stacker"]
 atn-dump = []
 static-dfa-build = []
