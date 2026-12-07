@@ -119,11 +119,12 @@ fn python_keywords_reserved_members_and_rules_with_arguments() {
         "keywords",
         "Keywords.g4",
         "grammar Keywords;\n\
-         from : class type kind EOF ; \n\
+         from : class type kind lex EOF ; \n\
          class : True | type ; \n\
          type : with[1] ; \n\
          kind : ID+ ; \n\
          with[int depth] : ID ; \n\
+         lex : ID ; \n\
          True : 'true' ; \n\
          ID : [a-z]+ ; \n\
          WS : ' ' -> skip ; \n",

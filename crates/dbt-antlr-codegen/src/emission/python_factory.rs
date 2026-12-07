@@ -49,9 +49,22 @@ const TREE_MEMBER_NAMES: &[&str] = &[
     "tokens_by_type",
 ];
 
+/// Functions of the Python module that are not entry functions. Entry
+/// functions escape these names.
+const MODULE_FUNCTION_NAMES: &[&str] = &["lex"];
+
 /// Appends `_` to names in [`PYTHON_RESERVED`], so `from` becomes `from_`.
 fn python_identifier(name: &str) -> String {
     if PYTHON_RESERVED.contains(&name) {
+        format!("{name}_")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Appends `_` to names in [`PYTHON_RESERVED`] or [`MODULE_FUNCTION_NAMES`].
+fn python_entry_identifier(name: &str) -> String {
+    if PYTHON_RESERVED.contains(&name) || MODULE_FUNCTION_NAMES.contains(&name) {
         format!("{name}_")
     } else {
         name.to_owned()
@@ -151,8 +164,8 @@ fn build_getters(
 }
 
 /// Makes sure that all module-level names of the Python module are unique:
-/// `EOF`, token constants, `RULE_<name>` constants, `*Context` classes, and
-/// entry functions.
+/// `EOF`, token constants, `RULE_<name>` constants, `*Context` classes,
+/// entry functions, and [`MODULE_FUNCTION_NAMES`].
 fn check_python_names(
     parser_name: &str,
     rules: &[PythonRuleModel],
@@ -171,7 +184,8 @@ fn check_python_names(
                 .iter()
                 .filter(|rule| rule.entry)
                 .map(|rule| rule.python_name.clone()),
-        );
+        )
+        .chain(MODULE_FUNCTION_NAMES.iter().map(|&name| name.to_owned()));
     let mut seen = BTreeSet::new();
     for name in names {
         if !seen.insert(name.clone()) {
@@ -237,7 +251,7 @@ pub(crate) fn build_python_file_context(
         }
         rules.push(PythonRuleModel {
             name: func.name.clone(),
-            python_name: python_identifier(&func.name),
+            python_name: python_entry_identifier(&func.name),
             index: func.index,
             entry: func.args.is_empty() && func.modifiers.is_empty(),
             ctx_name: func.rule_ctx.name.clone(),
@@ -274,7 +288,9 @@ pub(crate) fn build_python_file_context(
 
 #[cfg(test)]
 mod tests {
-    use super::{bundle_name, python_identifier, python_member_identifier};
+    use super::{
+        bundle_name, python_entry_identifier, python_identifier, python_member_identifier,
+    };
 
     #[test]
     fn bundle_names_drop_the_parser_suffix() {
@@ -295,5 +311,9 @@ mod tests {
         assert_eq!(python_member_identifier("children"), "children_");
         assert_eq!(python_member_identifier("symbol"), "symbol_");
         assert_eq!(python_member_identifier("csvFile"), "csvFile");
+        assert_eq!(python_entry_identifier("lex"), "lex_");
+        assert_eq!(python_entry_identifier("class"), "class_");
+        assert_eq!(python_entry_identifier("csvFile"), "csvFile");
+        assert_eq!(python_member_identifier("lex"), "lex");
     }
 }

@@ -1,0 +1,319 @@
+"""Token lists: `lex`, lexer modes, lexer errors, and lifetimes."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Sequence
+
+import pytest
+
+from dbt_antlr import (
+    GrammarBundle,
+    LexContext,
+    ParseError,
+    ParseSyntaxError,
+    TokenList,
+)
+
+DEFAULT = 0
+HIDDEN = 1
+
+
+def _lexed(module, tokens):
+    grammar = module._grammar
+    return [(grammar.token_name(token.type), token.text, token.channel) for token in tokens]
+
+
+def test_lex_gives_the_tokens_of_all_channels_in_order(csv_parser) -> None:
+    context = csv_parser.lex("a, b\n")
+    assert isinstance(context, LexContext)
+    with context as tokens:
+        assert type(tokens) is TokenList
+        assert isinstance(tokens, Sequence)
+        assert repr(tokens) == "<TokenList of 6 tokens>"
+        assert tokens.syntax_errors == ()
+        assert _lexed(csv_parser, tokens) == [
+            ("TEXT", "a", DEFAULT),
+            ("','", ",", DEFAULT),
+            ("WS", " ", HIDDEN),
+            ("TEXT", "b", DEFAULT),
+            ("'\\n'", "\n", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+        assert [token.token_index for token in tokens] == list(range(6))
+        assert [token.byte_span for token in tokens] == [
+            (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5),
+        ]
+        assert tokens[0].type == csv_parser.TEXT
+        assert tokens[-1].type == csv_parser.EOF
+        assert repr(tokens[-1]) == "<Token EOF '<EOF>'>"
+
+
+def test_token_list_is_a_sequence(labels_parser) -> None:
+    with labels_parser.lex("1 + a") as tokens:
+        assert len(tokens) == 4
+        assert tokens[0] == tokens[0]
+        assert tokens[0] != tokens[1]
+        assert tokens[-1] == tokens[3]
+        assert tokens[1:3] == (tokens[1], tokens[2])
+        assert tokens[::-2] == (tokens[3], tokens[1])
+        assert tokens[5:] == ()
+        assert list(reversed(tokens)) == [tokens[3], tokens[2], tokens[1], tokens[0]]
+        assert tokens[2] in tokens
+        assert tokens.index(tokens[2]) == 2
+        assert tokens.count(tokens[2]) == 1
+        for index in (4, -5):
+            with pytest.raises(IndexError):
+                tokens[index]
+        with pytest.raises(TypeError):
+            tokens["0"]
+
+
+def test_lex_omits_skipped_tokens(labels_parser) -> None:
+    with labels_parser.lex("1 +\na") as tokens:
+        assert _lexed(labels_parser, tokens) == [
+            ("INT", "1", DEFAULT),
+            ("'+'", "+", DEFAULT),
+            ("ID", "a", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+        assert [token.token_index for token in tokens] == [0, 1, 2, 3]
+
+
+def test_lex_keeps_hidden_and_custom_channel_tokens(keywords_parser) -> None:
+    with keywords_parser.lex("class // note\n#pragma x\nid") as tokens:
+        assert _lexed(keywords_parser, tokens) == [
+            ("CLASS", "class", DEFAULT),
+            ("COMMENT", "// note", HIDDEN),
+            ("DIRECTIVE", "#pragma x", 2),
+            ("ID", "id", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+        assert [token.text for token in tokens if token.channel == DEFAULT] == [
+            "class", "id", "<EOF>",
+        ]
+
+
+@pytest.mark.parametrize("as_bytes", [False, True])
+def test_lex_spans_and_locations_of_multibyte_text(keywords_parser, as_bytes: bool) -> None:
+    text = '"héllo"\nclass "wörld"'
+    with keywords_parser.lex(text.encode() if as_bytes else text) as tokens:
+        assert [
+            (keywords_parser._grammar.token_name(token.type), token.text, token.byte_span,
+             (token.line, token.column))
+            for token in tokens
+        ] == [
+            ("OPEN", '"', (0, 1), (1, 0)),
+            ("TEXT", "héllo", (1, 7), (1, 1)),
+            ("CLOSE", '"', (7, 8), (1, 6)),
+            ("CLASS", "class", (9, 14), (2, 0)),
+            ("OPEN", '"', (15, 16), (2, 6)),
+            ("TEXT", "wörld", (16, 22), (2, 7)),
+            ("CLOSE", '"', (22, 23), (2, 12)),
+            ("EOF", "<EOF>", (23, 23), (2, 13)),
+        ]
+        assert (tokens[1].start_byte, tokens[1].stop_byte) == (1, 6)
+
+
+def test_lex_gives_the_runtime_text_of_tokens(keywords_parser) -> None:
+    # `end` has the EOF type, so the token list stops at it.
+    with keywords_parser.lex('"a\\"b" end lambda') as tokens:
+        assert _lexed(keywords_parser, tokens) == [
+            ("OPEN", '"', DEFAULT),
+            ("TEXT", "a", DEFAULT),
+            ("ESCAPE", '"', DEFAULT),
+            ("TEXT", "b", DEFAULT),
+            ("CLOSE", '"', DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+        escape, end = tokens[2], tokens[5]
+        assert escape.byte_span == (2, 4)
+        assert end.byte_span == (7, 10)
+
+
+def test_lex_of_empty_input_gives_the_eof_token(keywords_parser) -> None:
+    with keywords_parser.lex("") as tokens:
+        (eof,) = tokens
+        assert (eof.type, eof.text, eof.token_index) == (keywords_parser.EOF, "<EOF>", 0)
+        assert (eof.start_byte, eof.stop_byte, eof.byte_span) == (0, -1, (0, 0))
+        assert (eof.line, eof.column) == (1, 0)
+
+
+def test_lex_starts_in_the_given_mode(keywords_parser) -> None:
+    with keywords_parser.lex('a "b c" d') as tokens:
+        assert _lexed(keywords_parser, tokens) == [
+            ("ID", "a", DEFAULT),
+            ("OPEN", '"', DEFAULT),
+            ("TEXT", "b c", DEFAULT),
+            ("CLOSE", '"', DEFAULT),
+            ("ID", "d", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+    with keywords_parser.lex("class \\n end", mode=1) as tokens:
+        assert _lexed(keywords_parser, tokens) == [
+            ("TEXT", "class ", DEFAULT),
+            ("ESCAPE", "n", DEFAULT),
+            ("TEXT", " end", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+
+
+@pytest.mark.parametrize("mode", [2, 2**32 - 1, 2**32, -1])
+def test_lex_rejects_modes_that_the_lexer_does_not_have(keywords_parser, mode: int) -> None:
+    message = f"the lexer of grammar 'keywords' has no mode {mode}"
+    with pytest.raises(ValueError) as error:
+        with keywords_parser.lex("a", mode=mode):
+            pytest.fail("the lexer has no such mode")
+    assert str(error.value) == message
+
+
+def test_lex_rejects_modes_that_are_not_integers(keywords_parser) -> None:
+    with pytest.raises(TypeError):
+        keywords_parser.lex("a", mode=1.0)
+
+
+def test_lexer_errors_raise_without_recovery(keywords_parser) -> None:
+    context = keywords_parser.lex("class 1 a")
+    with pytest.raises(ParseSyntaxError) as error:
+        with context:
+            pytest.fail("the input has a lexer error")
+    assert str(error.value) == "line 1:6 token recognition error at: '1'"
+    (diagnostic,) = error.value.errors
+    assert diagnostic.origin == "lexer"
+    assert (diagnostic.token_type, diagnostic.token_index) == (None, None)
+    assert (diagnostic.start_byte, diagnostic.stop_byte) == (6, None)
+    assert context._session is None
+
+
+def test_lexer_errors_with_recovery_skip_the_input(keywords_parser) -> None:
+    with keywords_parser.lex("class 1 a", recovery=True) as tokens:
+        (diagnostic,) = tokens.syntax_errors
+        assert diagnostic.message == "token recognition error at: '1'"
+        assert _lexed(keywords_parser, tokens) == [
+            ("CLASS", "class", DEFAULT),
+            ("ID", "a", DEFAULT),
+            ("EOF", "<EOF>", DEFAULT),
+        ]
+        assert [token.token_index for token in tokens] == [0, 1, 2]
+
+
+def test_lex_failures_raise_parse_error(keywords_parser) -> None:
+    with pytest.raises(ParseError, match="^the lexer panicked: crash$"):
+        with keywords_parser.lex("class !"):
+            pass
+    # Parser actions do not run in a lex.
+    with keywords_parser.lex("boom") as tokens:
+        assert [token.text for token in tokens] == ["boom", "<EOF>"]
+
+
+def test_lex_input_errors(keywords_parser) -> None:
+    with pytest.raises(UnicodeDecodeError) as error:
+        with keywords_parser.lex(b"class \xff"):
+            pass
+    assert error.value.start == 6
+    with pytest.raises(TypeError):
+        keywords_parser.lex(42)
+
+
+def test_lex_does_not_apply_the_arena_allocation_limit(native, csv_parser) -> None:
+    bundle = GrammarBundle.load(native)
+    bundle.set_arena_allocation_limit(1024)
+    try:
+        with csv_parser.lex("a,b,c\n" * 100) as tokens:
+            assert len(tokens) == 601
+    finally:
+        bundle.set_arena_allocation_limit(0)
+
+
+def test_grammar_lex(native) -> None:
+    grammar = GrammarBundle.load(native).grammar("labels")
+    with grammar.lex("a") as tokens:
+        assert [token.text for token in tokens] == ["a", "<EOF>"]
+
+
+def test_leaked_token_lists_raise_reference_error(csv_parser) -> None:
+    with csv_parser.lex("a,b\n") as tokens:
+        first = tokens[0]
+        iterator = iter(tokens)
+        next(iterator)
+        backward = reversed(tokens)
+        next(backward)
+    for access in (
+        lambda: len(tokens),
+        lambda: tokens[0],
+        lambda: tokens[0:1],
+        lambda: iter(tokens),
+        lambda: next(iterator),
+        lambda: reversed(tokens),
+        lambda: next(backward),
+        lambda: first in tokens,
+        lambda: tokens.syntax_errors,
+        lambda: first.text,
+        lambda: first.line,
+    ):
+        with pytest.raises(ReferenceError, match="the token list is closed.*LexContext"):
+            access()
+    assert repr(tokens) == "<TokenList (closed)>"
+    assert repr(first) == "<Token (closed)>"
+    assert first == first
+
+
+def test_token_lists_belong_to_their_thread(csv_parser) -> None:
+    results = {}
+    with csv_parser.lex("a\n") as tokens:
+
+        def use_tokens() -> None:
+            results["repr"] = repr(tokens)
+            try:
+                len(tokens)
+            except ReferenceError as error:
+                results["error"] = str(error)
+
+        thread = threading.Thread(target=use_tokens)
+        thread.start()
+        thread.join()
+        assert len(tokens) == 3
+    assert results == {
+        "repr": "<TokenList (other thread)>",
+        "error": "the token list belongs to a different thread",
+    }
+
+
+def test_lex_contexts_exit_on_their_thread(csv_parser) -> None:
+    context = csv_parser.lex("a\n")
+    tokens = context.__enter__()
+    errors: list[str] = []
+
+    def exit_context() -> None:
+        try:
+            context.__exit__(None, None, None)
+        except RuntimeError as error:
+            errors.append(str(error))
+
+    try:
+        thread = threading.Thread(target=exit_context)
+        thread.start()
+        thread.join()
+        assert errors == ["a token list must be closed by the thread that lexed it"]
+        assert len(tokens) == 3
+    finally:
+        context.__exit__(None, None, None)
+
+
+def test_reentrant_lex_context_raises_runtime_error(csv_parser) -> None:
+    context = csv_parser.lex("a\n")
+    with context as first:
+        with pytest.raises(RuntimeError, match="already active"):
+            with context:
+                pass
+        first_token = first[0]
+    # After exiting, the same LexContext can run a fresh lex.
+    with context as second:
+        assert second is not first
+        assert second[0] != first_token
+        assert second[0].text == "a"
+
+
+def test_token_lists_come_from_a_lex_context() -> None:
+    with pytest.raises(TypeError, match="LexContext"):
+        TokenList()

@@ -7,6 +7,9 @@ expression: "unstamped(file(&output.python_files, \"keywords_parser.py\"), \"Key
 Each entry function parses an input from one rule and returns a
 ``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
 the typed root rule node. The tree is valid only in the ``with`` block.
+
+``lex`` lexes an input and returns a ``dbt_antlr.LexContext``, which gives a
+``dbt_antlr.TokenList`` in the same way.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from typing import overload as _overload
 
 from dbt_antlr import GrammarBundle as _GrammarBundle
 from dbt_antlr import Input as _Input
+from dbt_antlr import LexContext as _LexContext
 from dbt_antlr import ParseContext as _ParseContext
 from dbt_antlr import Token as _Token
 from dbt_antlr import Tree as _Tree
@@ -31,6 +35,7 @@ RULE_class = 1
 RULE_type = 2
 RULE_kind = 3
 RULE_with = 4
+RULE_lex = 5
 
 
 class FromContext(_Tree):
@@ -46,6 +51,9 @@ class FromContext(_Tree):
 
     def kind_(self) -> KindContext | None:
         return self._rule_child(3, KindContext)
+
+    def lex(self) -> LexContext | None:
+        return self._rule_child(5, LexContext)
 
     def EOF(self) -> _Token | None:
         return self.token_by_type(-1)
@@ -100,6 +108,15 @@ class WithContext(_Tree):
         return self.token_by_type(2)
 
 
+class LexContext(_Tree):
+    """Rule context for ``lex``."""
+
+    __slots__ = ()
+
+    def ID(self) -> _Token | None:
+        return self.token_by_type(2)
+
+
 _grammar = _GrammarBundle.load(_native).grammar(
     "keywords",
     rule_names=(
@@ -108,8 +125,10 @@ _grammar = _GrammarBundle.load(_native).grammar(
         "type",
         "kind",
         "with",
+        "lex",
     ),
     alt_labels=(
+        (),
         (),
         (),
         (),
@@ -122,6 +141,7 @@ _grammar = _GrammarBundle.load(_native).grammar(
         (TypeContext, ()),
         (KindContext, ()),
         (WithContext, ()),
+        (LexContext, ()),
     ),
 )
 
@@ -144,3 +164,13 @@ def type(input: _Input, *, recovery: bool = False) -> _ParseContext[TypeContext]
 def kind(input: _Input, *, recovery: bool = False) -> _ParseContext[KindContext]:
     """Parses ``input`` from the rule ``kind``."""
     return _grammar._parse_typed(3, input, KindContext, recovery=recovery)
+
+
+def lex_(input: _Input, *, recovery: bool = False) -> _ParseContext[LexContext]:
+    """Parses ``input`` from the rule ``lex``."""
+    return _grammar._parse_typed(5, input, LexContext, recovery=recovery)
+
+
+def lex(input: _Input, *, mode: int = 0, recovery: bool = False) -> _LexContext:
+    """Lexes ``input`` from the lexer mode ``mode`` (0 is the default mode)."""
+    return _grammar.lex(input, mode=mode, recovery=recovery)

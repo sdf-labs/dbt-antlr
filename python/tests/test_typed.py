@@ -153,7 +153,7 @@ def test_mypy_strict_accepts_generated_typed_modules(
         """from __future__ import annotations
 
 from antlr_test_bundle import csv_parser, keywords_parser, labels_parser
-from dbt_antlr import ErrorNode, TerminalNode, Token, Tree
+from dbt_antlr import ErrorNode, LexContext, TerminalNode, Token, TokenList, Tree
 
 
 def consume_csv(data: str) -> list[str]:
@@ -193,6 +193,16 @@ def consume_keywords(data: str) -> list[str]:
             sym: Token = leaf.symbol
             _ = sym.text
         return [t.text for t in ids] + ([first.text] if first else [])
+
+
+def consume_tokens(data: str) -> list[tuple[int, str]]:
+    context: LexContext = keywords_parser.lex(data, mode=1, recovery=True)
+    with context as tokens:
+        typed: TokenList = tokens
+        first: Token = tokens[0]
+        rest: tuple[Token, ...] = tokens[1:]
+        _ = (typed.syntax_errors, first.channel, rest)
+        return [(t.type, t.text) for t in tokens if t.type != keywords_parser.EOF]
 """,
         encoding="utf-8",
     )

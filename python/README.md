@@ -1,8 +1,9 @@
 # dbt_antlr
 
-Python bindings of `dbt-antlr` parse trees. The parsers run in Rust. Python
-reads the parse trees in place, in the arena memory of the Rust parser,
-through the C ABI of `dbt_antlr_runtime::ffi` and CFFI.
+Python bindings of `dbt-antlr` parse trees and token lists. The parsers and
+lexers run in Rust. Python reads the parse trees and tokens in place, in the
+arena memory of the Rust runtime, through the C ABI of `dbt_antlr_runtime::ffi`
+and CFFI.
 
 The package is pure Python (`py.typed`). A grammar bundle (a native extension
 module) supplies the parsers.
@@ -45,8 +46,38 @@ free, and all `Tree` and `Token` objects of the parse raise
 - With `recovery=True`, the tree holds the recovered parse, with `ErrorNode`
   leaves for skipped and conjured (`<missing ...>`) tokens.
   `tree.syntax_errors` holds the diagnostics.
-- A parse that produces no tree (for example, a parser action panicked, or
-  the parse went above the arena allocation limit) raises `ParseError`.
+- A parse that produces no tree raises `ParseError`. For example, a parser
+  action panicked, the parse went above the arena allocation limit, or the
+  input went above the nesting limit of the `deep-recursion` feature (see
+  [Building a bundle](#building-a-bundle)).
+
+### Token lists
+
+The `lex` function of the module lexes an input with the lexer of the
+grammar. It returns a `LexContext`, which gives a `TokenList`:
+
+```python
+from my_bundle import csv_parser
+
+with csv_parser.lex("name, age\n") as tokens:
+    words = [token.text for token in tokens if token.type == csv_parser.TEXT]
+```
+
+A `TokenList` is a sequence of `Token` objects in input order. It holds the
+tokens of all channels, up to and including the first token with the `EOF`
+type. The tokens of lexer rules with `-> skip` are not in the list.
+
+- The lexer starts in the default mode. To start in a different mode, give
+  its index as `mode`. The default mode has the index 0. The modes that the
+  lexer grammar declares have the indexes 1, 2, and so on, in declaration
+  order. A mode that the lexer does not have raises `ValueError`.
+- Without `recovery`, input that the lexer does not recognize raises
+  `ParseSyntaxError`. With `recovery=True`, the lexer skips that input, and
+  `tokens.syntax_errors` holds the diagnostics.
+- The same lifetime rules apply as for a parse tree: the token list and its
+  tokens are valid only in the `with` block, and only on the thread that
+  lexed.
+- A rule named `lex` gets the entry function `lex_`.
 
 ## Building a bundle
 
@@ -55,8 +86,16 @@ Generate each grammar with `dbt-antlr-codegen --python` (which also implies
 and `<name>_parser.py` (or writes `<name>_parser.py` into `--python-out <dir>`).
 
 Create a Rust crate with `crate-type = ["staticlib"]` and depend on
-`dbt-antlr-runtime` with `features = ["ffi"]`. Declare the generated Rust
-modules as siblings and export the grammars under their Python module names:
+`dbt-antlr-runtime` with `features = ["ffi", "deep-recursion"]`.
+
+We recommend the `deep-recursion` feature for all bundles. Without it,
+deeply nested input can overflow the thread stack, and the Python process
+stops with a segmentation fault. With it, the parser grows the thread stack
+up to a nesting limit. Input that goes above the limit raises `ParseError`.
+The feature does not support wasm targets.
+
+Declare the generated Rust modules as siblings and export the grammars under
+their Python module names:
 
 ```rust
 mod csv {

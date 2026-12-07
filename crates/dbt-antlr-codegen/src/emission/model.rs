@@ -899,7 +899,8 @@ pub struct PythonFileContext {
 pub struct PythonRuleModel {
     /// The rule name as the grammar spells it.
     pub name: String,
-    /// The Python name of the entry function (`from` becomes `from_`).
+    /// The Python name of the entry function (`from` becomes `from_`, and
+    /// `lex` becomes `lex_`).
     pub python_name: String,
     pub index: usize,
     /// Whether a parse can start at the rule (no arguments, no modifiers).
