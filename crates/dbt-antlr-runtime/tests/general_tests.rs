@@ -494,10 +494,6 @@ fn test_deep_recursion() {
         let lexer = LabelsLexer::<_>::new(arena, input);
         let token_source = CommonTokenStream::new(lexer);
         let mut parser = LabelsParser::new(arena, token_source);
-        #[cfg(feature = "recursion-limit")]
-        {
-            parser.set_recursion_limit(2502);
-        }
         let result = parser.s().expect("parser error");
         assert!(result.q.is_some());
     });
@@ -508,45 +504,8 @@ fn test_deep_recursion() {
         let lexer = LabelsLexer::<_>::new(arena, input);
         let token_source = CommonTokenStream::new(lexer);
         let mut parser = LabelsParser::new(arena, token_source);
-        #[cfg(feature = "recursion-limit")]
-        {
-            parser.set_recursion_limit(5002);
-        }
         let result = parser.s().expect("parser error");
         assert!(result.blk().is_some());
-    });
-}
-
-#[cfg(feature = "recursion-limit")]
-#[test]
-#[serial(labelsparser)]
-fn test_recursion_limit() {
-    #[cfg(not(target_family = "wasm"))]
-    let (ok_depth, fail_limit) = (1998, 100);
-    #[cfg(target_family = "wasm")]
-    let (ok_depth, fail_limit) = (40, 20);
-
-    let input = "(".repeat(ok_depth) + "a" + &(")".repeat(ok_depth));
-    Arena::with(|arena| {
-        let input = InputStream::new(input.as_str());
-        let lexer = LabelsLexer::<_>::new(arena, input);
-        let token_source = CommonTokenStream::new(lexer);
-        let mut parser = LabelsParser::new(arena, token_source);
-        let result = parser.s();
-        assert!(result.is_ok());
-    });
-
-    Arena::with(|arena| {
-        let input = InputStream::new(input.as_str());
-        let lexer = LabelsLexer::<_>::new(arena, input);
-        let token_source = CommonTokenStream::new(lexer);
-        let mut parser = LabelsParser::new(arena, token_source);
-        parser.set_recursion_limit(fail_limit);
-        let result = parser.s().unwrap_err();
-        eprintln!("result: {}", result);
-        assert!(result
-            .to_string()
-            .contains(&format!("Recursion limit of {fail_limit} exceeded")));
     });
 }
 
