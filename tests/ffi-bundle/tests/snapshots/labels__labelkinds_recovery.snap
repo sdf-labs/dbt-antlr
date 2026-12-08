@@ -1,0 +1,12 @@
+---
+source: tests/ffi-bundle/tests/labels.rs
+expression: "session.label_dump(\"labelkinds\")"
+---
+file "= 1; call ;"
+  items = [item "= 1", item#invoke "call"]
+  end = <EOF>
+item "= 1"
+item#invoke "call"
+  callee = call ""
+call ""
+  name = <missing ID>

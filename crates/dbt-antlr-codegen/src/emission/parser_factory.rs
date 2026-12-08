@@ -21,10 +21,10 @@ use crate::emission::lexer_factory::{
 use crate::emission::listener_factory::alt_labels;
 use crate::emission::model::{
     ActionChunkModel, BitsetModel, ChoiceModel, ChunkContextModel, DeclModel, DescentGroupModel,
-    DescentTailModel, IndexedActionModel, OpLabelModel, PackedAtnModel, ParserFileContext,
-    ParserFileModel, ParserModel, RuleActionFunctionModel, RuleFunctionModel,
-    RuleNamedActionsModel, RuleRefModel, SrcOpModel, StaticParserTablesModel, StructDeclModel,
-    TokenInfoModel,
+    DescentTailModel, ElementLabelKind, ElementLabelModel, IndexedActionModel, OpLabelModel,
+    PackedAtnModel, ParserFileContext, ParserFileModel, ParserModel, RuleActionFunctionModel,
+    RuleFunctionModel, RuleNamedActionsModel, RuleRefModel, SrcOpModel, StaticParserTablesModel,
+    StructDeclModel, TokenInfoModel,
 };
 use crate::emission::recursion_guard::compute_recursion_guards;
 use crate::error::EmitError;
@@ -1250,6 +1250,11 @@ impl RuleWalk<'_, '_> {
                     ctx_name: ctx_name.clone(),
                 };
                 self.add_op_label(&mut labels, &decl);
+                self.ctxs.record_element_label(
+                    self.current_alt_label.as_deref(),
+                    &decl,
+                    Some(&call.name),
+                );
             }
         }
         // `InvokeRule`'s constructor adds an implicit label whenever an
@@ -1288,6 +1293,11 @@ impl RuleWalk<'_, '_> {
             };
             self.ctxs
                 .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
+            self.ctxs.record_element_label(
+                self.current_alt_label.as_deref(),
+                &list_decl,
+                Some(&call.name),
+            );
             ops.push(SrcOpModel::AddToLabelList {
                 label: labels[0].clone(),
                 list_name: escape_if_needed(&list_name),
@@ -1366,6 +1376,8 @@ impl RuleWalk<'_, '_> {
                     escaped_name: escape_if_needed(&label.name),
                 };
                 self.add_op_label(&mut labels, &decl);
+                self.ctxs
+                    .record_element_label(self.current_alt_label.as_deref(), &decl, None);
             }
         }
         // `needsImplicitLabel`: both action-reference maps qualify.
@@ -1396,6 +1408,8 @@ impl RuleWalk<'_, '_> {
             };
             self.ctxs
                 .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
+            self.ctxs
+                .record_element_label(self.current_alt_label.as_deref(), &list_decl, None);
             ops.push(SrcOpModel::AddToLabelList {
                 label: labels[0].clone(),
                 list_name: escape_if_needed(&list_name),
@@ -1515,6 +1529,8 @@ impl RuleWalk<'_, '_> {
                     escaped_name: escape_if_needed(&label.name),
                 };
                 self.add_op_label(&mut labels, &decl);
+                self.ctxs
+                    .record_element_label(self.current_alt_label.as_deref(), &decl, None);
             }
         }
         let transition = self
@@ -1561,6 +1577,8 @@ impl RuleWalk<'_, '_> {
             };
             self.ctxs
                 .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
+            self.ctxs
+                .record_element_label(self.current_alt_label.as_deref(), &list_decl, None);
             ops.push(SrcOpModel::AddToLabelList {
                 label: labels[0].clone(),
                 list_name: escape_if_needed(&list_name),
@@ -1836,19 +1854,58 @@ impl RuleContexts {
     /// to the rule's context struct. Returns the escaped name of the
     /// receiving struct (the `Decl.ctx` of the added decl).
     fn add_context_decl(&mut self, alt_label: Option<&str>, decl: &DeclModel) -> String {
-        if let Some(label) = alt_label
-            && let Some(ctx) = self
-                .alt_label_ctxs
-                .iter_mut()
-                .find(|ctx| ctx.derived_from_name == label)
-        {
-            let escaped = ctx.escaped_name.clone();
-            struct_decl_add_decl(ctx, decl);
-            return escaped;
+        let ctx = self.context_struct_mut(alt_label);
+        struct_decl_add_decl(ctx, decl);
+        ctx.escaped_name.clone()
+    }
+
+    /// Records an element label of the grammar (`x=e`, `xs+=e`) on the
+    /// context struct that [`Self::add_context_decl`] routes the field
+    /// `decl` of the label to. `target_rule` is the rule of a rule label.
+    fn record_element_label(
+        &mut self,
+        alt_label: Option<&str>,
+        decl: &DeclModel,
+        target_rule: Option<&str>,
+    ) {
+        let (name, escaped_name, kind) = match decl {
+            DeclModel::TokenDecl { name, escaped_name } => {
+                (name, escaped_name, ElementLabelKind::Token)
+            }
+            DeclModel::TokenListDecl { name, escaped_name } => {
+                (name, escaped_name, ElementLabelKind::TokenList)
+            }
+            DeclModel::RuleContextDecl {
+                name, escaped_name, ..
+            } => (name, escaped_name, ElementLabelKind::Rule),
+            DeclModel::RuleContextListDecl {
+                name, escaped_name, ..
+            } => (name, escaped_name, ElementLabelKind::RuleList),
+            _ => unreachable!("element label decl"),
+        };
+        let ctx = self.context_struct_mut(alt_label);
+        if !ctx.labels.iter().any(|label| label.name == *name) {
+            ctx.labels.push(ElementLabelModel {
+                name: name.clone(),
+                escaped_name: escaped_name.clone(),
+                kind,
+                target_rule: target_rule.map(str::to_owned),
+            });
         }
-        let escaped = self.rule_ctx.escaped_name.clone();
-        struct_decl_add_decl(&mut self.rule_ctx, decl);
-        escaped
+    }
+
+    /// The alt-label context struct of `alt_label` when it has one, else the
+    /// rule's context struct.
+    fn context_struct_mut(&mut self, alt_label: Option<&str>) -> &mut StructDeclModel {
+        let position = alt_label.and_then(|label| {
+            self.alt_label_ctxs
+                .iter()
+                .position(|ctx| ctx.derived_from_name == label)
+        });
+        match position {
+            Some(position) => &mut self.alt_label_ctxs[position],
+            None => &mut self.rule_ctx,
+        }
     }
 
     /// The escaped name of the context struct of an alt label (the
@@ -1932,6 +1989,7 @@ fn empty_struct_decl(
         rule_context_decls: Vec::new(),
         rule_context_list_decls: Vec::new(),
         attribute_decls: Vec::new(),
+        labels: Vec::new(),
     }
 }
 
@@ -2064,6 +2122,7 @@ fn build_rule_contexts(walk: &WalkContext<'_>, rule: &Rule) -> Result<RuleContex
                 .get(&removed.original_alternative)
                 .map(String::as_str);
             ctxs.add_context_decl(alt_label, &decl);
+            ctxs.record_element_label(alt_label, &decl, Some(&removed.target));
         }
     }
     Ok(ctxs)

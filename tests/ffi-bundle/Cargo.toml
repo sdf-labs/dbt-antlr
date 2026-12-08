@@ -18,5 +18,8 @@ arena-allocation-limit = ["dbt-antlr-runtime/arena-allocation-limit"]
 [dependencies]
 dbt-antlr-runtime = { workspace = true, features = ["ffi"] }
 
+[dev-dependencies]
+insta = { workspace = true }
+
 [lints]
 workspace = true

@@ -1,0 +1,17 @@
+---
+source: tests/ffi-bundle/tests/labels.rs
+expression: "table_dump(\"labelkinds\")"
+---
+file: items (rule list item) end (token)
+item#assign: key (token) value (rule expr)
+item#declare: names (token list) type (rule typeRef)
+item#signed: sign (token) signs (token list) start (rule atom)
+item#negated: not (token) rest (token list)
+item#invoke: callee (rule call)
+item#optional: first (token) second (token)
+item#marked: marks (token list)
+item:
+expr: left (rule expr) operands (rule list expr) value (rule atom) op (token) right (rule expr)
+atom: inner (rule expr)
+typeRef:
+call: name (token)

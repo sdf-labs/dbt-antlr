@@ -1,0 +1,16 @@
+---
+source: tests/ffi-bundle/tests/labels.rs
+expression: "session.label_dump(\"labels\")"
+---
+e#add "1 + a * (2)"
+  a = e#anInt "1"
+  b = e#mult "a * (2)"
+e#anInt "1"
+e#mult "a * (2)"
+  a = e#anID "a"
+  op = '*'
+  b = e#parens "(2)"
+e#anID "a"
+e#parens "(2)"
+  x = e#anInt "2"
+e#anInt "2"

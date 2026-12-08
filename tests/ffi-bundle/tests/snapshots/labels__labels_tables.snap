@@ -1,0 +1,14 @@
+---
+source: tests/ffi-bundle/tests/labels.rs
+expression: "table_dump(\"labels\")"
+---
+s: q (rule e)
+e#add: a (rule e) b (rule e)
+e#parens: x (rule e)
+e#mult: a (rule e) op (token) b (rule e)
+e#dec: x (rule e)
+e#anID:
+e#anInt:
+e#inc: x (rule e)
+e:
+blk:

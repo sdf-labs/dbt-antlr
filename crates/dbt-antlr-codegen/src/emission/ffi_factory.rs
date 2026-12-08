@@ -3,7 +3,7 @@
 //! Builds the output model of the `<parser>_ffi.rs` grammar description for
 //! `dbt_antlr_runtime::ffi` bundles.
 
-use crate::emission::model::{FfiFileContext, FfiRuleModel, ParserFileContext};
+use crate::emission::model::{FfiFileContext, FfiLabelTableModel, FfiRuleModel, ParserFileContext};
 use crate::error::EmitError;
 use crate::grammar::atn::CompiledParser;
 
@@ -52,8 +52,21 @@ pub(crate) fn build_ffi_file_context(
                 .iter()
                 .map(|ctx| ctx.derived_from_name.clone())
                 .collect(),
+            label_tables: func
+                .alt_label_ctxs
+                .iter()
+                .chain([&func.rule_ctx])
+                .map(|ctx| FfiLabelTableModel {
+                    ext_name: format!("{}Ext", ctx.escaped_name),
+                    labels: ctx.labels.clone(),
+                })
+                .collect(),
         })
         .collect();
+    let has_element_labels = rules
+        .iter()
+        .flat_map(|rule| &rule.label_tables)
+        .any(|table| !table.labels.is_empty());
     Ok(FfiFileContext {
         grammar_file_name: parser_context.file.grammar_file_name.clone(),
         grammar_name: parser_context.file.grammar_name.clone(),
@@ -62,5 +75,6 @@ pub(crate) fn build_ffi_file_context(
         lexer_module: lexer_name.to_lowercase(),
         lexer_name,
         rules,
+        has_element_labels,
     })
 }

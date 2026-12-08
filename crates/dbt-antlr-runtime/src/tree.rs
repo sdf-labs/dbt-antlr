@@ -92,6 +92,28 @@ where
     fn iter_child_nodes(&self) -> TreeChildren<'_, 'arena, TreeNode<'input, 'arena, Node, Tok>>;
 }
 
+/// Subtrait that describes the offset of a [`NodeInner`] type within its
+/// [`TreeNode`].
+///
+/// This constant is needed to support exposing rule label fields through the C
+/// FFI. Rule label fields holds a pointer to a [`NodeInner`] value, for example
+/// `&'arena EContextAll`. In order to obtain a pointer to the containing
+/// [`TreeNode`], the C ABI subtracts [`Self::NODE_OFFSET`] from this reference.
+///
+/// This trait is not part of [`NodeInner`], because [`NodeInner`] has to be
+/// dyn-compatible, which precludes it from having an associated constant.
+pub trait NodeOffset<'input, 'arena, Node, Tok = CommonToken<'input>>:
+    NodeInner<'input, 'arena, Node, Tok>
+where
+    'input: 'arena,
+    Node: NodeKindType<'arena, Tok>,
+    Tok: Token + 'input,
+{
+    /// The number of bytes from the start of the [`TreeNode`] to the value
+    /// that [`NodeInner::cast_from`] returns.
+    const NODE_OFFSET: usize;
+}
+
 pub type CtxPtr<'input, 'arena> = *mut (&'input (), *mut &'arena ());
 
 /// The tag type of a [TreeNode].
@@ -373,6 +395,9 @@ where
     NodeKind: NodeKindType<'arena, Tok>,
     Tok: Token + 'input,
 {
+    /// The number of bytes from the start of the node to its body.
+    pub(crate) const BODY_OFFSET: usize = std::mem::offset_of!(Self, body);
+
     #[inline]
     pub fn create_token_node(arena: &'arena Arena, symbol: &'arena Tok) -> *mut Self {
         let header = TreeNode {
@@ -1817,6 +1842,22 @@ mod tests {
             let dyn_err: &dyn NodeInner<'_, '_, EmptyNodeKind, CommonToken<'_>> =
                 leaf_err.as_error_node().unwrap();
             assert_eq!(dyn_err.iter_child_nodes().len(), 0);
+
+            // NodeOffset: the distance from the node to each view of it.
+            let distance = |view: usize| view - ptr::from_ref(root).addr();
+            assert_eq!(
+                distance(ptr::from_ref(ctx).addr()),
+                <EmptyCtx<'_, '_> as NodeOffset<'_, '_, EmptyNodeKind>>::NODE_OFFSET
+            );
+            let all = crate::rule_context::EmptyContextAll::cast_from(root).unwrap();
+            assert_eq!(
+                distance(ptr::from_ref(all).addr()),
+                <crate::rule_context::EmptyContextAll<'_, '_> as NodeOffset<
+                    '_,
+                    '_,
+                    EmptyNodeKind,
+                >>::NODE_OFFSET
+            );
 
             // ChildrenOfType on both TreeNode and BaseParserRuleContext.
             let rules_from_node: Vec<_> = root.children_of_type::<EmptyCtx>().collect();

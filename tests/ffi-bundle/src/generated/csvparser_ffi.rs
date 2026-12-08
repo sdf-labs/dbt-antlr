@@ -4,7 +4,8 @@
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
+    AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput,
+    ParseOutput,
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
@@ -26,10 +27,30 @@ pub static GRAMMAR: Grammar = Grammar::new(
 );
 
 static RULES: [AntlrRuleInfo; 4] = [
-    AntlrRuleInfo::new("csvFile", &[], true),
-    AntlrRuleInfo::new("hdr", &[], true),
-    AntlrRuleInfo::new("row", &[], true),
-    AntlrRuleInfo::new("field", &[], true),
+    AntlrRuleInfo::new("csvFile", &[], &LABEL_TABLES_0, true),
+    AntlrRuleInfo::new("hdr", &[], &LABEL_TABLES_1, true),
+    AntlrRuleInfo::new("row", &[], &LABEL_TABLES_2, true),
+    AntlrRuleInfo::new("field", &[], &LABEL_TABLES_3, true),
+];
+
+/// The element labels of the contexts of rule `csvFile`.
+static LABEL_TABLES_0: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `hdr`.
+static LABEL_TABLES_1: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `row`.
+static LABEL_TABLES_2: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `field`.
+static LABEL_TABLES_3: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
 ];
 
 static LITERAL_NAMES: [AntlrStr; csvparser::_LITERAL_NAMES.len()] =

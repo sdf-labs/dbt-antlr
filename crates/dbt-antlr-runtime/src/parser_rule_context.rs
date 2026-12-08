@@ -11,8 +11,8 @@ use crate::rule_context::{
 };
 use crate::token::{CommonToken, Token};
 use crate::tree::{
-    ChildrenOfType, CtxPtr, NodeChildren, NodeInner, NodeKindType, TerminalNode, TokensOfType,
-    Tree as _, TreeChildren, TreeNode,
+    ChildrenOfType, CtxPtr, NodeChildren, NodeInner, NodeKindType, NodeOffset, TerminalNode,
+    TokensOfType, Tree as _, TreeChildren, TreeNode,
 };
 use crate::{token_factory, Arena};
 
@@ -343,6 +343,30 @@ where
     fn iter_child_nodes(&self) -> TreeChildren<'_, 'arena, TreeNode<'input, 'arena, Node, Tok>> {
         self.get_children()
     }
+}
+
+impl<'input, 'arena, Ctx, Node, Tok> NodeOffset<'input, 'arena, Node, Tok>
+    for BaseParserRuleContext<'input, 'arena, Ctx, Node, Tok>
+where
+    'input: 'arena,
+    Tok: Token + 'input,
+    Node: NodeKindType<'arena, Tok>,
+    Ctx: CustomRuleContext<'input, 'arena, Tok, NodeKind = Node> + 'arena,
+{
+    const NODE_OFFSET: usize = TreeNode::<'input, 'arena, Node, Tok>::BODY_OFFSET;
+}
+
+#[cfg(feature = "ffi")]
+impl<'input, 'arena, Ext, Node, Tok> BaseParserRuleContext<'input, 'arena, Ext, Node, Tok>
+where
+    'input: 'arena,
+    Tok: Token + 'input,
+    Node: NodeKindType<'arena, Tok>,
+    Ext: CustomRuleContext<'input, 'arena, Tok, NodeKind = Node>,
+{
+    /// The number of bytes from the start of the context to its extension.
+    pub(crate) const EXT_OFFSET: usize = std::mem::offset_of!(Self, base)
+        + std::mem::offset_of!(BaseRuleContext<'input, 'arena, Ext, Node, Tok>, ext);
 }
 
 #[allow(missing_docs)]

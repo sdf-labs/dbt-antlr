@@ -15,7 +15,7 @@ use std::mem::{align_of, offset_of, size_of};
 
 /// The version of the C ABI. A native client compares this value with the
 /// return value of `antlr_abi_version` at load time.
-pub const ANTLR_ABI_VERSION: u32 = 1;
+pub const ANTLR_ABI_VERSION: u32 = 2;
 /// The `node_tag` of an error leaf.
 pub const ANTLR_NODE_TAG_ERROR: u16 = 0;
 /// The `node_tag` of a terminal leaf.
@@ -87,6 +87,32 @@ pub struct AntlrNodeChildren {
     pub storage: AntlrChildrenStore,
 }
 
+/// The storage of an `AntlrListLabel`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union AntlrListLabelStore {
+    /// The values, when `AntlrListLabel::cap` is 0.
+    pub inline_slots: [*const c_void; 3],
+    /// An array of `AntlrListLabel::cap` values, when `AntlrListLabel::cap`
+    /// is not 0.
+    pub spilled: *const *const c_void,
+}
+
+/// The values of a list label (`xs+=e`): token pointers for
+/// `ANTLR_LABEL_TOKEN_LIST`, rule pointers for `ANTLR_LABEL_RULE_LIST`. Use
+/// `antlr_label_list_token` and `antlr_label_list_rule` to read the values.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct AntlrListLabel {
+    /// The number of values.
+    pub len: u32,
+    /// 0 when the values are in `storage.inline_slots`. Otherwise, the
+    /// capacity of the `storage.spilled` array.
+    pub cap: u32,
+    /// The values.
+    pub storage: AntlrListLabelStore,
+}
+
 /// The body of a rule node.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -122,6 +148,13 @@ pub union AntlrNodeBody {
 impl std::fmt::Debug for AntlrChildrenStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AntlrChildrenStore").finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for AntlrListLabelStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AntlrListLabelStore")
+            .finish_non_exhaustive()
     }
 }
 
@@ -168,6 +201,8 @@ const _: () = {
     type Common = ParserRuleContextCommon<'static, 'static, EmptyNodeKind>;
     type Children = NodeChildren<'static, 'static, EmptyNodeKind>;
     type Leaf = TerminalNode<'static, 'static>;
+    type TokenList = crate::ArenaList<'static, &'static Tok>;
+    type RuleList = crate::ArenaList<'static, &'static Common>;
 
     assert!(ANTLR_NODE_TAG_ERROR == EmptyNodeKind::Error as u16);
     assert!(ANTLR_NODE_TAG_TERMINAL == EmptyNodeKind::Terminal as u16);
@@ -209,4 +244,14 @@ const _: () = {
     assert!(size_of::<AntlrLeafBody>() == size_of::<Leaf>());
     assert!(offset_of!(AntlrLeafBody, symbol) == offset_of!(Leaf, symbol));
     assert!(ANTLR_NODE_LEAF_SIZE == size_of::<Node>() + size_of::<Leaf>());
+
+    assert!(size_of::<AntlrListLabel>() == size_of::<TokenList>());
+    assert!(align_of::<AntlrListLabel>() == align_of::<TokenList>());
+    assert!(offset_of!(AntlrListLabel, len) == offset_of!(TokenList, len));
+    assert!(offset_of!(AntlrListLabel, cap) == offset_of!(TokenList, cap));
+    assert!(offset_of!(AntlrListLabel, storage) == offset_of!(TokenList, storage));
+    assert!(size_of::<AntlrListLabel>() == size_of::<RuleList>());
+    assert!(offset_of!(AntlrListLabel, storage) == offset_of!(RuleList, storage));
+    assert!(size_of::<AntlrListLabelStore>() == size_of::<[*const c_void; 3]>());
+    assert!(size_of::<Option<&Tok>>() == size_of::<*const AntlrToken>());
 };

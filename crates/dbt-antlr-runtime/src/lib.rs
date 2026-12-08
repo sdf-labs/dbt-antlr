@@ -602,6 +602,16 @@ macro_rules! impl_node_inner {
                 }
             }
         }
+
+        // The enum overlays its whole node (see `cast_from`).
+        impl<'input, 'arena, Tok> $crate::tree::NodeOffset<'input, 'arena, $node_kind, Tok>
+            for $context_all<'input, 'arena, Tok>
+        where
+            'input: 'arena,
+            Tok: Token + 'input,
+        {
+            const NODE_OFFSET: usize = 0;
+        }
     };
 }
 
