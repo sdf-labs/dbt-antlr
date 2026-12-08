@@ -4,10 +4,13 @@ expression: "unstamped(file(&output.files, \"labelsparser_ffi.rs\"), \"Labels.g4
 ---
 //! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
+use std::mem::offset_of;
+
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
+    AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector,
+    Grammar, LexOutput, ParseOutput,
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
@@ -29,7 +32,7 @@ pub static GRAMMAR: Grammar = Grammar::new(
 );
 
 static RULES: [AntlrRuleInfo; 3] = [
-    AntlrRuleInfo::new("s", &[], true),
+    AntlrRuleInfo::new("s", &[], &LABEL_TABLES_0, true),
     AntlrRuleInfo::new(
         "e",
         &[
@@ -41,9 +44,91 @@ static RULES: [AntlrRuleInfo; 3] = [
             AntlrStr::new("anInt"),
             AntlrStr::new("inc"),
         ],
+        &LABEL_TABLES_1,
         true,
     ),
-    AntlrRuleInfo::new("blk", &[], true),
+    AntlrRuleInfo::new("blk", &[], &LABEL_TABLES_2, true),
+];
+
+/// The element labels of the contexts of rule `s`.
+static LABEL_TABLES_0: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "q",
+            offset_of!(labelsparser::SContextExt<'_, '_>, q),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::SContextExt<'_, '_>| &ext.q,
+        ),
+    ]),
+];
+
+/// The element labels of the contexts of rule `e`.
+static LABEL_TABLES_1: [AntlrLabelTable; 8] = [
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "a",
+            offset_of!(labelsparser::AddContextExt<'_, '_>, a),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::AddContextExt<'_, '_>| &ext.a,
+        ),
+        AntlrLabelInfo::rule(
+            "b",
+            offset_of!(labelsparser::AddContextExt<'_, '_>, b),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::AddContextExt<'_, '_>| &ext.b,
+        ),
+    ]),
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "x",
+            offset_of!(labelsparser::ParensContextExt<'_, '_>, x),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::ParensContextExt<'_, '_>| &ext.x,
+        ),
+    ]),
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "a",
+            offset_of!(labelsparser::MultContextExt<'_, '_>, a),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::MultContextExt<'_, '_>| &ext.a,
+        ),
+        AntlrLabelInfo::token(
+            "op",
+            offset_of!(labelsparser::MultContextExt<'_, '_>, op),
+            |ext: &labelsparser::MultContextExt<'_, '_>| &ext.op,
+        ),
+        AntlrLabelInfo::rule(
+            "b",
+            offset_of!(labelsparser::MultContextExt<'_, '_>, b),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::MultContextExt<'_, '_>| &ext.b,
+        ),
+    ]),
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "x",
+            offset_of!(labelsparser::DecContextExt<'_, '_>, x),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::DecContextExt<'_, '_>| &ext.x,
+        ),
+    ]),
+    AntlrLabelTable::EMPTY,
+    AntlrLabelTable::EMPTY,
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "x",
+            offset_of!(labelsparser::IncContextExt<'_, '_>, x),
+            labelsparser::RULE_e,
+            |ext: &labelsparser::IncContextExt<'_, '_>| &ext.x,
+        ),
+    ]),
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `blk`.
+static LABEL_TABLES_2: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
 ];
 
 static LITERAL_NAMES: [AntlrStr; labelsparser::_LITERAL_NAMES.len()] =

@@ -813,6 +813,34 @@ pub struct StructDeclModel {
     pub rule_context_decls: Vec<DeclModel>,
     pub rule_context_list_decls: Vec<DeclModel>,
     pub attribute_decls: Vec<DeclModel>,
+    /// The element labels of the grammar (`x=e`, `xs+=e`) in `attrs`.
+    pub labels: Vec<ElementLabelModel>,
+}
+
+/// An element label of the grammar: `x=e` or `xs+=e`.
+///
+/// A context struct can have more label fields than element labels. For
+/// example, `xs+=e` also adds the field `e` for the last value, and `$ID` in
+/// an action adds the field `ID`. These fields are not element labels.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ElementLabelModel {
+    pub name: String,
+    pub escaped_name: String,
+    pub kind: ElementLabelKind,
+    /// The rule that a rule label or a rule list label refers to.
+    pub target_rule: Option<String>,
+}
+
+/// The kind of an [`ElementLabelModel`]. The serialized names are the names
+/// of the `AntlrLabelInfo` constructors of `dbt_antlr_runtime::ffi`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ElementLabelKind {
+    Token,
+    TokenList,
+    Rule,
+    RuleList,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -858,6 +886,8 @@ pub struct FfiFileContext {
     /// Module of the lexer, for example `csvlexer`.
     pub lexer_module: String,
     pub rules: Vec<FfiRuleModel>,
+    /// Whether a rule has an element label.
+    pub has_element_labels: bool,
 }
 
 /// One parser rule of an [`FfiFileContext`].
@@ -874,6 +904,18 @@ pub struct FfiRuleModel {
     /// The labels of the labeled alternatives, in `*ContextAll` variant
     /// order.
     pub alt_labels: Vec<String>,
+    /// The element labels of each context struct: one table for each entry
+    /// of `alt_labels`, then one table for the rule context struct.
+    pub label_tables: Vec<FfiLabelTableModel>,
+}
+
+/// The element labels of one context struct of an [`FfiRuleModel`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FfiLabelTableModel {
+    /// The extension struct of the context, for example `AddContextExt`.
+    pub ext_name: String,
+    pub labels: Vec<ElementLabelModel>,
 }
 
 /// Root render context of `templates/Parser.py.jinja` (`<name>_parser.py`

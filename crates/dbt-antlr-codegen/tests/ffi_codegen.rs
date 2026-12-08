@@ -112,6 +112,61 @@ fn rust_keywords_and_rules_with_arguments() {
     );
 }
 
+/// The `(constructor, name)` pairs of the `AntlrLabelInfo` entries of an
+/// emitted grammar description, in table order.
+fn label_entries(ffi: &str) -> Vec<(String, String)> {
+    let mut lines = ffi.lines();
+    let mut entries = Vec::new();
+    while let Some(line) = lines.next() {
+        if let Some(rest) = line.trim().strip_prefix("AntlrLabelInfo::") {
+            let constructor = rest.trim_end_matches('(').to_owned();
+            let name = lines.next().expect("the label name").trim();
+            let name = name.trim_end_matches(',').trim_matches('"').to_owned();
+            entries.push((constructor, name));
+        }
+    }
+    entries
+}
+
+#[test]
+fn label_tables_leave_out_the_fields_that_are_not_labels() {
+    // Context fields that are not labels: `e` (the last value of `xs` and
+    // `$e.text`), `ID` (the last value of `ids`), `s<type>` (the last value of
+    // `ops`), and `_tset<index>` (the last value of `sets`).
+    let scratch = ScratchGrammar::new(
+        "implicit-fields",
+        "Implicit.g4",
+        "grammar Implicit;\n\
+         s : xs+=e ids+=ID ops+='+' sets+=('-' | '*') last=e EOF\n\
+           | e { let _ = $e.text; }\n\
+           ;\n\
+         e : INT ;\n\
+         INT : [0-9]+ ;\n\
+         ID : [a-z]+ ;\n\
+         WS : ' ' -> skip ;\n",
+    );
+    let output = emit(&scratch.path, true).expect("emission succeeds");
+    let parser = file(&output.files, "implicitparser.rs");
+    for field in ["pub e:", "pub ID:", "pub s1:", "pub _tset"] {
+        assert!(parser.contains(field), "the parser has the field {field}");
+    }
+    let entries = label_entries(file(&output.files, "implicitparser_ffi.rs"));
+    let entries: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|(constructor, name)| (constructor.as_str(), name.as_str()))
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("rule_list", "xs"),
+            ("token_list", "ids"),
+            ("token_list", "ops"),
+            ("token_list", "sets"),
+            ("rule", "last"),
+        ]
+    );
+}
+
 #[test]
 fn ffi_is_off_by_default() {
     let output = emit(&grammars_dir().join("Labels.g4"), false).expect("emission succeeds");

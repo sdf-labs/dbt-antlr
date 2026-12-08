@@ -207,6 +207,7 @@ name = "dbt-antlr-ffi-test-bundle"
 version = "0.15.0"
 dependencies = [
  "dbt-antlr-runtime",
+ "insta",
 ]
 
 [[package]]

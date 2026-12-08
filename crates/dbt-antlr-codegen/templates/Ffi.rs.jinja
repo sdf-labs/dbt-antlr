@@ -10,10 +10,20 @@ refers to them as `super::<module>`.
 // Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
 //! The `{{ grammarName }}` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
+{% if hasElementLabels %}
+use std::mem::offset_of;
+
+{% endif %}
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
+{% if hasElementLabels %}
+    AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector,
+    Grammar, LexOutput, ParseOutput,
+{% else %}
+    AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput,
+    ParseOutput,
+{% endif %}
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
@@ -44,13 +54,38 @@ static RULES: [AntlrRuleInfo; {{ rules | length }}] = [
             AntlrStr::new({{ label | rust_str }}),
 {% endfor %}
         ],
+        &LABEL_TABLES_{{ rule.index }},
         {{ "true" if rule.entry else "false" }},
     ),
 {% else %}
-    AntlrRuleInfo::new({{ rule.name | rust_str }}, &[], {{ "true" if rule.entry else "false" }}),
+    AntlrRuleInfo::new({{ rule.name | rust_str }}, &[], &LABEL_TABLES_{{ rule.index }}, {{ "true" if rule.entry else "false" }}),
 {% endif %}
 {% endfor %}
 ];
+{% for rule in rules %}
+
+/// The element labels of the contexts of rule `{{ rule.name }}`.
+static LABEL_TABLES_{{ rule.index }}: [AntlrLabelTable; {{ rule.labelTables | length }}] = [
+{% for table in rule.labelTables %}
+{% if table.labels %}
+    AntlrLabelTable::new(&[
+{% for label in table.labels %}
+        AntlrLabelInfo::{{ label.kind }}(
+            {{ label.name | rust_str }},
+            offset_of!({{ parserModule }}::{{ table.extName }}<'_, '_>, {{ label.escapedName }}),
+{% if label.targetRule %}
+            {{ parserModule }}::RULE_{{ label.targetRule }},
+{% endif %}
+            |ext: &{{ parserModule }}::{{ table.extName }}<'_, '_>| &ext.{{ label.escapedName }},
+        ),
+{% endfor %}
+    ]),
+{% else %}
+    AntlrLabelTable::EMPTY,
+{% endif %}
+{% endfor %}
+];
+{% endfor %}
 
 static LITERAL_NAMES: [AntlrStr; {{ parserModule }}::_LITERAL_NAMES.len()] =
     dbt_antlr_runtime::ffi::names(&{{ parserModule }}::_LITERAL_NAMES);

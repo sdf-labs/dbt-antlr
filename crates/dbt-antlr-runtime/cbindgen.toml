@@ -88,11 +88,80 @@ static inline int32_t antlr_token_channel(const AntlrToken *token) {
                     : -1 - ((-1 - value) >> ANTLR_TOKEN_TYPE_BITS);
 }
 
+/*
+ * Element label accessors.
+ *
+ * `antlr_node_label_table` gives the element labels (`x=e`, `xs+=e`) of the
+ * context type of a rule node. The other accessors read one of these labels
+ * in the same node. Use only the accessors that agree with `label->kind`.
+ */
+
+/* The labels of the rule node `node` of the grammar `grammar`. */
+static inline const AntlrLabelTable *antlr_node_label_table(const AntlrGrammarInfo *grammar,
+                                                            const AntlrTreeNode *node) {
+  const AntlrRuleInfo *rule = &grammar->rules[node->node_tag - ANTLR_NODE_TAG_FIRST_RULE];
+  return &rule->label_tables[node->label_tag];
+}
+
+/* The token of an `ANTLR_LABEL_TOKEN` label, or NULL. */
+static inline const AntlrToken *antlr_label_token(const AntlrTreeNode *node,
+                                                  const AntlrLabelInfo *label) {
+  return *(const AntlrToken *const *)(const void *)((const char *)node + label->offset);
+}
+
+/* The rule node of an `ANTLR_LABEL_RULE` label, or NULL. */
+static inline const AntlrTreeNode *antlr_label_rule(const AntlrTreeNode *node,
+                                                    const AntlrLabelInfo *label) {
+  const char *target = *(const char *const *)(const void *)((const char *)node + label->offset);
+  if (target == NULL) {
+    return NULL;
+  }
+  return (const AntlrTreeNode *)(const void *)(target - label->target_offset);
+}
+
+/* The list of an `ANTLR_LABEL_TOKEN_LIST` or `ANTLR_LABEL_RULE_LIST` label. */
+static inline const AntlrListLabel *antlr_label_list(const AntlrTreeNode *node,
+                                                     const AntlrLabelInfo *label) {
+  return (const AntlrListLabel *)(const void *)((const char *)node + label->offset);
+}
+
+/* The number of values of an `ANTLR_LABEL_TOKEN_LIST` or `ANTLR_LABEL_RULE_LIST` label. */
+static inline uint32_t antlr_label_list_len(const AntlrTreeNode *node,
+                                            const AntlrLabelInfo *label) {
+  return antlr_label_list(node, label)->len;
+}
+
+/* The value at `index` of a list label, which must be less than its length. */
+static inline const void *antlr_label_list_value(const AntlrTreeNode *node,
+                                                 const AntlrLabelInfo *label, uint32_t index) {
+  const AntlrListLabel *list = antlr_label_list(node, label);
+  return (list->cap == 0 ? list->storage.inline_slots : list->storage.spilled)[index];
+}
+
+/* The token at `index` of an `ANTLR_LABEL_TOKEN_LIST` label. */
+static inline const AntlrToken *antlr_label_list_token(const AntlrTreeNode *node,
+                                                       const AntlrLabelInfo *label,
+                                                       uint32_t index) {
+  return (const AntlrToken *)antlr_label_list_value(node, label, index);
+}
+
+/* The rule node at `index` of an `ANTLR_LABEL_RULE_LIST` label. */
+static inline const AntlrTreeNode *antlr_label_list_rule(const AntlrTreeNode *node,
+                                                         const AntlrLabelInfo *label,
+                                                         uint32_t index) {
+  const char *target = (const char *)antlr_label_list_value(node, label, index);
+  return (const AntlrTreeNode *)(const void *)(target - label->target_offset);
+}
+
 #endif /* ANTLR_H */
 """
 
 [parse]
 parse_deps = false
+
+[export]
+# No entry point refers to `AntlrListLabel`, but the label accessors use it.
+include = ["AntlrListLabel"]
 
 [enum]
 prefix_with_name = true

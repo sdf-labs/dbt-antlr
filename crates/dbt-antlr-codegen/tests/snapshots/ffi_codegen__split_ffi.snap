@@ -7,7 +7,8 @@ expression: "unstamped(file(&output.files, \"splitparser_ffi.rs\"), \"SplitParse
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
+    AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput,
+    ParseOutput,
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
@@ -29,7 +30,12 @@ pub static GRAMMAR: Grammar = Grammar::new(
 );
 
 static RULES: [AntlrRuleInfo; 1] = [
-    AntlrRuleInfo::new("statement", &[], true),
+    AntlrRuleInfo::new("statement", &[], &LABEL_TABLES_0, true),
+];
+
+/// The element labels of the contexts of rule `statement`.
+static LABEL_TABLES_0: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
 ];
 
 static LITERAL_NAMES: [AntlrStr; splitparser::_LITERAL_NAMES.len()] =

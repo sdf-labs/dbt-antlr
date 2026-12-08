@@ -46,7 +46,9 @@ the command-line tool and noticeably shrinks the build-dependency tree.
   `cdylib` bundle crate can export one or more grammars through the C ABI of
   `dbt_antlr_runtime::ffi` (`features = ["ffi"]`). C callers can parse an
   input (`antlr_parse`), or lex it with the lexer of the grammar
-  (`antlr_lex`).
+  (`antlr_lex`). The grammar description also has a label table for each
+  rule context. C callers read the element labels (`x=e`, `xs+=e`) of a
+  rule node in place through these tables.
 - `--python` (`Config::python`) implies `--ffi` and also generates modules
   for the `dbt_antlr` Python package. For each parser, a typed
   `<name>_parser.py` module has rule and labeled-alternative `Tree`

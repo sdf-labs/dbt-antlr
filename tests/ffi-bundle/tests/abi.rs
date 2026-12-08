@@ -249,7 +249,8 @@ fn registry_names_and_describes_the_grammars() {
     // SAFETY: The grammar IDs are not valid.
     unsafe {
         assert!(antlr_grammar_info(-1).is_null());
-        assert!(antlr_grammar_info(3).is_null());
+        let past_last = i32::try_from(GRAMMAR_NAMES.len()).expect("small");
+        assert!(antlr_grammar_info(past_last).is_null());
     }
 
     let csv = grammar_info("csv");

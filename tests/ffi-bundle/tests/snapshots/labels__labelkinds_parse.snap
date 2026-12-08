@@ -1,0 +1,79 @@
+---
+source: tests/ffi-bundle/tests/labels.rs
+expression: "session.label_dump(\"labelkinds\")"
+---
+file "a = 1 * 2 + 3;\np, q, r, s, t : u;\n+ - + - + (4);\n! x y z w v;\ncall f;\nopt;\nopt g 5;\n? ? ? ?;\n"
+  items = [item#assign "a = 1 * 2 + 3", item#declare "p, q, r, s, t : u", item#signed "+ - + - + (4)", item#negated "! x y z w v", item#invoke "call f", item#optional "opt", item#optional "opt g 5", item#marked "? ? ? ?"]
+  end = <EOF>
+item#assign "a = 1 * 2 + 3"
+  key = 'a'
+  value = expr "1 * 2 + 3"
+expr "1 * 2 + 3"
+  left = NULL
+  operands = [expr "1 * 2", expr "3"]
+  value = NULL
+  op = NULL
+  right = NULL
+expr "1 * 2"
+  left = expr "1"
+  operands = []
+  value = NULL
+  op = '*'
+  right = expr "2"
+expr "1"
+  left = NULL
+  operands = []
+  value = atom "1"
+  op = NULL
+  right = NULL
+atom "1"
+  inner = NULL
+expr "2"
+  left = NULL
+  operands = []
+  value = atom "2"
+  op = NULL
+  right = NULL
+atom "2"
+  inner = NULL
+expr "3"
+  left = NULL
+  operands = []
+  value = atom "3"
+  op = NULL
+  right = NULL
+atom "3"
+  inner = NULL
+item#declare "p, q, r, s, t : u"
+  names = ['p', 'q', 'r', 's', 't']
+  type = typeRef "u"
+typeRef "u"
+item#signed "+ - + - + (4)"
+  sign = '+'
+  signs = ['-', '+', '-', '+']
+  start = atom "(4)"
+atom "(4)"
+  inner = expr "4"
+expr "4"
+  left = NULL
+  operands = []
+  value = atom "4"
+  op = NULL
+  right = NULL
+atom "4"
+  inner = NULL
+item#negated "! x y z w v"
+  not = 'x'
+  rest = ['y', 'z', 'w', 'v']
+item#invoke "call f"
+  callee = call "f"
+call "f"
+  name = 'f'
+item#optional "opt"
+  first = NULL
+  second = NULL
+item#optional "opt g 5"
+  first = 'g'
+  second = '5'
+item#marked "? ? ? ?"
+  marks = ['?', '?', '?', '?']

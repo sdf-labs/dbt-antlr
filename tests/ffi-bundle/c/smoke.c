@@ -146,6 +146,7 @@ static void test_registry(void) {
   CHECK(lookup("csv") >= 0);
   CHECK(lookup("labels") >= 0);
   CHECK(lookup("keywords") >= 0);
+  CHECK(lookup("labelkinds") >= 0);
   CHECK(lookup("missing") == -1);
   CHECK(antlr_grammar_info(-1) == NULL);
 
@@ -245,6 +246,72 @@ static void test_alt_labels(void) {
   CHECK(str_eq(rule->name, "e"));
   CHECK(root->label_tag < rule->alt_label_count);
   CHECK(str_eq(rule->alt_labels[root->label_tag], "add"));
+  antlr_session_free(session);
+}
+
+static void test_element_labels(void) {
+  const AntlrGrammarInfo *labels = antlr_grammar_info(lookup("labels"));
+  const char *input = "1 + a * (2)";
+  AntlrSession *session = parse("labels", 1, input, strlen(input));
+  const AntlrSessionInfo *info = parsed(session);
+  const AntlrTreeNode *add = info->root;
+  const AntlrLabelTable *table = antlr_node_label_table(labels, add);
+  CHECK(table->label_count == 2);
+  const AntlrLabelInfo *a = &table->labels[0];
+  CHECK(str_eq(a->name, "a"));
+  CHECK(a->kind == ANTLR_LABEL_RULE);
+  CHECK(a->target_rule == 1);
+  CHECK(antlr_label_rule(add, a) == antlr_rule_child(add, 0));
+  const AntlrTreeNode *mult = antlr_label_rule(add, &table->labels[1]);
+  CHECK(mult == antlr_rule_child(add, 2));
+  const AntlrLabelInfo *op = &antlr_node_label_table(labels, mult)->labels[1];
+  CHECK(str_eq(op->name, "op"));
+  CHECK(op->kind == ANTLR_LABEL_TOKEN);
+  CHECK(op->target_rule == ANTLR_LABEL_NO_RULE);
+  CHECK(antlr_label_token(mult, op) == antlr_leaf_symbol(antlr_rule_child(mult, 1)));
+  const AntlrLabelInfo *b = &antlr_node_label_table(labels, mult)->labels[2];
+  const AntlrTreeNode *parens = antlr_label_rule(mult, b);
+  CHECK(parens == antlr_rule_child(mult, 2));
+  const AntlrLabelInfo *x = &antlr_node_label_table(labels, parens)->labels[0];
+  CHECK(antlr_label_rule(parens, x) == antlr_rule_child(parens, 1));
+  antlr_session_free(session);
+
+  input = "{ 1 }";
+  session = parse("labels", 0, input, strlen(input));
+  info = parsed(session);
+  CHECK(info->syntax_error_count == 0);
+  const AntlrLabelInfo *q = &antlr_node_label_table(labels, info->root)->labels[0];
+  CHECK(str_eq(q->name, "q"));
+  CHECK(antlr_label_rule(info->root, q) == NULL);
+  antlr_session_free(session);
+
+  const AntlrGrammarInfo *kinds = antlr_grammar_info(lookup("labelkinds"));
+  input = "p, q, r, s : u; opt;";
+  session = parse("labelkinds", 0, input, strlen(input));
+  info = parsed(session);
+  const AntlrTreeNode *file = info->root;
+  const AntlrLabelTable *file_table = antlr_node_label_table(kinds, file);
+  const AntlrLabelInfo *items = &file_table->labels[0];
+  CHECK(str_eq(items->name, "items"));
+  CHECK(items->kind == ANTLR_LABEL_RULE_LIST);
+  CHECK(antlr_label_list_len(file, items) == 2);
+  CHECK(antlr_label_list_rule(file, items, 0) == antlr_rule_child(file, 0));
+  CHECK(antlr_label_list_rule(file, items, 1) == antlr_rule_child(file, 2));
+  const AntlrLabelInfo *end = &file_table->labels[1];
+  CHECK(antlr_token_type(antlr_label_token(file, end)) == ANTLR_TOKEN_EOF);
+
+  const AntlrTreeNode *declare = antlr_label_list_rule(file, items, 0);
+  const AntlrLabelInfo *names = &antlr_node_label_table(kinds, declare)->labels[0];
+  CHECK(str_eq(names->name, "names"));
+  CHECK(names->kind == ANTLR_LABEL_TOKEN_LIST);
+  CHECK(antlr_label_list_len(declare, names) == 4);
+  CHECK(antlr_label_list(declare, names)->cap != 0);
+  CHECK(str_eq(token_text(info, input, antlr_label_list_token(declare, names, 3)), "s"));
+
+  const AntlrTreeNode *optional = antlr_label_list_rule(file, items, 1);
+  const AntlrLabelTable *optional_table = antlr_node_label_table(kinds, optional);
+  CHECK(optional_table->label_count == 2);
+  CHECK(antlr_label_token(optional, &optional_table->labels[0]) == NULL);
   antlr_session_free(session);
 }
 
@@ -388,6 +455,7 @@ int main(void) {
   test_csv_tree();
   test_error_recovery();
   test_alt_labels();
+  test_element_labels();
   test_eof_token();
   test_failures();
   test_null_pointers();

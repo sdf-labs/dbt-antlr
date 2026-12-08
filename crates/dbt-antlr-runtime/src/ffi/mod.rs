@@ -50,6 +50,18 @@
 //! With it, a parse that goes above the nesting limit ends with
 //! `ANTLR_STATUS_FATAL`.
 //!
+//! # Element labels
+//!
+//! [`AntlrRuleInfo::label_tables`] has one label table for each context type
+//! of a rule. Each [`AntlrLabelInfo`] of a table gives the name, the kind, and
+//! the position of an element label (`x=e` or `xs+=e`) in the rule node. C
+//! code reads the labels in place with the `antlr_label_` accessors of
+//! `antlr.h`, without copies and without calls into Rust.
+//!
+//! The tables contain only the labels of the grammar. A rule node can also
+//! hold other values, for example the last value of a list label. The tables
+//! do not show these values.
+//!
 //! # Thread safety
 //!
 //! All C entry points are safe to call from multiple threads under these
@@ -94,14 +106,16 @@ pub use abi::{
     StringFreeFn, TokenLocationFn, TokenTextFallbackFn,
 };
 pub use grammar::{
-    names, AntlrGrammarInfo, AntlrRuleInfo, AntlrStr, Grammar, LexFn, LexOutput, ParseFn,
-    ParseOutput, StringTreeFn,
+    names, AntlrGrammarInfo, AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, Grammar,
+    LexFn, LexOutput, ParseFn, ParseOutput, StringTreeFn, ANTLR_LABEL_NO_RULE, ANTLR_LABEL_RULE,
+    ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
 };
 pub use lex::lex_all;
 pub use overlay::{
-    AntlrChildrenStore, AntlrLeafBody, AntlrNodeBody, AntlrNodeChildren, AntlrRuleBody, AntlrToken,
-    AntlrTreeNode, ANTLR_ABI_VERSION, ANTLR_CHILDREN_INLINE_SLOTS, ANTLR_LEXER_DEFAULT_MODE,
-    ANTLR_NODE_LEAF_SIZE, ANTLR_NODE_TAG_ERROR, ANTLR_NODE_TAG_FIRST_RULE, ANTLR_NODE_TAG_TERMINAL,
+    AntlrChildrenStore, AntlrLeafBody, AntlrListLabel, AntlrListLabelStore, AntlrNodeBody,
+    AntlrNodeChildren, AntlrRuleBody, AntlrToken, AntlrTreeNode, ANTLR_ABI_VERSION,
+    ANTLR_CHILDREN_INLINE_SLOTS, ANTLR_LEXER_DEFAULT_MODE, ANTLR_NODE_LEAF_SIZE,
+    ANTLR_NODE_TAG_ERROR, ANTLR_NODE_TAG_FIRST_RULE, ANTLR_NODE_TAG_TERMINAL,
     ANTLR_TOKEN_DEFAULT_CHANNEL, ANTLR_TOKEN_EOF, ANTLR_TOKEN_HIDDEN_CHANNEL,
     ANTLR_TOKEN_TYPE_BITS,
 };

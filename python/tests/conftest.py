@@ -1,9 +1,10 @@
 """Builds the test bundle of `tests/ffi-bundle` into a temporary package.
 
 The package `antlr_test_bundle` holds the generated Python modules of the
-bundle (`csv_parser`, `labels_parser`, and `keywords_parser`, and the lexer
-modules `csv_lexer`, `labels_lexer`, and `keywords_lexer`) and the native
-extension module `_native`, which links the static library of the bundle.
+bundle (`csv_parser`, `labels_parser`, `keywords_parser`, and
+`labelkinds_parser`, and the lexer modules `csv_lexer`, `labels_lexer`,
+`keywords_lexer`, and `labelkinds_lexer`) and the native extension module
+`_native`, which links the static library of the bundle.
 """
 
 from __future__ import annotations

@@ -9,6 +9,8 @@
 //!   remapped to `EOF`, and an action that panics). The lexer has a second
 //!   mode, tokens on the hidden channel and on a custom channel, an action
 //!   that replaces the token text, and an action that panics.
+//! - `labelkinds`: the combined `LabelKinds` grammar (element labels of each
+//!   kind).
 //!
 //! `gen_grammars.sh` regenerates `src/generated` and `python/gen`.
 //! `c_smoke_test.sh` links `c/smoke.c` with the static library of the bundle
@@ -28,13 +30,17 @@ mod generated {
     pub mod labelslexer;
     pub mod labelsparser;
     pub mod labelsparser_ffi;
+    pub mod labelkindslexer;
+    pub mod labelkindsparser;
+    pub mod labelkindsparser_ffi;
 }
 
 /// The names of the grammars of the bundle, in grammar ID order.
-pub const GRAMMAR_NAMES: [&str; 3] = ["csv", "labels", "keywords"];
+pub const GRAMMAR_NAMES: [&str; 4] = ["csv", "labels", "keywords", "labelkinds"];
 
 dbt_antlr_runtime::ffi::export_grammars! {
     "csv" => generated::csvparser_ffi::GRAMMAR,
     "labels" => generated::labelsparser_ffi::GRAMMAR,
     "keywords" => generated::keywordsparser_ffi::GRAMMAR,
+    "labelkinds" => generated::labelkindsparser_ffi::GRAMMAR,
 }

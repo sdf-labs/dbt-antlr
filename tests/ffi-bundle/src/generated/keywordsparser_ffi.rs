@@ -4,7 +4,8 @@
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::ffi::{
-    AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput, ParseOutput,
+    AntlrLabelTable, AntlrRuleInfo, AntlrStr, AntlrTreeNode, ErrorCollector, Grammar, LexOutput,
+    ParseOutput,
 };
 use dbt_antlr_runtime::parser::Parser as _;
 use dbt_antlr_runtime::token_factory::CommonTokenFactory;
@@ -26,12 +27,42 @@ pub static GRAMMAR: Grammar = Grammar::new(
 );
 
 static RULES: [AntlrRuleInfo; 6] = [
-    AntlrRuleInfo::new("from", &[], true),
-    AntlrRuleInfo::new("statement", &[], true),
-    AntlrRuleInfo::new("class", &[], true),
-    AntlrRuleInfo::new("lambda", &[], true),
-    AntlrRuleInfo::new("nested", &[], false),
-    AntlrRuleInfo::new("boom", &[], true),
+    AntlrRuleInfo::new("from", &[], &LABEL_TABLES_0, true),
+    AntlrRuleInfo::new("statement", &[], &LABEL_TABLES_1, true),
+    AntlrRuleInfo::new("class", &[], &LABEL_TABLES_2, true),
+    AntlrRuleInfo::new("lambda", &[], &LABEL_TABLES_3, true),
+    AntlrRuleInfo::new("nested", &[], &LABEL_TABLES_4, false),
+    AntlrRuleInfo::new("boom", &[], &LABEL_TABLES_5, true),
+];
+
+/// The element labels of the contexts of rule `from`.
+static LABEL_TABLES_0: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `statement`.
+static LABEL_TABLES_1: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `class`.
+static LABEL_TABLES_2: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `lambda`.
+static LABEL_TABLES_3: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `nested`.
+static LABEL_TABLES_4: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
+/// The element labels of the contexts of rule `boom`.
+static LABEL_TABLES_5: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
 ];
 
 static LITERAL_NAMES: [AntlrStr; keywordsparser::_LITERAL_NAMES.len()] =
