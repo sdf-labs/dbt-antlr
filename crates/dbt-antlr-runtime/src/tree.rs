@@ -7,7 +7,6 @@ use std::iter::FusedIterator;
 use std::marker::PhantomData;
 use std::slice;
 
-use crate::arena_list::ArenaList;
 use crate::char_stream::InputData;
 use crate::errors::ANTLRError;
 use crate::int_stream::EOF;
@@ -15,7 +14,7 @@ use crate::interval_set::Interval;
 use crate::parser_rule_context::{ChildrenIter, ParserRuleContext, TokensIter};
 use crate::rule_context::RuleContext;
 use crate::token::{CommonToken, Token};
-use crate::{cast_unchecked, token_factory, Arena};
+use crate::{cast_unchecked, token_factory, Arena, ArenaList};
 
 #[allow(missing_docs)]
 pub trait Tree<'arena>: Sized {
