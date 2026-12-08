@@ -43,15 +43,12 @@ def test_multibyte_input(csv_parser, as_bytes: bool) -> None:
     with csv_parser.csvFile(text.encode() if as_bytes else text) as tree:
         tokens = _tokens(tree)
         assert [token.text for token in tokens] == ["é", ",", "€𝄞", "\n", '"ü"', ",", "b", "\n"]
-        assert [token.byte_span for token in tokens] == [
-            (0, 2), (2, 3), (3, 10), (10, 11), (11, 15), (15, 16), (16, 17), (17, 18),
-        ]
-        assert [(token.start_byte, token.stop_byte) for token in tokens[:3]] == [
-            (0, 1), (2, 2), (3, 9),
-        ]
-        assert [(token.line, token.column) for token in tokens] == [
-            (1, 0), (1, 1), (1, 2), (1, 4), (2, 0), (2, 3), (2, 4), (2, 5),
-        ]
+        spans = [token.byte_span for token in tokens]
+        assert spans == [(0, 2), (2, 3), (3, 10), (10, 11), (11, 15), (15, 16), (16, 17), (17, 18)]
+        bounds = [(token.start_byte, token.stop_byte) for token in tokens[:3]]
+        assert bounds == [(0, 1), (2, 2), (3, 9)]
+        positions = [(token.line, token.column) for token in tokens]
+        assert positions == [(1, 0), (1, 1), (1, 2), (1, 4), (2, 0), (2, 3), (2, 4), (2, 5)]
         assert tree[0].source_text == "é,€𝄞\n"
         assert tree[1].byte_span == (11, 18)
         assert tree.get_text() == text

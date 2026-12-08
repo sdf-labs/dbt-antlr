@@ -186,10 +186,12 @@ Building needs `cffi` and `setuptools`. Using a bundle needs only `cffi`.
 ## Tests
 
 `tests/` builds the bundle of `tests/ffi-bundle` and tests the package
-with it:
+with it. `setup_venv.sh` creates `.venv/` at the repository root with the
+package and the `dev` dependency group. From the repository root:
 
 ```bash
-pip install cffi pytest setuptools mypy
-python -m pytest python/tests
-python -m mypy python/dbt_antlr
+python/setup_venv.sh
+.venv/bin/python -m pytest python/tests
+.venv/bin/python -m mypy --config-file python/pyproject.toml python/dbt_antlr
+.venv/bin/basedpyright
 ```

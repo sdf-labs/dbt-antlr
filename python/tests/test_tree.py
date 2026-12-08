@@ -59,9 +59,8 @@ def test_inline_and_spilled_children(csv_parser) -> None:
         spilled_row = tree[1]
         assert len(inline_row) == 2
         assert len(spilled_row) == 10
-        assert [child.get_text() for child in spilled_row] == [
-            "b", ",", "c", ",", "d", ",", "e", ",", "f", "\n",
-        ]
+        spilled_texts = [child.get_text() for child in spilled_row]
+        assert spilled_texts == ["b", ",", "c", ",", "d", ",", "e", ",", "f", "\n"]
         for row in (inline_row, spilled_row):
             for child in row:
                 assert child.parent == row

@@ -23,22 +23,8 @@ from _thread import allocate_lock as _allocate_lock
 from _thread import get_ident as _get_ident
 from operator import index as _index
 from dataclasses import dataclass
-from typing import (
-    Any,
-    Dict,
-    Generic,
-    Iterator,
-    List,
-    Optional,
-    Sequence,
-    SupportsIndex,
-    Tuple,
-    Type,
-    TypeVar,
-    Union,
-    cast,
-    overload,
-)
+from typing import Any, Generic, SupportsIndex, TypeVar, cast, overload
+from collections.abc import Iterator, Sequence
 
 # Values of antlr.h. `GrammarBundle` makes sure that its native module agrees.
 _ABI_VERSION = 2
@@ -97,13 +83,13 @@ _EOF_TYPE_BITS = _TOKEN_EOF & ((1 << _TOKEN_TYPE_BITS) - 1)
 
 _new = object.__new__
 
-Input = Union[str, bytes, bytearray, memoryview]
-RuleTypeEntry = Tuple[Type["Tree"], Sequence[Type["Tree"]]]
-_NormalizedRuleTypeEntry = Tuple[Type["Tree"], Tuple[Type["Tree"], ...]]
+Input = str | bytes | bytearray | memoryview
+RuleTypeEntry = tuple[type["Tree"], Sequence[type["Tree"]]]
+_NormalizedRuleTypeEntry = tuple[type["Tree"], tuple[type["Tree"], ...]]
 # An element label: the name, the kind, and the target rule of a rule label.
-LabelEntry = Tuple[str, str, Optional[str]]
+LabelEntry = tuple[str, str, str | None]
 # The labels of one context type: (label info pointer, kind) pairs.
-_LabelTable = Tuple[Tuple[Any, int], ...]
+_LabelTable = tuple[tuple[Any, int], ...]
 
 _RuleT = TypeVar("_RuleT", bound="Tree")
 _RuleT_co = TypeVar("_RuleT_co", bound="Tree", covariant=True)
@@ -136,13 +122,13 @@ class SyntaxDiagnostic:
     """The error message, for example ``missing ')' at '}'``."""
     origin: str
     """``"lexer"`` when the lexer found no token, else ``"parser"``."""
-    token_type: Optional[int]
+    token_type: int | None
     """The type of the offending token, or ``None`` for lexer errors."""
-    token_index: Optional[int]
+    token_index: int | None
     """The token stream index of the offending token, or ``None``."""
-    start_byte: Optional[int]
+    start_byte: int | None
     """The UTF-8 byte offset where the offending input starts, or ``None``."""
-    stop_byte: Optional[int]
+    stop_byte: int | None
     """The byte offset of the last byte of the offending token, or ``None``."""
 
     def __str__(self) -> str:
@@ -157,7 +143,7 @@ class ParseError(Exception):
     before it stopped.
     """
 
-    def __init__(self, message: str, errors: Tuple[SyntaxDiagnostic, ...] = ()) -> None:
+    def __init__(self, message: str, errors: tuple[SyntaxDiagnostic, ...] = ()) -> None:
         super().__init__(message)
         self.errors = errors
 
@@ -168,13 +154,13 @@ class ParseSyntaxError(ParseError):
     ``errors`` holds all syntax errors of the parse or the lex.
     """
 
-    def __init__(self, errors: Tuple[SyntaxDiagnostic, ...]) -> None:
+    def __init__(self, errors: tuple[SyntaxDiagnostic, ...]) -> None:
         first = errors[0]
         more = f" (and {len(errors) - 1} more)" if len(errors) > 1 else ""
         super().__init__(f"{first}{more}", errors)
 
 
-def _str(ffi: Any, view: Any) -> Optional[str]:
+def _str(ffi: Any, view: Any) -> str | None:
     """The Python string of an ``AntlrStr`` view, or ``None``."""
     if not view.ptr:
         return None
@@ -182,7 +168,7 @@ def _str(ffi: Any, view: Any) -> Optional[str]:
     return raw.decode("utf-8")
 
 
-def _strs(ffi: Any, views: Any, count: int) -> Tuple[Optional[str], ...]:
+def _strs(ffi: Any, views: Any, count: int) -> tuple[str | None, ...]:
     return tuple(_str(ffi, views[index]) for index in range(count))
 
 
@@ -196,7 +182,7 @@ class GrammarBundle:
 
     __slots__ = ("ffi", "lib", "_grammars")
 
-    _loaded: Dict[int, Tuple[Any, GrammarBundle]] = {}
+    _loaded: dict[int, tuple[Any, GrammarBundle]] = {}
 
     def __init__(self, ffi: Any, lib: Any) -> None:
         abi_version_fn = getattr(lib, "antlr_abi_version", None)
@@ -219,7 +205,7 @@ class GrammarBundle:
                 )
         self.ffi = ffi
         self.lib = lib
-        self._grammars: Dict[str, Grammar] = {}
+        self._grammars: dict[str, Grammar] = {}
 
     @classmethod
     def load(cls, native: Any) -> GrammarBundle:
@@ -238,11 +224,11 @@ class GrammarBundle:
         self,
         name: str,
         *,
-        rule_names: Optional[Sequence[str]] = None,
-        alt_labels: Optional[Sequence[Sequence[str]]] = None,
-        rule_types: Optional[Sequence[RuleTypeEntry]] = None,
-        symbolic_names: Optional[Sequence[Optional[str]]] = None,
-        labels: Optional[Sequence[Sequence[Sequence[LabelEntry]]]] = None,
+        rule_names: Sequence[str] | None = None,
+        alt_labels: Sequence[Sequence[str]] | None = None,
+        rule_types: Sequence[RuleTypeEntry] | None = None,
+        symbolic_names: Sequence[str | None] | None = None,
+        labels: Sequence[Sequence[Sequence[LabelEntry]]] | None = None,
     ) -> Grammar:
         """Returns the grammar that the bundle exports as ``name``.
 
@@ -346,18 +332,16 @@ class Grammar:
         self.bundle = bundle
         self.name = name
         self.grammar_id = grammar_id
-        self.rule_names: Tuple[str, ...] = tuple(_str(ffi, rule.name) or "" for rule in rules)
-        self.alt_labels: Tuple[Tuple[str, ...], ...] = tuple(
-            tuple(
-                _str(ffi, rule.alt_labels[index]) or "" for index in range(rule.alt_label_count)
-            )
+        self.rule_names: tuple[str, ...] = tuple(_str(ffi, rule.name) or "" for rule in rules)
+        self.alt_labels: tuple[tuple[str, ...], ...] = tuple(
+            tuple(_str(ffi, rule.alt_labels[index]) or "" for index in range(rule.alt_label_count))
             for rule in rules
         )
-        self.entry_rules: Tuple[bool, ...] = tuple(bool(rule.is_entry) for rule in rules)
+        self.entry_rules: tuple[bool, ...] = tuple(bool(rule.is_entry) for rule in rules)
         self.literal_names = _strs(ffi, info.literal_names, info.literal_name_count)
         self.symbolic_names = _strs(ffi, info.symbolic_names, info.symbolic_name_count)
         self._rule_indexes = {rule: index for index, rule in enumerate(self.rule_names)}
-        self._rule_types: Tuple[_NormalizedRuleTypeEntry, ...] = tuple(
+        self._rule_types: tuple[_NormalizedRuleTypeEntry, ...] = tuple(
             (Tree, ()) for _ in self.rule_names
         )
         # The label tables of each rule, in `label_tag` order.
@@ -365,7 +349,7 @@ class Grammar:
             [rule.label_tables[index] for index in range(rule.alt_label_count + 1)]
             for rule in rules
         ]
-        self._labels: Tuple[Tuple[_LabelTable, ...], ...] = tuple(
+        self._labels: tuple[tuple[_LabelTable, ...], ...] = tuple(
             tuple(
                 tuple(
                     (table.labels + index, int(table.labels[index].kind))
@@ -375,7 +359,7 @@ class Grammar:
             )
             for rule_tables in tables
         )
-        self._label_entries: Tuple[Tuple[Tuple[LabelEntry, ...], ...], ...] = tuple(
+        self._label_entries: tuple[tuple[tuple[LabelEntry, ...], ...], ...] = tuple(
             tuple(
                 tuple(
                     self._label_entry(ffi, table.labels[index])
@@ -418,7 +402,7 @@ class Grammar:
             raise ImportError(
                 f"the rule types of grammar {self.name!r} do not match its rule count"
             )
-        normalized: List[_NormalizedRuleTypeEntry] = []
+        normalized: list[_NormalizedRuleTypeEntry] = []
         for index, (rule_cls, alt_classes) in enumerate(rule_types):
             alts = tuple(alt_classes)
             if len(alts) != len(self.alt_labels[index]):
@@ -433,7 +417,7 @@ class Grammar:
         """The index of the rule ``rule_name``."""
         return self._rule_indexes[rule_name]
 
-    def token_name(self, token_type: int) -> Optional[str]:
+    def token_name(self, token_type: int) -> str | None:
         """The symbolic name (``ID``) or the literal name (``'+'``) of a
         token type, or ``None``."""
         if token_type == _TOKEN_EOF:
@@ -452,7 +436,7 @@ class Grammar:
         self,
         rule_index: int,
         input: Input,
-        _cls: Type[_RuleT],
+        _cls: type[_RuleT],
         *,
         recovery: bool = False,
     ) -> ParseContext[_RuleT]:
@@ -471,7 +455,7 @@ def _check_input(input: Input) -> None:
         raise TypeError(f"the input must be str or bytes, not {type(input).__name__}")
 
 
-def _encode(input: Input) -> Tuple[bytes, Optional[str]]:
+def _encode(input: Input) -> tuple[bytes, str | None]:
     """The UTF-8 bytes of ``input``, and ``input`` as a string when it is
     ASCII (then string offsets are byte offsets)."""
     if isinstance(input, str):
@@ -531,21 +515,18 @@ class ParseContext(Generic[_RuleT_co]):
             raise ValueError(f"grammar {grammar.name!r} has no rule with index {rule_index}")
         if not grammar.entry_rules[rule_index]:
             raise ValueError(
-                f"rule {grammar.rule_names[rule_index]!r} has arguments: a parse cannot "
-                f"start at it"
+                f"rule {grammar.rule_names[rule_index]!r} has arguments: a parse cannot start at it"
             )
         self._grammar = grammar
         self._rule_index = rule_index
         self._input = input
         self._recovery = recovery
-        self._session: Optional[_Session] = None
+        self._session: _Session | None = None
 
     def __enter__(self) -> _RuleT_co:
         if self._session is not None:
             raise RuntimeError("the parse context is already active")
-        session = _open_session(
-            self._grammar, False, self._rule_index, self._input, self._recovery
-        )
+        session = _open_session(self._grammar, False, self._rule_index, self._input, self._recovery)
         self._session = session
         return cast(_RuleT_co, _tree(session, session._root, None))
 
@@ -595,7 +576,7 @@ class LexContext:
         self._mode = mode
         self._input = input
         self._recovery = recovery
-        self._session: Optional[_Session] = None
+        self._session: _Session | None = None
 
     def __enter__(self) -> TokenList:
         if self._session is not None:
@@ -657,7 +638,7 @@ class _Session:
     )
 
     def __init__(
-        self, grammar: Grammar, lex: bool, index: int, data: bytes, text: Optional[str]
+        self, grammar: Grammar, lex: bool, index: int, data: bytes, text: str | None
     ) -> None:
         ffi = grammar.bundle.ffi
         lib = grammar.bundle.lib
@@ -669,7 +650,7 @@ class _Session:
         self._closed = False
         self._shared = False
         self._thread_id = _get_ident()
-        self._data: Optional[bytes] = data
+        self._data: bytes | None = data
         self._text = text
         self._len = len(data)
         # `from_buffer` pins `data`. The session borrows the bytes until
@@ -743,7 +724,7 @@ class _Session:
                 return
         self._check()
 
-    def _state(self) -> Optional[str]:
+    def _state(self) -> str | None:
         """``"closed"`` when the session cannot be read, else ``None``."""
         try:
             self._check()
@@ -770,7 +751,7 @@ class _Session:
         assert data is not None
         return data[begin:end].decode("utf-8")
 
-    def _span(self, first: Any, last: Any) -> Optional[Tuple[int, int]]:
+    def _span(self, first: Any, last: Any) -> tuple[int, int] | None:
         begin: int = first.start
         if begin < 0:
             return None
@@ -779,9 +760,10 @@ class _Session:
     def _token_text(self, token: Any) -> str:
         # The fast path slices the input for the tokens that `CommonToken`
         # slices it for: tokens of the primary source that are not EOF.
-        if token.source == self._primary and (
-            token.type_and_channel & _EOF_TYPE_BITS
-        ) != _EOF_TYPE_BITS:
+        if (
+            token.source == self._primary
+            and (token.type_and_channel & _EOF_TYPE_BITS) != _EOF_TYPE_BITS
+        ):
             begin: int = token.start
             stop: int = token.stop
             if 0 <= begin <= stop < self._len:
@@ -950,14 +932,14 @@ class Tree:
         return bool(self._ptr.node_tag == _NODE_TAG_ERROR)
 
     @property
-    def rule_index(self) -> Optional[int]:
+    def rule_index(self) -> int | None:
         """The rule index of a rule node, or ``None`` for a leaf."""
         self._session._check()
         tag: int = self._ptr.node_tag
         return tag - _NODE_TAG_FIRST_RULE if tag >= _NODE_TAG_FIRST_RULE else None
 
     @property
-    def rule_name(self) -> Optional[str]:
+    def rule_name(self) -> str | None:
         """The rule name of a rule node, or ``None`` for a leaf."""
         session = self._session
         session._check()
@@ -967,7 +949,7 @@ class Tree:
         return session.grammar.rule_names[tag - _NODE_TAG_FIRST_RULE]
 
     @property
-    def alt_label(self) -> Optional[str]:
+    def alt_label(self) -> str | None:
         """The label (``# label``) of the alternative that a rule node
         matched, or ``None``."""
         session = self._session
@@ -988,7 +970,7 @@ class Tree:
         return state
 
     @property
-    def parent(self) -> Optional[Tree]:
+    def parent(self) -> Tree | None:
         """The parent rule node, or ``None`` for the root."""
         session = self._session
         session._check()
@@ -1012,11 +994,9 @@ class Tree:
     def __getitem__(self, index: SupportsIndex) -> Tree: ...
 
     @overload
-    def __getitem__(self, index: slice) -> Tuple[Tree, ...]: ...
+    def __getitem__(self, index: slice) -> tuple[Tree, ...]: ...
 
-    def __getitem__(
-        self, index: Union[SupportsIndex, slice]
-    ) -> Union[Tree, Tuple[Tree, ...]]:
+    def __getitem__(self, index: SupportsIndex | slice) -> Tree | tuple[Tree, ...]:
         if isinstance(index, slice):
             return self.children[index]
         # Convert the arguments before the check: `__index__` can run any code.
@@ -1025,7 +1005,9 @@ class Tree:
         session._check()
         node = self._ptr
         lib = session._lib
-        count: int = lib.antlr_rule_child_count(node) if node.node_tag >= _NODE_TAG_FIRST_RULE else 0
+        count: int = (
+            lib.antlr_rule_child_count(node) if node.node_tag >= _NODE_TAG_FIRST_RULE else 0
+        )
         if pos < 0:
             pos += count
         if not 0 <= pos < count:
@@ -1041,7 +1023,7 @@ class Tree:
         return _children(session, node)
 
     @property
-    def children(self) -> Tuple[Tree, ...]:
+    def children(self) -> tuple[Tree, ...]:
         """The children of a rule node; empty for a leaf."""
         session = self._session
         session._check()
@@ -1053,7 +1035,7 @@ class Tree:
         count: int = lib.antlr_rule_child_count(node)
         return tuple([_tree(session, slots[index], node) for index in range(count)])
 
-    def child_by_rule(self, rule_index: int, i: int = 0) -> Optional[Tree]:
+    def child_by_rule(self, rule_index: int, i: int = 0) -> Tree | None:
         """The ``i``-th child rule node of the rule ``rule_index``, or
         ``None``."""
         tag = _index(rule_index) + _NODE_TAG_FIRST_RULE
@@ -1085,12 +1067,10 @@ class Tree:
             return iter(())
         return _children_by_rule(session, node, tag)
 
-    def _rule_child(
-        self, rule_index: int, _cls: Type[_RuleT], i: int = 0
-    ) -> Optional[_RuleT]:
-        return cast(Optional[_RuleT], self.child_by_rule(rule_index, i))
+    def _rule_child(self, rule_index: int, _cls: type[_RuleT], i: int = 0) -> _RuleT | None:
+        return cast(_RuleT | None, self.child_by_rule(rule_index, i))
 
-    def _rule_children(self, rule_index: int, _cls: Type[_RuleT]) -> Tuple[_RuleT, ...]:
+    def _rule_children(self, rule_index: int, _cls: type[_RuleT]) -> tuple[_RuleT, ...]:
         tag = _index(rule_index) + _NODE_TAG_FIRST_RULE
         session = self._session
         session._check()
@@ -1106,7 +1086,7 @@ class Tree:
             if slots[index].node_tag == tag
         )
 
-    def _label_token(self, index: int) -> Optional[Token]:
+    def _label_token(self, index: int) -> Token | None:
         session = self._session
         session._check()
         node = self._ptr
@@ -1114,7 +1094,7 @@ class Tree:
         token = session._lib.antlr_label_token(node, label)
         return _token(session, token) if token else None
 
-    def _label_token_list(self, index: int) -> Tuple[Token, ...]:
+    def _label_token_list(self, index: int) -> tuple[Token, ...]:
         session = self._session
         session._check()
         node = self._ptr
@@ -1125,7 +1105,7 @@ class Tree:
             [_token(session, lib.antlr_label_list_token(node, label, i)) for i in range(count)]
         )
 
-    def _label_rule(self, index: int, _cls: Type[_RuleT]) -> Optional[_RuleT]:
+    def _label_rule(self, index: int, _cls: type[_RuleT]) -> _RuleT | None:
         session = self._session
         session._check()
         node = self._ptr
@@ -1133,7 +1113,7 @@ class Tree:
         target = session._lib.antlr_label_rule(node, label)
         return cast(_RuleT, _tree(session, target, None)) if target else None
 
-    def _label_rule_list(self, index: int, _cls: Type[_RuleT]) -> Tuple[_RuleT, ...]:
+    def _label_rule_list(self, index: int, _cls: type[_RuleT]) -> tuple[_RuleT, ...]:
         session = self._session
         session._check()
         node = self._ptr
@@ -1147,7 +1127,7 @@ class Tree:
             ]
         )
 
-    def token_by_type(self, token_type: int, i: int = 0) -> Optional[Token]:
+    def token_by_type(self, token_type: int, i: int = 0) -> Token | None:
         """The token of the ``i``-th terminal child with the type
         ``token_type``, or ``None``."""
         token_type = _index(token_type)
@@ -1181,7 +1161,7 @@ class Tree:
             return iter(())
         return _tokens_by_type(session, node, token_type)
 
-    def _tokens(self, token_type: int) -> Tuple[Token, ...]:
+    def _tokens(self, token_type: int) -> tuple[Token, ...]:
         token_type = _index(token_type)
         session = self._session
         session._check()
@@ -1190,7 +1170,7 @@ class Tree:
             return ()
         lib = session._lib
         slots = lib.antlr_rule_children(node)
-        result: List[Token] = []
+        result: list[Token] = []
         for index in range(lib.antlr_rule_child_count(node)):
             child = slots[index]
             if child.node_tag == _NODE_TAG_TERMINAL:
@@ -1200,7 +1180,7 @@ class Tree:
         return tuple(result)
 
     @property
-    def symbol(self) -> Optional[Token]:
+    def symbol(self) -> Token | None:
         """The token of a leaf, or ``None`` for a rule node."""
         session = self._session
         session._check()
@@ -1210,7 +1190,7 @@ class Tree:
         return _token(session, session._lib.antlr_leaf_symbol(node))
 
     @property
-    def start_token(self) -> Optional[Token]:
+    def start_token(self) -> Token | None:
         """The first token of the node, or ``None``."""
         session = self._session
         session._check()
@@ -1222,7 +1202,7 @@ class Tree:
         return _token(session, start) if start else None
 
     @property
-    def stop_token(self) -> Optional[Token]:
+    def stop_token(self) -> Token | None:
         """The last token of the node, or ``None``. When a rule matched no
         token, its stop token comes before its start token."""
         session = self._session
@@ -1235,7 +1215,7 @@ class Tree:
         return _token(session, stop) if stop else None
 
     @property
-    def byte_span(self) -> Optional[Tuple[int, int]]:
+    def byte_span(self) -> tuple[int, int] | None:
         """The UTF-8 byte range ``(begin, end)`` of the input that the node
         covers, with ``end`` exclusive, or ``None`` when the node has no
         input (for example a conjured ``<missing ...>`` token)."""
@@ -1279,7 +1259,7 @@ class Tree:
         node = self._ptr
         if node.node_tag < _NODE_TAG_FIRST_RULE:
             return token_text(leaf_symbol(node))
-        parts: List[str] = []
+        parts: list[str] = []
         stack = [node]
         while stack:
             node = stack.pop()
@@ -1292,7 +1272,7 @@ class Tree:
         return "".join(parts)
 
     @property
-    def syntax_errors(self) -> Tuple[SyntaxDiagnostic, ...]:
+    def syntax_errors(self) -> tuple[SyntaxDiagnostic, ...]:
         """The syntax errors of the parse that produced the tree."""
         session = self._session
         session._check()
@@ -1414,7 +1394,7 @@ class Token:
         return stop
 
     @property
-    def byte_span(self) -> Optional[Tuple[int, int]]:
+    def byte_span(self) -> tuple[int, int] | None:
         """The UTF-8 byte range ``(begin, end)`` of the token, with ``end``
         exclusive, or ``None`` for a conjured token."""
         session = self._session
@@ -1441,7 +1421,7 @@ class Token:
         (0-based)."""
         return self._location()[1]
 
-    def _location(self) -> Tuple[int, int]:
+    def _location(self) -> tuple[int, int]:
         session = self._session
         session._check()
         # See `_Session._size_out`.
@@ -1491,9 +1471,9 @@ class TokenList(Sequence[Token]):
     def __getitem__(self, index: SupportsIndex) -> Token: ...
 
     @overload
-    def __getitem__(self, index: slice) -> Tuple[Token, ...]: ...
+    def __getitem__(self, index: slice) -> tuple[Token, ...]: ...
 
-    def __getitem__(self, index: Union[SupportsIndex, slice]) -> Union[Token, Tuple[Token, ...]]:
+    def __getitem__(self, index: SupportsIndex | slice) -> Token | tuple[Token, ...]:
         session = self._session
         count = session.token_count
         # Convert the arguments before the check: `__index__` can run any code.
@@ -1522,7 +1502,7 @@ class TokenList(Sequence[Token]):
         return _list_tokens(session, range(session.token_count - 1, -1, -1))
 
     @property
-    def syntax_errors(self) -> Tuple[SyntaxDiagnostic, ...]:
+    def syntax_errors(self) -> tuple[SyntaxDiagnostic, ...]:
         """The syntax errors of the lex that produced the token list."""
         session = self._session
         session._check()
