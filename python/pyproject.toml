@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,13 +7,25 @@ name = "dbt-antlr"
 version = "0.15.0"
 description = "Python bindings of dbt-antlr parse trees and token lists"
 readme = "README.md"
-license = { text = "BSD-3-Clause" }
+license = "BSD-3-Clause"
 requires-python = ">=3.10"
 dependencies = ["cffi>=1.15"]
 
 [project.optional-dependencies]
-build = ["setuptools>=61"]
-test = ["pytest>=7", "setuptools>=61", "mypy>=1.8"]
+build = ["setuptools>=77"]
+
+# The tools for local development and CI. python/setup_venv.sh installs them,
+# and the ruff steps of CI read the ruff version from here. A new release of
+# ruff or basedpyright can change the results, so these two are pinned.
+[dependency-groups]
+dev = [
+    "basedpyright==1.40.2",
+    "build",
+    "mypy>=1.8",
+    "pytest>=7",
+    "ruff==0.17.6",
+    "setuptools>=77",
+]
 
 [tool.setuptools]
 packages = ["dbt_antlr"]
@@ -30,3 +42,10 @@ strict = true
 [[tool.mypy.overrides]]
 module = ["cffi"]
 ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+
+# Only the pyupgrade rules: Python 3.10 syntax for annotations.
+[tool.ruff.lint]
+select = ["UP"]

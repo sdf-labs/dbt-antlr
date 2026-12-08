@@ -17,8 +17,7 @@ def test_cdef_declares_the_abi() -> None:
     assert ffi.sizeof("AntlrRuleBody") == 56
     assert "antlr_parse(" in text
     assert (
-        "const AntlrTreeNode *antlr_rule_child(const AntlrTreeNode *node, uint32_t index);"
-        in text
+        "const AntlrTreeNode *antlr_rule_child(const AntlrTreeNode *node, uint32_t index);" in text
     )
 
 

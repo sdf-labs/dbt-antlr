@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -112,7 +113,9 @@ def test_typed_token_lists_and_non_entry_rule_contexts(keywords_parser) -> None:
 def test_untyped_grammar_falls_back_to_base_tree(native) -> None:
     # A standalone Grammar constructed before rule_types registration yields
     # plain Tree rule nodes plus TerminalNode / ErrorNode leaves.
-    raw_grammar = Grammar(GrammarBundle.load(native), "csv", native.lib.antlr_grammar_lookup(b"csv", 3))
+    raw_grammar = Grammar(
+        GrammarBundle.load(native), "csv", native.lib.antlr_grammar_lookup(b"csv", 3)
+    )
     with raw_grammar.parse(0, "a\nb\n") as tree:
         assert type(tree) is Tree
         assert repr(tree) == "<Tree rule csvFile>"
@@ -144,13 +147,8 @@ def test_stale_alt_labels_and_rule_types_raise_import_error(native) -> None:
         )
 
 
-def test_mypy_strict_accepts_generated_typed_modules(
-    bundle_package: Path, tmp_path: Path
-) -> None:
-    pytest.importorskip("mypy")
-    sample = tmp_path / "consumer.py"
-    sample.write_text(
-        """from __future__ import annotations
+# A module that uses the generated modules of the test bundle.
+_CONSUMER = """from __future__ import annotations
 
 from antlr_test_bundle import (
     csv_parser,
@@ -167,7 +165,7 @@ def consume_csv(data: str) -> list[str]:
         hdr: csv_parser.HdrContext | None = root.hdr()
         rows: tuple[csv_parser.RowContext, ...] = root.row()
         first_row: csv_parser.RowContext | None = root.row(0)
-        assert hdr is not None and first_row is not None
+        assert hdr is not None and first_row is not None and rows
         fields: tuple[csv_parser.FieldContext, ...] = first_row.field()
         first_field: csv_parser.FieldContext | None = first_row.field(0)
         assert first_field is not None
@@ -224,6 +222,8 @@ def consume_element_labels(data: str) -> list[str]:
                     negated: Token | None = item.not_
                     rest: tuple[Token, ...] = item.rest
                     out += [str(negated), str(len(rest))]
+                case _:
+                    pass
         return out
 
 
@@ -237,9 +237,25 @@ def consume_tokens(data: str) -> list[tuple[int, str]]:
         _ = (typed.syntax_errors, first.channel, rest)
         default: int = keywords_lexer.DEFAULT_TOKEN_CHANNEL
         return [(t.type, t.text) for t in tokens if t.channel == default]
-""",
-        encoding="utf-8",
-    )
+"""
+
+_GENERATED_MODULES = tuple(
+    f"{grammar}_{kind}"
+    for grammar in ("csv", "labels", "keywords", "labelkinds")
+    for kind in ("parser", "lexer")
+)
+
+
+def _write_consumer(bundle_package: Path, tmp_path: Path) -> list[str]:
+    """Writes `_CONSUMER` and returns the paths of the generated modules and of the consumer."""
+    consumer = tmp_path / "consumer.py"
+    consumer.write_text(_CONSUMER, encoding="utf-8")
+    return [str(bundle_package / f"{name}.py") for name in _GENERATED_MODULES] + [str(consumer)]
+
+
+def test_mypy_strict_accepts_generated_typed_modules(bundle_package: Path, tmp_path: Path) -> None:
+    pytest.importorskip("mypy")
+    files = _write_consumer(bundle_package, tmp_path)
     env_path = f"{bundle_package.parent}:{REPO / 'python'}"
     result = subprocess.run(
         [
@@ -251,17 +267,44 @@ def consume_tokens(data: str) -> list[tuple[int, str]]:
             str(REPO / "python" / "pyproject.toml"),
             "--cache-dir",
             str(tmp_path / "mypy-cache"),
-            str(bundle_package / "csv_parser.py"),
-            str(bundle_package / "labels_parser.py"),
-            str(bundle_package / "keywords_parser.py"),
-            str(bundle_package / "labelkinds_parser.py"),
-            str(bundle_package / "csv_lexer.py"),
-            str(bundle_package / "labels_lexer.py"),
-            str(bundle_package / "keywords_lexer.py"),
-            str(bundle_package / "labelkinds_lexer.py"),
-            str(sample),
+            *files,
         ],
         env={"PYTHONPATH": env_path, "MYPYPATH": env_path, "PATH": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+
+def test_basedpyright_accepts_generated_typed_modules(bundle_package: Path, tmp_path: Path) -> None:
+    # The generated modules use standard mode, and the consumer uses strict
+    # mode. Thus, no unknown type gets into the code of a user.
+    pytest.importorskip("basedpyright")
+    files = _write_consumer(bundle_package, tmp_path)
+    config = tmp_path / "pyrightconfig.json"
+    config.write_text(
+        json.dumps(
+            {
+                "include": files,
+                "extraPaths": [str(bundle_package.parent), str(REPO / "python")],
+                "pythonVersion": "3.10",
+                "typeCheckingMode": "standard",
+                "strict": [files[-1]],
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "basedpyright",
+            "--project",
+            str(config),
+            "--pythonpath",
+            sys.executable,
+        ],
         capture_output=True,
         text=True,
         check=False,

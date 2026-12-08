@@ -1,0 +1,6 @@
+{
+  "include": ["python/dbt_antlr", "python/tests"],
+  "extraPaths": ["python"],
+  "pythonVersion": "3.10",
+  "typeCheckingMode": "standard"
+}

@@ -48,9 +48,8 @@ def test_lex_gives_the_tokens_of_all_channels_in_order(csv_lexer) -> None:
             ("EOF", "<EOF>", DEFAULT),
         ]
         assert [token.token_index for token in tokens] == list(range(6))
-        assert [token.byte_span for token in tokens] == [
-            (0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5),
-        ]
+        spans = [token.byte_span for token in tokens]
+        assert spans == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 5)]
         assert tokens[0].type == csv_lexer.TEXT
         assert tokens[-1].type == csv_lexer.EOF
         assert repr(tokens[-1]) == "<Token EOF '<EOF>'>"
@@ -96,9 +95,8 @@ def test_lex_keeps_hidden_and_custom_channel_tokens(keywords_lexer) -> None:
             ("ID", "id", DEFAULT),
             ("EOF", "<EOF>", DEFAULT),
         ]
-        assert [token.text for token in tokens if token.channel == DEFAULT] == [
-            "class", "id", "<EOF>",
-        ]
+        default_texts = [token.text for token in tokens if token.channel == DEFAULT]
+        assert default_texts == ["class", "id", "<EOF>"]
 
 
 @pytest.mark.parametrize("as_bytes", [False, True])
@@ -106,8 +104,12 @@ def test_lex_spans_and_locations_of_multibyte_text(keywords_lexer, as_bytes: boo
     text = '"héllo"\nclass "wörld"'
     with keywords_lexer.lex(text.encode() if as_bytes else text) as tokens:
         assert [
-            (keywords_lexer._grammar.token_name(token.type), token.text, token.byte_span,
-             (token.line, token.column))
+            (
+                keywords_lexer._grammar.token_name(token.type),
+                token.text,
+                token.byte_span,
+                (token.line, token.column),
+            )
             for token in tokens
         ] == [
             ("OPEN", '"', (0, 1), (1, 0)),

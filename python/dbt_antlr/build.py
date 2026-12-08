@@ -27,9 +27,10 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Union
+from typing import Any
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 
-PathLike = Union[str, "os.PathLike[str]"]
+PathLike = str | os.PathLike[str]
 
 _HEADER = "antlr.h"
 
@@ -44,7 +45,7 @@ def header_path() -> Path:
     return header_dir() / _HEADER
 
 
-def cdef(header: Optional[str] = None) -> str:
+def cdef(header: str | None = None) -> str:
     """The declarations of ``antlr.h`` in the form that ``FFI.cdef`` accepts.
 
     The function removes comments, include directives, include guards, and
@@ -59,9 +60,9 @@ def cdef(header: Optional[str] = None) -> str:
 
 
 def _preprocess(text: str) -> str:
-    defined: Set[str] = set()
-    active: List[bool] = []
-    lines: List[str] = []
+    defined: set[str] = set()
+    active: list[bool] = []
+    lines: list[str] = []
     for line in text.splitlines():
         stripped = line.strip()
         if not stripped.startswith("#"):
@@ -92,7 +93,7 @@ def _preprocess(text: str) -> str:
 
 
 def _inline_prototypes(text: str) -> str:
-    pieces: List[str] = []
+    pieces: list[str] = []
     position = 0
     for match in re.finditer(r"\bstatic\s+inline\b", text):
         if match.start() < position:
@@ -116,7 +117,7 @@ def _inline_prototypes(text: str) -> str:
     return "".join(pieces)
 
 
-def _default_link_args() -> List[str]:
+def _default_link_args() -> list[str]:
     if sys.platform.startswith("linux"):
         # Keep the symbols of the static library private to the extension
         # module, so that two bundles in one process do not share them.
@@ -130,7 +131,7 @@ class StaticLibrary:
 
     path: Path
     """The static library (``lib<crate>.a`` or ``<crate>.lib``)."""
-    link_args: List[str] = field(default_factory=list)
+    link_args: list[str] = field(default_factory=list)
     """The native libraries of the Rust standard library, as the
     ``native-static-libs`` note of ``rustc`` lists them."""
 
@@ -138,12 +139,12 @@ class StaticLibrary:
 def build_staticlib(
     package: str,
     *,
-    manifest_path: Optional[PathLike] = None,
+    manifest_path: PathLike | None = None,
     features: Iterable[str] = (),
     release: bool = False,
     cargo: str = "cargo",
-    cwd: Optional[PathLike] = None,
-    env: Optional[Mapping[str, str]] = None,
+    cwd: PathLike | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> StaticLibrary:
     """Builds the static library of the Cargo package ``package``.
 
@@ -162,8 +163,8 @@ def build_staticlib(
     result = subprocess.run(
         command, cwd=cwd, env=env, stdout=subprocess.PIPE, check=True, text=True
     )
-    library: Optional[Path] = None
-    link_args: List[str] = []
+    library: Path | None = None
+    link_args: list[str] = []
     for line in result.stdout.splitlines():
         if not line.startswith("{"):
             continue
@@ -188,7 +189,7 @@ def build_staticlib(
 
 def ffibuilder(
     module_name: str,
-    library: Union[StaticLibrary, PathLike],
+    library: StaticLibrary | PathLike,
     *,
     extra_link_args: Sequence[str] = (),
     **set_source_kwargs: Any,
@@ -221,7 +222,7 @@ def ffibuilder(
 
 def compile_bundle(
     module_name: str,
-    library: Union[StaticLibrary, PathLike],
+    library: StaticLibrary | PathLike,
     output_dir: PathLike,
     *,
     extra_link_args: Sequence[str] = (),
