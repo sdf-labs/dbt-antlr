@@ -5,8 +5,6 @@ use std::cell::UnsafeCell;
 use std::fmt::{Debug, Formatter};
 use std::iter::FusedIterator;
 use std::marker::PhantomData;
-use std::mem::MaybeUninit;
-use std::ptr::{self, NonNull};
 use std::slice;
 
 use crate::char_stream::InputData;
@@ -16,7 +14,7 @@ use crate::interval_set::Interval;
 use crate::parser_rule_context::{ChildrenIter, ParserRuleContext, TokensIter};
 use crate::rule_context::RuleContext;
 use crate::token::{CommonToken, Token};
-use crate::{cast_unchecked, token_factory, Arena};
+use crate::{cast_unchecked, token_factory, Arena, ArenaList};
 
 #[allow(missing_docs)]
 pub trait Tree<'arena>: Sized {
@@ -152,206 +150,9 @@ where
     }
 }
 
-// On 32-bit targets, 4 inline slots make `NodeChildren` 24 bytes so
-// `BaseParserRuleContext::base` stays at 8-byte aligned offset 32.
-#[cfg(target_pointer_width = "32")]
-pub(crate) const MAX_INLINE_CHILDREN: usize = 4;
-#[cfg(not(target_pointer_width = "32"))]
-pub(crate) const MAX_INLINE_CHILDREN: usize = 3;
-const INITIAL_SPILL_CAPACITY: usize = 8;
-
-#[repr(C)]
-pub(crate) union ChildrenStore<'input, 'arena, NodeKind, Tok>
-where
-    'input: 'arena,
-    NodeKind: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    inline: [MaybeUninit<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>; MAX_INLINE_CHILDREN],
-    spilled: NonNull<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>,
-}
-
-#[repr(C)]
-pub(crate) struct NodeChildren<'input, 'arena, NodeKind, Tok = CommonToken<'input>>
-where
-    'input: 'arena,
-    NodeKind: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    pub(crate) len: u32,
-    pub(crate) cap: u32,
-    pub(crate) storage: ChildrenStore<'input, 'arena, NodeKind, Tok>,
-    _interior: UnsafeCell<()>,
-}
-
-impl<'input, 'arena, NodeKind, Tok> Debug for NodeChildren<'input, 'arena, NodeKind, Tok>
-where
-    'input: 'arena,
-    NodeKind: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        f.debug_list().entries(self.as_slice()).finish()
-    }
-}
-
-impl<'input, 'arena, NodeKind, Tok> NodeChildren<'input, 'arena, NodeKind, Tok>
-where
-    'input: 'arena,
-    NodeKind: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    #[inline(always)]
-    pub(crate) const fn new() -> Self {
-        Self {
-            len: 0,
-            cap: 0,
-            storage: ChildrenStore {
-                inline: [MaybeUninit::uninit(); MAX_INLINE_CHILDREN],
-            },
-            _interior: UnsafeCell::new(()),
-        }
-    }
-
-    #[inline(always)]
-    pub(crate) fn len(&self) -> usize {
-        self.len as usize
-    }
-
-    #[inline(always)]
-    #[allow(dead_code)]
-    pub(crate) fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    #[inline(always)]
-    pub(crate) fn as_slice(&self) -> &[&'arena TreeNode<'input, 'arena, NodeKind, Tok>] {
-        let ptr = if self.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline array, and `MaybeUninit<T>`
-            // has the same layout as `T`.
-            unsafe {
-                self.storage
-                    .inline
-                    .as_ptr()
-                    .cast::<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>()
-            }
-        } else {
-            // SAFETY: `cap > 0` selects the spilled arena buffer.
-            unsafe { self.storage.spilled.as_ptr().cast_const() }
-        };
-        // SAFETY: The first `self.len` elements in the active buffer are valid
-        // initialized references.
-        unsafe { slice::from_raw_parts(ptr, self.len as usize) }
-    }
-
-    #[inline]
-    pub(crate) fn get(&self, i: usize) -> Option<&'arena TreeNode<'input, 'arena, NodeKind, Tok>> {
-        self.as_slice().get(i).copied()
-    }
-
-    #[inline]
-    pub(crate) fn iter(&self) -> slice::Iter<'_, &'arena TreeNode<'input, 'arena, NodeKind, Tok>> {
-        self.as_slice().iter()
-    }
-
-    #[inline]
-    pub(crate) fn pop(&mut self) {
-        if self.len > 0 {
-            self.len -= 1;
-        }
-    }
-
-    #[inline]
-    pub(crate) fn truncate(&mut self, len: usize) {
-        if len < self.len as usize {
-            self.len = len as u32;
-        }
-    }
-
-    #[inline]
-    pub(crate) fn push(
-        &mut self,
-        child: &'arena TreeNode<'input, 'arena, NodeKind, Tok>,
-        arena: &'arena Arena,
-    ) {
-        let len = self.len as usize;
-        if self.cap == 0 {
-            if len < MAX_INLINE_CHILDREN {
-                // SAFETY: `cap == 0` selects the inline array, and `len` is less than `INLINE_CHILDREN`.
-                unsafe {
-                    self.storage.inline.get_unchecked_mut(len).write(child);
-                }
-                self.len = (len + 1) as u32;
-                return;
-            }
-            self.spill_and_push(child, arena);
-        } else if len < self.cap as usize {
-            // SAFETY: `cap > 0` selects the spilled buffer with capacity `cap`,
-            // and `len` is less than `cap`.
-            unsafe {
-                self.storage.spilled.as_ptr().add(len).write(child);
-            }
-            self.len = (len + 1) as u32;
-        } else {
-            self.grow_and_push(child, arena);
-        }
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn spill_and_push(
-        &mut self,
-        child: &'arena TreeNode<'input, 'arena, NodeKind, Tok>,
-        arena: &'arena Arena,
-    ) {
-        debug_assert_eq!(self.cap, 0);
-        debug_assert_eq!(self.len as usize, MAX_INLINE_CHILDREN);
-        let dst = arena.alloc_node_children_store(INITIAL_SPILL_CAPACITY);
-        // SAFETY: `cap == 0` selects the inline array with `INLINE_CHILDREN`
-        // initialized elements, and `dst` holds `INITIAL_SPILL_CAPACITY`
-        // elements.
-        unsafe {
-            ptr::copy_nonoverlapping(
-                self.storage
-                    .inline
-                    .as_ptr()
-                    .cast::<&'arena TreeNode<'input, 'arena, NodeKind, Tok>>(),
-                dst.as_ptr(),
-                MAX_INLINE_CHILDREN,
-            );
-            dst.as_ptr().add(MAX_INLINE_CHILDREN).write(child);
-        }
-        self.storage.spilled = dst;
-        self.cap = INITIAL_SPILL_CAPACITY as u32;
-        self.len = (MAX_INLINE_CHILDREN + 1) as u32;
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn grow_and_push(
-        &mut self,
-        child: &'arena TreeNode<'input, 'arena, NodeKind, Tok>,
-        arena: &'arena Arena,
-    ) {
-        debug_assert!(self.cap > 0);
-        debug_assert_eq!(self.len, self.cap);
-        let old_cap = self.cap as usize;
-        let new_cap = self
-            .cap
-            .checked_mul(2)
-            .expect("NodeChildren capacity overflow");
-        let dst = arena.alloc_node_children_store(new_cap as usize);
-        // SAFETY: `self.storage.spilled` holds `old_cap` initialized elements,
-        // and `dst` holds `new_cap` elements.
-        unsafe {
-            ptr::copy_nonoverlapping(self.storage.spilled.as_ptr(), dst.as_ptr(), old_cap);
-            dst.as_ptr().add(old_cap).write(child);
-        }
-        self.storage.spilled = dst;
-        self.cap = new_cap;
-        self.len = (old_cap + 1) as u32;
-    }
-}
+/// The children of a rule context.
+pub(crate) type NodeChildren<'input, 'arena, NodeKind, Tok = CommonToken<'input>> =
+    ArenaList<'arena, &'arena TreeNode<'input, 'arena, NodeKind, Tok>>;
 
 #[repr(C, align(8))]
 pub(crate) struct ParserRuleContextCommon<'input, 'arena, Node, Tok = CommonToken<'input>>
@@ -873,7 +674,7 @@ where
 
     fn get_child(&self, i: usize) -> Option<&'arena Self> {
         self.as_rule_context_common()
-            .and_then(|ctx| ctx.children.get(i))
+            .and_then(|ctx| ctx.children.get(i).copied())
     }
 
     #[inline]
@@ -1785,6 +1586,7 @@ impl ParseTreeWalker {
 #[cfg(test)]
 mod tests {
     use std::mem::{align_of, offset_of, size_of};
+    use std::ptr;
 
     use super::*;
     use crate::parser_rule_context::BaseParserRuleContext;
@@ -1915,87 +1717,6 @@ mod tests {
         // SAFETY: An all-zero `TreeNode` header is valid because tag `0` is `Error`.
         let zeroed = unsafe { std::mem::zeroed::<TreeNode<'_, '_, EmptyNodeKind>>() };
         assert_eq!(zeroed.node_tag(), EmptyNodeKind::Error);
-    }
-
-    #[test]
-    fn node_children_inline_spill_grow_pop_and_truncate() {
-        Arena::with(|arena| {
-            let source = arena.alloc_source_info(crate::token::SourceInfo::new_stream("test"));
-            let mut children = NodeChildren::<EmptyNodeKind>::new();
-
-            assert!(children.is_empty());
-            assert_eq!(children.len(), 0);
-            assert_eq!(children.cap, 0);
-            assert!(children.as_slice().is_empty());
-            assert!(children.get(0).is_none());
-
-            children.pop();
-            children.truncate(5);
-            assert_eq!(children.len(), 0);
-
-            let nodes: Vec<_> = (0..35).map(|i| make_terminal(arena, source, i)).collect();
-
-            for (idx, &node) in nodes.iter().take(MAX_INLINE_CHILDREN).enumerate() {
-                children.push(node, arena);
-                assert_eq!(children.cap, 0);
-                assert_eq!(children.len(), idx + 1);
-                assert!(ptr::eq(children.get(idx).unwrap(), node));
-            }
-            assert!(children.get(MAX_INLINE_CHILDREN).is_none());
-
-            children.truncate(10);
-            assert_eq!(children.len(), MAX_INLINE_CHILDREN);
-            children.pop();
-            assert_eq!(children.len(), MAX_INLINE_CHILDREN - 1);
-            children.truncate(1);
-            assert_eq!(children.len(), 1);
-            assert_eq!(children.cap, 0);
-            assert!(ptr::eq(children.get(0).unwrap(), nodes[0]));
-
-            for &node in &nodes[1..MAX_INLINE_CHILDREN] {
-                children.push(node, arena);
-            }
-            assert_eq!(children.cap, 0);
-            assert_eq!(children.len(), MAX_INLINE_CHILDREN);
-
-            children.push(nodes[MAX_INLINE_CHILDREN], arena);
-            assert_eq!(children.cap as usize, INITIAL_SPILL_CAPACITY);
-            assert_eq!(children.len(), MAX_INLINE_CHILDREN + 1);
-
-            for &node in &nodes[(MAX_INLINE_CHILDREN + 1)..INITIAL_SPILL_CAPACITY] {
-                children.push(node, arena);
-                assert_eq!(children.cap as usize, INITIAL_SPILL_CAPACITY);
-            }
-            assert_eq!(children.len(), INITIAL_SPILL_CAPACITY);
-
-            children.push(nodes[8], arena);
-            assert_eq!(children.cap, 16);
-            for &node in &nodes[9..] {
-                children.push(node, arena);
-            }
-            assert_eq!(children.len(), 35);
-            assert_eq!(children.cap, 64);
-
-            for (i, &expected) in nodes.iter().enumerate() {
-                assert!(ptr::eq(children.get(i).unwrap(), expected));
-            }
-            assert!(children.get(35).is_none());
-            assert_eq!(children.iter().count(), 35);
-
-            children.truncate(100);
-            assert_eq!(children.len(), 35);
-            children.truncate(5);
-            assert_eq!(children.len(), 5);
-            assert_eq!(children.cap, 64);
-            children.pop();
-            assert_eq!(children.len(), 4);
-            children.push(nodes[4], arena);
-            assert_eq!(children.len(), 5);
-            assert_eq!(children.cap, 64);
-            for (i, &expected) in nodes.iter().take(5).enumerate() {
-                assert!(ptr::eq(children.get(i).unwrap(), expected));
-            }
-        });
     }
 
     #[test]

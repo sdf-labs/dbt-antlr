@@ -175,3 +175,8 @@ mv "$STATIC_TMP/descentcontextparser.rs" "$SCRIPT_DIR/tests/gen/descentcontextpa
 # (tests/deep_recursion.rs).
 echo "Generating: parser/DeepArgs"
 "$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/DeepArgs.g4"
+
+# The list label witness: the lists of `+=` labels live in the arena
+# (tests/list_labels.rs).
+echo "Generating: parser/ListLabels"
+"$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/ListLabels.g4"

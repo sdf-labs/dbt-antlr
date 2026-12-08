@@ -468,7 +468,7 @@ impl<'input: 'arena, 'arena, Tok: Token + 'input> MultContextAttrs<'input, 'aren
 pub struct MultContextExt<'input: 'arena, 'arena, Tok: Token + 'input = CommonToken<'input>> {
 	base: EContextExt<'input, 'arena, Tok>,
 	pub a: Option<&'arena EContextAll<'input, 'arena, Tok>>,
-	pub op: Option<&'arena dyn Token >,
+	pub op: Option<&'arena Tok>,
 	pub b: Option<&'arena EContextAll<'input, 'arena, Tok>>,
     pd: PhantomData<(&'arena (), &'input Tok)>
 }
@@ -592,7 +592,7 @@ impl<'input: 'arena, 'arena, Tok: Token + 'input> AnIDContextAttrs<'input, 'aren
 #[derive(Debug)]
 pub struct AnIDContextExt<'input: 'arena, 'arena, Tok: Token + 'input = CommonToken<'input>> {
 	base: EContextExt<'input, 'arena, Tok>,
-	pub ID: Option<&'arena dyn Token >,
+	pub ID: Option<&'arena Tok>,
     pd: PhantomData<(&'arena (), &'input Tok)>
 }
 
@@ -655,7 +655,7 @@ impl<'input: 'arena, 'arena, Tok: Token + 'input> AnIntContextAttrs<'input, 'are
 #[derive(Debug)]
 pub struct AnIntContextExt<'input: 'arena, 'arena, Tok: Token + 'input = CommonToken<'input>> {
 	base: EContextExt<'input, 'arena, Tok>,
-	pub INT: Option<&'arena dyn Token >,
+	pub INT: Option<&'arena Tok>,
     pd: PhantomData<(&'arena (), &'input Tok)>
 }
 
