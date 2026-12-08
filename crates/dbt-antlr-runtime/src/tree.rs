@@ -96,7 +96,7 @@ where
 /// [`TreeNode`].
 ///
 /// This constant is needed to support exposing rule label fields through the C
-/// FFI. Rule label fields holds a pointer to a [`NodeInner`] value, for example
+/// FFI. Rule label fields hold a pointer to a [`NodeInner`] value, for example
 /// `&'arena EContextAll`. In order to obtain a pointer to the containing
 /// [`TreeNode`], the C ABI subtracts [`Self::NODE_OFFSET`] from this reference.
 ///

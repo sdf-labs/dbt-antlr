@@ -68,6 +68,11 @@ def keywords_parser(bundle_package: Path) -> ModuleType:
 
 
 @pytest.fixture()
+def labelkinds_parser(bundle_package: Path) -> ModuleType:
+    return _module("labelkinds_parser")
+
+
+@pytest.fixture()
 def csv_lexer(bundle_package: Path) -> ModuleType:
     return _module("csv_lexer")
 

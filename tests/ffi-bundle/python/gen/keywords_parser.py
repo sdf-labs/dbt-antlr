@@ -156,6 +156,14 @@ _grammar = _GrammarBundle.load(_native).grammar(
         (NestedContext, ()),
         (BoomContext, ()),
     ),
+    labels=(
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+    ),
 )
 
 

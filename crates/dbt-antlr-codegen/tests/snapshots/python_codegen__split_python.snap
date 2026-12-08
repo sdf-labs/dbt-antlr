@@ -79,6 +79,9 @@ _grammar = _GrammarBundle.load(_native).grammar(
     rule_types=(
         (StatementContext, ()),
     ),
+    labels=(
+        ((),),
+    ),
 )
 
 

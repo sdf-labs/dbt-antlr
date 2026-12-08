@@ -8,6 +8,7 @@ the typed root rule node. The tree is valid only in the ``with`` block.
 
 from __future__ import annotations
 
+from builtins import property as _property
 from typing import overload as _overload
 
 from dbt_antlr import GrammarBundle as _GrammarBundle
@@ -47,6 +48,11 @@ class SContext(_Tree):
     def blk(self) -> BlkContext | None:
         return self._rule_child(2, BlkContext)
 
+    @_property
+    def q(self) -> EContext | None:
+        """The label ``q``."""
+        return self._label_rule(0, EContext)
+
 
 class EContext(_Tree):
     """Rule context for ``e``."""
@@ -72,6 +78,16 @@ class AddContext(EContext):
             return self._rule_children(1, EContext)
         return self._rule_child(1, EContext, i)
 
+    @_property
+    def a(self) -> EContext | None:
+        """The label ``a``."""
+        return self._label_rule(0, EContext)
+
+    @_property
+    def b(self) -> EContext | None:
+        """The label ``b``."""
+        return self._label_rule(1, EContext)
+
 
 class ParensContext(EContext):
     """Alternative context ``# parens`` of ``e``."""
@@ -80,6 +96,11 @@ class ParensContext(EContext):
 
     def e(self) -> EContext | None:
         return self._rule_child(1, EContext)
+
+    @_property
+    def x(self) -> EContext | None:
+        """The label ``x``."""
+        return self._label_rule(0, EContext)
 
 
 class MultContext(EContext):
@@ -100,6 +121,21 @@ class MultContext(EContext):
             return self._rule_children(1, EContext)
         return self._rule_child(1, EContext, i)
 
+    @_property
+    def a(self) -> EContext | None:
+        """The label ``a``."""
+        return self._label_rule(0, EContext)
+
+    @_property
+    def op(self) -> _Token | None:
+        """The label ``op``."""
+        return self._label_token(1)
+
+    @_property
+    def b(self) -> EContext | None:
+        """The label ``b``."""
+        return self._label_rule(2, EContext)
+
 
 class DecContext(EContext):
     """Alternative context ``# dec`` of ``e``."""
@@ -108,6 +144,11 @@ class DecContext(EContext):
 
     def e(self) -> EContext | None:
         return self._rule_child(1, EContext)
+
+    @_property
+    def x(self) -> EContext | None:
+        """The label ``x``."""
+        return self._label_rule(0, EContext)
 
 
 class AnIDContext(EContext):
@@ -135,6 +176,11 @@ class IncContext(EContext):
 
     def e(self) -> EContext | None:
         return self._rule_child(1, EContext)
+
+    @_property
+    def x(self) -> EContext | None:
+        """The label ``x``."""
+        return self._label_rule(0, EContext)
 
 
 class BlkContext(_Tree):
@@ -181,6 +227,37 @@ _grammar = _GrammarBundle.load(_native).grammar(
             ),
         ),
         (BlkContext, ()),
+    ),
+    labels=(
+        (
+            (
+                ("q", "rule", "e"),
+            ),
+        ),
+        (
+            (
+                ("a", "rule", "e"),
+                ("b", "rule", "e"),
+            ),
+            (
+                ("x", "rule", "e"),
+            ),
+            (
+                ("a", "rule", "e"),
+                ("op", "token", None),
+                ("b", "rule", "e"),
+            ),
+            (
+                ("x", "rule", "e"),
+            ),
+            (),
+            (),
+            (
+                ("x", "rule", "e"),
+            ),
+            (),
+        ),
+        ((),),
     ),
 )
 

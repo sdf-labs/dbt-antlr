@@ -3,7 +3,8 @@
 // labels, in a plain rule, in labeled alternatives, in a left-recursive rule,
 // and in a rule with an argument. Some labels are optional, and some have
 // keyword names. Some context fields are not labels: the field of the last
-// value of a list label, and the field of `$ID` in an action.
+// value of a list label, and the field of `$ID` in an action. The getter of
+// the rule `property` comes before a label property in the Python module.
 grammar LabelKinds;
 
 file : items+=item (';' items+=item)* ';' end=EOF ;
@@ -28,7 +29,9 @@ atom : INT | ID | '(' inner=expr ')' ;
 
 typeRef : ID { let _ = $ID; } ;
 
-call[int depth] : name=ID ;
+call[int depth] : name=ID property? ;
+
+property : '@' ;
 
 ID : [a-z]+ ;
 INT : [0-9]+ ;

@@ -8,8 +8,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::emission::model::{
-    DeclModel, ParserFileContext, PythonAltModel, PythonConstantModel, PythonFileContext,
-    PythonGetterKind, PythonGetterModel, PythonLexerFileContext, PythonRuleModel, StructDeclModel,
+    DeclModel, ElementLabelKind, ParserFileContext, PythonAltModel, PythonConstantModel,
+    PythonFileContext, PythonGetterKind, PythonGetterModel, PythonLabelModel,
+    PythonLexerFileContext, PythonRuleModel, StructDeclModel,
 };
 use crate::error::EmitError;
 use crate::grammar::atn::{CompiledLexer, CompiledParser};
@@ -197,6 +198,63 @@ fn build_getters(
     Ok(getters)
 }
 
+/// Converts the element labels of one context struct into typed Python
+/// properties. `class_names` are the names of the context classes of the
+/// module: a property with one of these names hides the class in the type
+/// annotations of its class body.
+fn build_labels(
+    parser_name: &str,
+    ctx: &StructDeclModel,
+    getters: &[PythonGetterModel],
+    ctx_name_by_rule: &BTreeMap<&str, &str>,
+    class_names: &BTreeSet<&str>,
+) -> Result<Vec<PythonLabelModel>, EmitError> {
+    let mut seen: BTreeSet<String> = getters
+        .iter()
+        .map(|getter| getter.python_name.clone())
+        .collect();
+    let mut labels = Vec::with_capacity(ctx.labels.len());
+    for (index, label) in ctx.labels.iter().enumerate() {
+        let python_name = python_member_identifier(&label.name);
+        if !seen.insert(python_name.clone()) {
+            return Err(EmitError::Unsupported(format!(
+                "context {} in the Python module of {parser_name} defines {python_name} twice",
+                ctx.name
+            )));
+        }
+        if class_names.contains(python_name.as_str()) {
+            return Err(EmitError::Unsupported(format!(
+                "label {} of context {} in the Python module of {parser_name} has the name of \
+                 a context class",
+                label.name, ctx.name
+            )));
+        }
+        let target_ctx = match &label.target_rule {
+            Some(rule) => Some(
+                ctx_name_by_rule
+                    .get(rule.as_str())
+                    .map(|&ctx_name| ctx_name.to_owned())
+                    .ok_or_else(|| {
+                        EmitError::Unsupported(format!(
+                            "label {} of context {} refers to the unknown rule {rule}",
+                            label.name, ctx.name
+                        ))
+                    })?,
+            ),
+            None => None,
+        };
+        labels.push(PythonLabelModel {
+            name: label.name.clone(),
+            python_name,
+            index,
+            kind: label.kind,
+            target_rule: label.target_rule.clone(),
+            target_ctx,
+        });
+    }
+    Ok(labels)
+}
+
 /// Makes sure that all module-level names of the Python module are unique:
 /// `EOF`, token constants, `RULE_<name>` constants, `*Context` classes, and
 /// entry functions.
@@ -237,16 +295,40 @@ pub(crate) fn build_python_file_context(
     let mut token_type_by_name = recognizer.vocabulary.by_name.clone();
     token_type_by_name.insert("EOF".to_owned(), -1);
 
+    let ctx_name_by_rule: BTreeMap<&str, &str> = parser
+        .funcs
+        .iter()
+        .map(|func| (func.name.as_str(), func.rule_ctx.name.as_str()))
+        .collect();
+    let class_names: BTreeSet<&str> = parser
+        .funcs
+        .iter()
+        .flat_map(|func| std::iter::once(&func.rule_ctx).chain(&func.alt_label_ctxs))
+        .map(|ctx| ctx.name.as_str())
+        .collect();
+
     let mut has_list_getters = false;
-    let mut has_token_getters = false;
-    let mut inspect_getters = |getters: &[PythonGetterModel]| {
+    let mut has_tokens = false;
+    let mut has_labels = false;
+    let mut inspect_members = |getters: &[PythonGetterModel], labels: &[PythonLabelModel]| {
         for getter in getters {
             if getter.list {
                 has_list_getters = true;
             }
             if matches!(getter.kind, PythonGetterKind::Token { .. }) {
-                has_token_getters = true;
+                has_tokens = true;
             }
+        }
+        if !labels.is_empty() {
+            has_labels = true;
+        }
+        if labels.iter().any(|label| {
+            matches!(
+                label.kind,
+                ElementLabelKind::Token | ElementLabelKind::TokenList
+            )
+        }) {
+            has_tokens = true;
         }
     };
 
@@ -258,7 +340,14 @@ pub(crate) fn build_python_file_context(
             &rule_index_by_name,
             &token_type_by_name,
         )?;
-        inspect_getters(&getters);
+        let labels = build_labels(
+            &parser.name,
+            &func.rule_ctx,
+            &getters,
+            &ctx_name_by_rule,
+            &class_names,
+        )?;
+        inspect_members(&getters, &labels);
         let mut alts = Vec::with_capacity(func.alt_label_ctxs.len());
         for alt_ctx in &func.alt_label_ctxs {
             let alt_getters = build_getters(
@@ -267,11 +356,19 @@ pub(crate) fn build_python_file_context(
                 &rule_index_by_name,
                 &token_type_by_name,
             )?;
-            inspect_getters(&alt_getters);
+            let alt_labels = build_labels(
+                &parser.name,
+                alt_ctx,
+                &alt_getters,
+                &ctx_name_by_rule,
+                &class_names,
+            )?;
+            inspect_members(&alt_getters, &alt_labels);
             alts.push(PythonAltModel {
                 label: alt_ctx.derived_from_name.clone(),
                 ctx_name: alt_ctx.name.clone(),
                 getters: alt_getters,
+                labels: alt_labels,
             });
         }
         rules.push(PythonRuleModel {
@@ -281,6 +378,7 @@ pub(crate) fn build_python_file_context(
             entry: func.args.is_empty() && func.modifiers.is_empty(),
             ctx_name: func.rule_ctx.name.clone(),
             getters,
+            labels,
             alts,
         });
     }
@@ -294,7 +392,8 @@ pub(crate) fn build_python_file_context(
         grammar_name: parser_context.file.grammar_name.clone(),
         bundle_name: bundle_name(&parser.name),
         has_list_getters,
-        has_token_getters,
+        has_tokens,
+        has_labels,
         rules,
         tokens,
     })
