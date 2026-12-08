@@ -43,8 +43,6 @@ Parser-specific notes:
     the `i32` serialized ATN words and `ATNDeserializer`.
   - `cases` renders without the `wrap` option (72-column wrapping of long
     match arms is not needed by the covered grammars).
-  - The label-aware branches of `LabelsAssign`, `InvokeRule` argument chunks,
-    and `AltLabelStructDecl` are not exercised yet.
   - Left-recursive rules use `LeftRecursiveRuleFunction`, `SemPred` (the
     `recRuleAltPredicate` form), the `recRule*` macros, and the `InvokeRule`
     `_rec` precedence suffix.
@@ -386,9 +384,7 @@ where
 	}
 }
 {%- endmacro -%}
-{#- RuleTypeForAlt: `parser`/`file` are the extra trailing arguments. The
-    provideCopyFrom (alt-label) branch is not exercised yet; the factory
-    rejects alt labels for now. -#}
+{#- RuleTypeForAlt: `parser`/`file` are the extra trailing arguments. -#}
 {%- macro RuleTypeForAlt(currentRule, ruleCtx, altLabelCtxs, parser, file) -%}
 {% if ruleCtx.provideCopyFrom %}
 #[derive(Debug)]
@@ -771,7 +767,7 @@ ANTLRError::no_alt(&mut {{ self() }}.base)
 {%- endmacro -%}
 {%- macro CommonSetStuff(m, expr, capture, invert, parser, file) -%}
 {{ self() }}.base.set_state({{ m.stateNumber }});
-{% if m.labels %}{% for l in m.labels %}{{ ctx_mut_action(l, "." ~ l.escapedName ~ " = " ~ self() ~ ".base.input.lt(1).map(|t| t as _);") }}{{ "\n" }}{% endfor %}{% endif %}{{ Op(capture, parser, file) }}
+{% if m.labels %}{% for l in m.labels %}{{ ctx_mut_action(l, "." ~ l.escapedName ~ " = " ~ self() ~ ".base.input.lt(1);") }}{{ "\n" }}{% endfor %}{% endif %}{{ Op(capture, parser, file) }}
 if { {% if invert %}{{ m.varName }} <= 0 || {% else %}!{% endif %}({{ Op(expr, parser, file) }}) } {
 {{ LabelsAssign(m.labels, self() ~ ".err_handler.recover_inline(&mut " ~ self() ~ ".base)?", parser) | st_indent("\t") }}
 }
@@ -785,8 +781,6 @@ else {
 {{ self() }}.base.set_state({{ w.stateNumber }});
 {{ LabelsAssign(w.labels, self() ~ ".base.match_wildcard(&mut " ~ self() ~ ".err_handler)?", parser) }}
 {%- endmacro -%}
-{#- SemPred: only the recRuleAltPredicate form (no `fail` chunks/message)
-    is produced by the factory for now. -#}
 {%- macro SemPred(p) -%}
 {{ self() }}.base.set_state({{ p.stateNumber }});
 if !({{ "{" }}{{ Chunks(p.chunks) }}{{ "}" }}) {
@@ -844,7 +838,7 @@ if !({{ "{" }}{{ Chunks(p.chunks) }}{{ "}" }}) {
 {%- endmacro -%}
 {%- macro AddToLabelList(a) -%}
 let temp = {{ ctx_mut_action(a.label, "." ~ a.label.escapedName ~ ".clone().unwrap()") }};
-{{ ctx_mut_action(a.label, "." ~ a.listName ~ ".push(temp);") }} {{ "" }}
+{{ ctx_mut_action(a.label, "." ~ a.listName ~ ".push(temp, " ~ self() ~ ".get_arena());") }} {{ "" }}
 {%- endmacro -%}
 {%- macro ctx_mut_action(actionChunk, actionText) -%}
 unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ctx.escapedName }}<TF::Tok>>().unwrap(){{ actionText }} }
@@ -958,10 +952,10 @@ impl<'input: 'arena, 'arena, Tok: Token + 'input> {{ struct.escapedName }}Ext<'i
 {% endfor %}{% if struct.ctorAttrs %}{{ "\n" }}{% endif %}        BaseParserRuleContext::create(arena, parent, invoking_state, {{ struct.escapedName }}Ext {
 {% if struct.tokenDecls %}				{% for a in struct.tokenDecls %}{{ a.escapedName }}: None, {% endfor %}{{ "\n" }}{% endif %}
 {% if struct.tokenTypeDecls %}				{% for a in struct.tokenTypeDecls %}{{ a.escapedName }}: -1, {% endfor %}{{ "\n" }}{% endif %}
-{% if struct.tokenListDecls %}				{% for a in struct.tokenListDecls %}{{ a.escapedName }}: Vec::new(), {% endfor %}{{ "\n" }}{% endif %}
+{% if struct.tokenListDecls %}				{% for a in struct.tokenListDecls %}{{ a.escapedName }}: ArenaList::new(), {% endfor %}{{ "\n" }}{% endif %}
 {% if struct.ruleContextDecls %}				{% for a in struct.ruleContextDecls %}{{ a.escapedName }}: None, {% endfor %}{{ "\n" }}{% endif %}
 {% if struct.attributeDecls %}				{% for a in struct.attributeDecls %}{{ a.escapedName }}: _init_{{ a.escapedName }}, {% endfor %}{{ "\n" }}{% endif %}
-{% if struct.ruleContextListDecls %}				{% for a in struct.ruleContextListDecls %}{{ a.escapedName }}: Vec::new(), {% endfor %}{{ "\n" }}{% endif %}
+{% if struct.ruleContextListDecls %}				{% for a in struct.ruleContextListDecls %}{{ a.escapedName }}: ArenaList::new(), {% endfor %}{{ "\n" }}{% endif %}
 				ph: PhantomData
 			}
 		)
@@ -1029,9 +1023,9 @@ impl<'input: 'arena, 'arena, Tok: Token + 'input> {{ struct.escapedName }}Ext<'i
             base,
 {% if struct.tokenDecls %}            {% for a in struct.tokenDecls %}{{ a.escapedName }}:None, {% endfor %}{{ "\n" }}{% endif %}
 {% if struct.tokenTypeDecls %}            {% for a in struct.tokenTypeDecls %}{{ a.escapedName }}:-1, {% endfor %}{{ "\n" }}{% endif %}
-{% if struct.tokenListDecls %}            {% for a in struct.tokenListDecls %}{{ a.escapedName }}:Vec::new(), {% endfor %}{{ "\n" }}{% endif %}
+{% if struct.tokenListDecls %}            {% for a in struct.tokenListDecls %}{{ a.escapedName }}: ArenaList::new(), {% endfor %}{{ "\n" }}{% endif %}
 {% if struct.ruleContextDecls %}            {% for a in struct.ruleContextDecls %}{{ a.escapedName }}:None, {% endfor %}{{ "\n" }}{% endif %}
-{% if struct.ruleContextListDecls %}            {% for a in struct.ruleContextListDecls %}{{ a.escapedName }}:Vec::new(), {% endfor %}{{ "\n" }}{% endif %}
+{% if struct.ruleContextListDecls %}            {% for a in struct.ruleContextListDecls %}{{ a.escapedName }}: ArenaList::new(), {% endfor %}{{ "\n" }}{% endif %}
             pd: PhantomData
         }
     }
@@ -1094,19 +1088,19 @@ fn {{ r.escapedName }}(&self, i: usize) -> Option<&'arena {{ r.ctxName }}All<'in
 let mut {{ t.name }}: i32 = -1;
 {%- endmacro -%}
 {%- macro TokenListDecl(t) -%}
-{{ t.escapedName }}:Vec<{{ TokenLabelType() }}>
+{{ t.escapedName }}: ArenaList<'arena, {{ TokenLabelType() }}>
 {%- endmacro -%}
 {%- macro RuleContextDecl(r) -%}
 {{ r.escapedName }}: Option<&'arena {{ r.ctxName }}All<'input, 'arena, Tok>>
 {%- endmacro -%}
 {%- macro RuleContextListDecl(rdecl) -%}
-{{ rdecl.escapedName }}:Vec<&'arena {{ rdecl.ctxName }}All<'input, 'arena, Tok>>
+{{ rdecl.escapedName }}: ArenaList<'arena, &'arena {{ rdecl.ctxName }}All<'input, 'arena, Tok>>
 {%- endmacro -%}
 {%- macro AttributeDecl(d) -%}
 {{ d.escapedName }}: {{ rust_type(d.type) }}
 {%- endmacro -%}
 {%- macro TokenLabelType() -%}
-&'arena dyn Token {% endmacro -%}
+&'arena Tok{% endmacro -%}
 {#- Decl/Getter dispatch on the `kind` tag, like Op/Ops. -#}
 {%- macro Decl(d, parser) -%}
 {%- if d.kind == "TokenDecl" -%}
@@ -1214,22 +1208,22 @@ let tmp = {{ self() }}.input.lt(-1);
 /*recRuleAltStartAction*/
 let tmp = {{ ctxName }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
 let _prevctx = {{ self() }}.push_new_recursion_context(tmp.into(), _startState, RULE_{{ ruleName }})?;
-{% if label %}{{ self() }}.base.with_mut_ctx(|ctx| {
-{% if isListLabel %}ctx.as_rule_context_mut::<{{ ctxName }}Context<TF::Tok>>().unwrap().{{ label }}.push(_prevctx.as_rule_context().unwrap());
+{% if label %}{% if isListLabel %}let arena = {{ self() }}.get_arena();
+{% endif %}{{ self() }}.base.with_mut_ctx(|ctx| {
+{% if isListLabel %}ctx.as_rule_context_mut::<{{ ctxName }}Context<TF::Tok>>().unwrap().{{ label }}.push(_prevctx.as_rule_context().unwrap(), arena);
 {% else %}ctx.as_rule_context_mut::<{{ ctxName }}Context<TF::Tok>>().unwrap().{{ label }} = Some(_prevctx.as_rule_context().unwrap());
 {% endif %}});
 {% endif %}
 {%- endmacro -%}
-{#- recRuleLabeledAltStartAction and recRuleReplaceContext are not exercised
-    yet (alt labels); the factory rejects alt labels for now. -#}
 {%- macro recRuleLabeledAltStartAction(ruleName, currentAltLabel, label, isListLabel) -%}
 /*recRuleLabeledAltStartAction*/
 let tmp = {{ ruleName | cap }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
 {{ currentAltLabel | cap }}ContextExt::copy_from(tmp);
 let _prevctx = {{ self() }}.push_new_recursion_context(tmp, _startState, RULE_{{ ruleName }})?;
 let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentAltLabel | cap }}Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-{% if label %}{{ self() }}.base.with_mut_ctx(|ctx| {
-{% if isListLabel %}ctx.as_rule_context_mut::<{{ currentAltLabel | cap }}Context<TF::Tok>>().unwrap().{{ label }}.push(_prevctx.as_rule_context().unwrap());
+{% if label %}{% if isListLabel %}let arena = {{ self() }}.get_arena();
+{% endif %}{{ self() }}.base.with_mut_ctx(|ctx| {
+{% if isListLabel %}ctx.as_rule_context_mut::<{{ currentAltLabel | cap }}Context<TF::Tok>>().unwrap().{{ label }}.push(_prevctx.as_rule_context().unwrap(), arena);
 {% else %}ctx.as_rule_context_mut::<{{ currentAltLabel | cap }}Context<TF::Tok>>().unwrap().{{ label }} = Some(_prevctx.as_rule_context().unwrap());
 {% endif %}});
 {% endif %}

@@ -182,20 +182,9 @@ impl Arena {
     }
 
     #[inline]
-    pub(crate) fn alloc_node_children_store<'input, 'a, N, Tok>(
-        &'a self,
-        len: usize,
-    ) -> NonNull<&'a TreeNode<'input, 'a, N, Tok>>
-    where
-        'input: 'a,
-        N: NodeKindType<'a, Tok>,
-        Tok: Token + 'input,
-    {
-        let layout =
-            Layout::array::<&'a TreeNode<'input, 'a, N, Tok>>(len).expect("slice layout overflow");
-        self.contexts
-            .alloc_layout(layout)
-            .cast::<&'a TreeNode<'input, 'a, N, Tok>>()
+    pub(crate) fn alloc_list_store<T: Copy>(&self, len: usize) -> NonNull<T> {
+        let layout = Layout::array::<T>(len).expect("slice layout overflow");
+        self.contexts.alloc_layout(layout).cast::<T>()
     }
 
     pub fn alloc_exception<'a, T>(&'a self, value: T) -> bumpalo::boxed::Box<'a, T> {

@@ -161,9 +161,7 @@ const _: () = {
     use crate::token::{
         CommonToken, TOKEN_DEFAULT_CHANNEL, TOKEN_EOF, TOKEN_HIDDEN_CHANNEL, TOKEN_TYPE_BITS,
     };
-    use crate::tree::{
-        NodeChildren, ParserRuleContextCommon, TerminalNode, TreeNode, MAX_INLINE_CHILDREN,
-    };
+    use crate::tree::{NodeChildren, ParserRuleContextCommon, TerminalNode, TreeNode};
 
     type Tok = CommonToken<'static>;
     type Node = TreeNode<'static, 'static, EmptyNodeKind>;
@@ -174,7 +172,7 @@ const _: () = {
     assert!(ANTLR_NODE_TAG_ERROR == EmptyNodeKind::Error as u16);
     assert!(ANTLR_NODE_TAG_TERMINAL == EmptyNodeKind::Terminal as u16);
     assert!(ANTLR_NODE_TAG_FIRST_RULE == EmptyNodeKind::EmptyContext as u16);
-    assert!(ANTLR_CHILDREN_INLINE_SLOTS == MAX_INLINE_CHILDREN);
+    assert!(ANTLR_CHILDREN_INLINE_SLOTS == crate::arena_list::INLINE_CAPACITY);
     assert!(ANTLR_TOKEN_TYPE_BITS == TOKEN_TYPE_BITS);
     assert!(ANTLR_TOKEN_EOF == TOKEN_EOF);
     assert!(ANTLR_TOKEN_DEFAULT_CHANNEL == TOKEN_DEFAULT_CHANNEL);

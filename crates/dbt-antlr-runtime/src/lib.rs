@@ -42,8 +42,11 @@ pub use arena::Arena;
 #[cfg(feature = "arena-allocation-limit")]
 #[doc(inline)]
 pub use arena::{get_default_arena_alloc_limit, set_default_arena_alloc_limit};
+#[doc(inline)]
+pub use arena_list::ArenaList;
 
 mod arena;
+mod arena_list;
 mod bump_pool;
 
 #[cfg(feature = "ffi")]

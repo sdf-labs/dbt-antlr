@@ -265,7 +265,7 @@ where
     fn get_child_ctx(&self, i: usize) -> Option<&'arena dyn ParserRuleContext<'input, 'arena>> {
         self.children
             .get(i)
-            .map(|item| item as &dyn ParserRuleContext<'input, 'arena>)
+            .map(|&item| item as &dyn ParserRuleContext<'input, 'arena>)
     }
 
     fn get_child_count(&self) -> usize {
@@ -465,7 +465,7 @@ where
         &self,
         i: usize,
     ) -> Option<&'arena TreeNode<'input, 'arena, Ext::NodeKind, Tok>> {
-        self.children.get(i)
+        self.children.get(i).copied()
     }
 
     #[inline]

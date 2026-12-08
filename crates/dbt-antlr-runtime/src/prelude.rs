@@ -6,6 +6,7 @@ pub use std::rc::Rc;
 pub use std::sync::LazyLock;
 
 pub use crate::arena::Arena;
+pub use crate::arena_list::ArenaList;
 pub use crate::atn::atn_config_set::{ATNConfigSet, LexerATNConfigSet};
 pub use crate::atn::atn_deserializer::ATNDeserializer;
 pub use crate::atn::atn_packed_deserializer::PackedATNDeserializer;
