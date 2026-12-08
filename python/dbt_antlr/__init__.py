@@ -15,6 +15,12 @@ and a ``lex`` function that gives the tokens of an input::
     with csv_parser.lex("a,b\\n") as tokens:
         print([token.text for token in tokens])
 
+The API is thread-safe: any thread can read a parse tree or a token list,
+and any thread can end its ``with`` block. But we recommend that you read a
+tree or a token list only on the thread that runs its ``with`` block. Then
+the end of the block frees the arena of the parse at once. Otherwise, the
+arena stays in memory until no object of the parse is left.
+
 ``dbt_antlr.build`` builds the native extension module with CFFI.
 """
 

@@ -38,14 +38,8 @@ with labels_parser.e("1 + a * 2") as expr:
 ```
 
 The tree is valid only in the `with` block. After the block, all `Tree` and
-`Token` objects of the parse raise `ReferenceError`.
-
-Any thread can read the tree, and any thread can end the `with` block.
-Usually, the end of the block frees the arena at once. But a different
-thread (not the thread that started the block) can read the tree or end the
-block. Then a read can still be in progress when the block ends. In that
-case, the arena stays in memory until no `Tree` or `Token` object of the
-parse is left.
+`Token` objects of the parse raise `ReferenceError`. See also
+[Threads](#threads).
 
 - Without `recovery`, a parse with syntax errors raises `ParseSyntaxError`.
   `error.errors` holds the `SyntaxDiagnostic` values.
@@ -80,10 +74,22 @@ type. The tokens of lexer rules with `-> skip` are not in the list.
 - Without `recovery`, input that the lexer does not recognize raises
   `ParseSyntaxError`. With `recovery=True`, the lexer skips that input, and
   `tokens.syntax_errors` holds the diagnostics.
-- The same lifetime and thread rules apply as for a parse tree: the token
-  list and its tokens are valid only in the `with` block, and any thread can
-  read them.
+- The same lifetime rules apply as for a parse tree: the token list and its
+  tokens are valid only in the `with` block.
 - A rule named `lex` gets the entry function `lex_`.
+
+### Threads
+
+The API is thread-safe. Any thread can read a tree or a token list, and any
+thread can end its `with` block.
+
+But we recommend that you read a tree or a token list only on the thread
+that runs its `with` block. Then the end of the block frees the arena at
+once. If a different thread reads the tree, or calls the `__exit__` method of
+the context, a read can still be in progress when the block ends. Thus the
+arena stays in memory until no `Tree`, `Token`, or `TokenList` object of the
+parse is left. For example, the `as` variable of the block, a kept token, or
+a traceback can then keep a large arena in memory.
 
 ## Building a bundle
 
