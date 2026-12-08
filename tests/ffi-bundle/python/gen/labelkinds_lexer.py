@@ -28,9 +28,10 @@ T__9 = 10
 T__10 = 11
 T__11 = 12
 T__12 = 13
-ID = 14
-INT = 15
-WS = 16
+T__13 = 14
+ID = 15
+INT = 16
+WS = 17
 
 DEFAULT_TOKEN_CHANNEL = 0
 HIDDEN = 1
@@ -40,6 +41,7 @@ DEFAULT_MODE = 0
 _grammar = _GrammarBundle.load(_native).grammar(
     "labelkinds",
     symbolic_names=(
+        None,
         None,
         None,
         None,

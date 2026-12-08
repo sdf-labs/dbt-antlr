@@ -833,7 +833,8 @@ pub struct ElementLabelModel {
 }
 
 /// The kind of an [`ElementLabelModel`]. The serialized names are the names
-/// of the `AntlrLabelInfo` constructors of `dbt_antlr_runtime::ffi`.
+/// of the `AntlrLabelInfo` constructors of `dbt_antlr_runtime::ffi`, and the
+/// label kind names of the `dbt_antlr` Python package.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ElementLabelKind {
@@ -930,7 +931,10 @@ pub struct PythonFileContext {
     /// `<bundle_name>_parser.py`.
     pub bundle_name: String,
     pub has_list_getters: bool,
-    pub has_token_getters: bool,
+    /// Whether a getter or a label returns tokens.
+    pub has_tokens: bool,
+    /// Whether a context class has a label property.
+    pub has_labels: bool,
     pub rules: Vec<PythonRuleModel>,
     pub tokens: Vec<PythonConstantModel>,
 }
@@ -970,6 +974,9 @@ pub struct PythonRuleModel {
     /// The generated Python rule context class name (`CsvFileContext`).
     pub ctx_name: String,
     pub getters: Vec<PythonGetterModel>,
+    /// The element labels of the rule context, in the order of its label
+    /// table.
+    pub labels: Vec<PythonLabelModel>,
     pub alts: Vec<PythonAltModel>,
 }
 
@@ -980,6 +987,26 @@ pub struct PythonAltModel {
     pub label: String,
     pub ctx_name: String,
     pub getters: Vec<PythonGetterModel>,
+    /// The element labels of the alternative context, in the order of its
+    /// label table.
+    pub labels: Vec<PythonLabelModel>,
+}
+
+/// One element label property (`x=e`, `xs+=e`) on a Python context class.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonLabelModel {
+    /// The label name as the grammar spells it.
+    pub name: String,
+    /// The property name (`not` becomes `not_`).
+    pub python_name: String,
+    /// The position of the label in the label table of its context.
+    pub index: usize,
+    pub kind: ElementLabelKind,
+    /// The rule of a rule label or a rule list label.
+    pub target_rule: Option<String>,
+    /// The Python class of `target_rule` (`ExprContext`).
+    pub target_ctx: Option<String>,
 }
 
 /// One typed child or token getter method on a Python context class.

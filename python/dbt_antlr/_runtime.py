@@ -52,6 +52,11 @@ _STATUS_OK = 0
 _STATUS_INVALID_UTF8 = 4
 _STATUS_INVALID_MODE = 6
 _ERROR_ORIGIN_LEXER = 0
+_LABEL_TOKEN = 0
+_LABEL_TOKEN_LIST = 1
+_LABEL_RULE = 2
+_LABEL_RULE_LIST = 3
+_LABEL_NO_RULE = -1
 
 _HEADER_CONSTANTS = {
     "ANTLR_ABI_VERSION": _ABI_VERSION,
@@ -65,6 +70,19 @@ _HEADER_CONSTANTS = {
     "ANTLR_STATUS_INVALID_UTF8": _STATUS_INVALID_UTF8,
     "ANTLR_STATUS_INVALID_MODE": _STATUS_INVALID_MODE,
     "ANTLR_ERROR_ORIGIN_LEXER": _ERROR_ORIGIN_LEXER,
+    "ANTLR_LABEL_TOKEN": _LABEL_TOKEN,
+    "ANTLR_LABEL_TOKEN_LIST": _LABEL_TOKEN_LIST,
+    "ANTLR_LABEL_RULE": _LABEL_RULE,
+    "ANTLR_LABEL_RULE_LIST": _LABEL_RULE_LIST,
+    "ANTLR_LABEL_NO_RULE": _LABEL_NO_RULE,
+}
+
+# The names of the element label kinds in the generated modules.
+_LABEL_KIND_NAMES = {
+    _LABEL_TOKEN: "token",
+    _LABEL_TOKEN_LIST: "token_list",
+    _LABEL_RULE: "rule",
+    _LABEL_RULE_LIST: "rule_list",
 }
 
 # The largest `uint32_t` mode index of `antlr_lex`.
@@ -82,6 +100,10 @@ _new = object.__new__
 Input = Union[str, bytes, bytearray, memoryview]
 RuleTypeEntry = Tuple[Type["Tree"], Sequence[Type["Tree"]]]
 _NormalizedRuleTypeEntry = Tuple[Type["Tree"], Tuple[Type["Tree"], ...]]
+# An element label: the name, the kind, and the target rule of a rule label.
+LabelEntry = Tuple[str, str, Optional[str]]
+# The labels of one context type: (label info pointer, kind) pairs.
+_LabelTable = Tuple[Tuple[Any, int], ...]
 
 _RuleT = TypeVar("_RuleT", bound="Tree")
 _RuleT_co = TypeVar("_RuleT_co", bound="Tree", covariant=True)
@@ -220,15 +242,21 @@ class GrammarBundle:
         alt_labels: Optional[Sequence[Sequence[str]]] = None,
         rule_types: Optional[Sequence[RuleTypeEntry]] = None,
         symbolic_names: Optional[Sequence[Optional[str]]] = None,
+        labels: Optional[Sequence[Sequence[Sequence[LabelEntry]]]] = None,
     ) -> Grammar:
         """Returns the grammar that the bundle exports as ``name``.
 
-        When ``rule_names`` or ``alt_labels`` are given, the native grammar
-        must match them so that a stale native or Python module fails at import
-        time. When ``rule_types`` is given, the grammar registers the typed
-        ``Tree`` subclasses for each rule and labeled alternative. When
-        ``symbolic_names`` is given, the symbolic names of the native grammar
-        must start with these names (a parser can add tokens to its lexer).
+        When provided, ``rule_names``, ``alt_labels``, ``labels``, or
+        ``symbolic_names`` are checked against the native grammar, so that a
+        stale native or Python module fails at import time. ``labels`` specifies
+        the element labels of each rule: one sequence of labels for each labeled
+        alternative, then one for the rule context. When ``symbolic_names`` is
+        given, the symbolic names of the native grammar must start with these
+        names (a parser can add tokens to its lexer).
+
+        When ``rule_types`` is given, the grammar registers the typed ``Tree``
+        subclasses for each rule and labeled alternative.
+
         """
         grammar = self._grammars.get(name)
         if grammar is None:
@@ -251,6 +279,16 @@ class GrammarBundle:
             if expected_alts != grammar.alt_labels:
                 raise ImportError(
                     f"the alternative labels of grammar {name!r} in the native module do not "
+                    f"match the generated Python module: regenerate both from the same grammar"
+                )
+        if labels is not None:
+            expected_labels = tuple(
+                tuple(tuple(tuple(label) for label in table) for table in tables)
+                for tables in labels
+            )
+            if expected_labels != grammar._label_entries:
+                raise ImportError(
+                    f"the element labels of grammar {name!r} in the native module do not "
                     f"match the generated Python module: regenerate both from the same grammar"
                 )
         if symbolic_names is not None:
@@ -297,6 +335,8 @@ class Grammar:
         "symbolic_names",
         "_rule_indexes",
         "_rule_types",
+        "_labels",
+        "_label_entries",
     )
 
     def __init__(self, bundle: GrammarBundle, name: str, grammar_id: int) -> None:
@@ -320,9 +360,58 @@ class Grammar:
         self._rule_types: Tuple[_NormalizedRuleTypeEntry, ...] = tuple(
             (Tree, ()) for _ in self.rule_names
         )
+        # The label tables of each rule, in `label_tag` order.
+        tables = [
+            [rule.label_tables[index] for index in range(rule.alt_label_count + 1)]
+            for rule in rules
+        ]
+        self._labels: Tuple[Tuple[_LabelTable, ...], ...] = tuple(
+            tuple(
+                tuple(
+                    (table.labels + index, int(table.labels[index].kind))
+                    for index in range(table.label_count)
+                )
+                for table in rule_tables
+            )
+            for rule_tables in tables
+        )
+        self._label_entries: Tuple[Tuple[Tuple[LabelEntry, ...], ...], ...] = tuple(
+            tuple(
+                tuple(
+                    self._label_entry(ffi, table.labels[index])
+                    for index in range(table.label_count)
+                )
+                for table in rule_tables
+            )
+            for rule_tables in tables
+        )
 
     def __repr__(self) -> str:
         return f"<Grammar {self.name!r}>"
+
+    def _label_entry(self, ffi: Any, label: Any) -> LabelEntry:
+        kind = _LABEL_KIND_NAMES.get(label.kind, str(label.kind))
+        target: int = label.target_rule
+        target_name = self.rule_names[target] if 0 <= target < len(self.rule_names) else None
+        return (_str(ffi, label.name) or "", kind, target_name)
+
+    def _label(self, node: Any, index: int, kind: int) -> Any:
+        """The ``AntlrLabelInfo`` of the label at ``index`` of the context of
+        ``node``. The label must have the kind ``kind``."""
+        tag: int = node.node_tag
+        if tag >= _NODE_TAG_FIRST_RULE:
+            tables = self._labels[tag - _NODE_TAG_FIRST_RULE]
+            label_tag: int = node.label_tag
+            if label_tag < len(tables):
+                table = tables[label_tag]
+                if 0 <= index < len(table):
+                    label, label_kind = table[index]
+                    if label_kind == kind:
+                        return label
+        raise TypeError(
+            f"the node has no {_LABEL_KIND_NAMES[kind]} label at index {index}: "
+            f"use a label property of its own context class"
+        )
 
     def _set_rule_types(self, rule_types: Sequence[RuleTypeEntry]) -> None:
         if len(rule_types) != len(self.rule_names):
@@ -1015,6 +1104,47 @@ class Tree:
             cast(_RuleT, _tree(session, slots[index], node))
             for index in range(count)
             if slots[index].node_tag == tag
+        )
+
+    def _label_token(self, index: int) -> Optional[Token]:
+        session = self._session
+        session._check()
+        node = self._ptr
+        label = session.grammar._label(node, index, _LABEL_TOKEN)
+        token = session._lib.antlr_label_token(node, label)
+        return _token(session, token) if token else None
+
+    def _label_token_list(self, index: int) -> Tuple[Token, ...]:
+        session = self._session
+        session._check()
+        node = self._ptr
+        label = session.grammar._label(node, index, _LABEL_TOKEN_LIST)
+        lib = session._lib
+        count: int = lib.antlr_label_list_len(node, label)
+        return tuple(
+            [_token(session, lib.antlr_label_list_token(node, label, i)) for i in range(count)]
+        )
+
+    def _label_rule(self, index: int, _cls: Type[_RuleT]) -> Optional[_RuleT]:
+        session = self._session
+        session._check()
+        node = self._ptr
+        label = session.grammar._label(node, index, _LABEL_RULE)
+        target = session._lib.antlr_label_rule(node, label)
+        return cast(_RuleT, _tree(session, target, None)) if target else None
+
+    def _label_rule_list(self, index: int, _cls: Type[_RuleT]) -> Tuple[_RuleT, ...]:
+        session = self._session
+        session._check()
+        node = self._ptr
+        label = session.grammar._label(node, index, _LABEL_RULE_LIST)
+        lib = session._lib
+        count: int = lib.antlr_label_list_len(node, label)
+        return tuple(
+            [
+                cast(_RuleT, _tree(session, lib.antlr_label_list_rule(node, label, i), None))
+                for i in range(count)
+            ]
         )
 
     def token_by_type(self, token_type: int, i: int = 0) -> Optional[Token]:

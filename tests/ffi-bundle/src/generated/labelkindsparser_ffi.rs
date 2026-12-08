@@ -28,7 +28,7 @@ pub static GRAMMAR: Grammar = Grammar::new(
     string_tree,
 );
 
-static RULES: [AntlrRuleInfo; 6] = [
+static RULES: [AntlrRuleInfo; 7] = [
     AntlrRuleInfo::new("file", &[], &LABEL_TABLES_0, true),
     AntlrRuleInfo::new(
         "item",
@@ -48,6 +48,7 @@ static RULES: [AntlrRuleInfo; 6] = [
     AntlrRuleInfo::new("atom", &[], &LABEL_TABLES_3, true),
     AntlrRuleInfo::new("typeRef", &[], &LABEL_TABLES_4, true),
     AntlrRuleInfo::new("call", &[], &LABEL_TABLES_5, false),
+    AntlrRuleInfo::new("property", &[], &LABEL_TABLES_6, true),
 ];
 
 /// The element labels of the contexts of rule `file`.
@@ -218,6 +219,11 @@ static LABEL_TABLES_5: [AntlrLabelTable; 1] = [
     ]),
 ];
 
+/// The element labels of the contexts of rule `property`.
+static LABEL_TABLES_6: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::EMPTY,
+];
+
 static LITERAL_NAMES: [AntlrStr; labelkindsparser::_LITERAL_NAMES.len()] =
     dbt_antlr_runtime::ffi::names(&labelkindsparser::_LITERAL_NAMES);
 
@@ -242,6 +248,7 @@ fn parse<'a>(
         2 => parser.expr()?.as_node(),
         3 => parser.atom()?.as_node(),
         4 => parser.typeRef()?.as_node(),
+        6 => parser.property()?.as_node(),
         _ => return Ok(None),
     };
     Ok(Some(ParseOutput::new(root)))

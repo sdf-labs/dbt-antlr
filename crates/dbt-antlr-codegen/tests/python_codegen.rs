@@ -235,6 +235,69 @@ fn python_keywords_reserved_members_and_rules_with_arguments() {
 }
 
 #[test]
+fn python_element_label_properties() {
+    // `parent` and `kind` are `Tree` members, and `not` is a Python keyword.
+    // `ID` (the last value of `names`) is a field of the context, but not a
+    // label.
+    let scratch = ScratchGrammar::new(
+        "labels",
+        "Labeled.g4",
+        "grammar Labeled;\n\
+         root : items+=item (',' items+=item)* names+=ID* end=EOF ;\n\
+         item : parent=ID '=' kind=value  # pair\n\
+              | not=INT                   # number\n\
+              ;\n\
+         value : ID ;\n\
+         ID : [a-z]+ ;\n\
+         INT : [0-9]+ ;\n\
+         WS : ' ' -> skip ;\n",
+    );
+    let output = emit(&scratch.path, false, true).expect("emission succeeds");
+    insta::assert_snapshot!(
+        "labeled_python",
+        unstamped(
+            file(&output.python_files, "labeled_parser.py"),
+            "Labeled.g4"
+        )
+    );
+}
+
+#[test]
+fn colliding_label_properties_are_unsupported() {
+    let scratch = ScratchGrammar::new(
+        "label-getter",
+        "Clash.g4",
+        "grammar Clash;\nroot : parent=ID parent_ ;\nparent_ : ID ;\nID : [a-z]+ ;\n",
+    );
+    let error = emit(&scratch.path, false, true).expect_err("emission fails");
+    assert!(
+        matches!(
+            &error,
+            EmitError::Unsupported(message)
+                if message == "context RootContext in the Python module of ClashParser defines \
+                               parent_ twice"
+        ),
+        "{error:?}"
+    );
+
+    let scratch = ScratchGrammar::new(
+        "label-class",
+        "Hide.g4",
+        "grammar Hide;\nroot : ValueContext=value ;\nvalue : ID ;\nID : [a-z]+ ;\n",
+    );
+    let error = emit(&scratch.path, false, true).expect_err("emission fails");
+    assert!(
+        matches!(
+            &error,
+            EmitError::Unsupported(message)
+                if message == "label ValueContext of context RootContext in the Python module of \
+                               HideParser has the name of a context class"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn ffi_and_python_together_emit_ffi_descriptor_once() {
     let output = emit(&grammars_dir().join("CSV.g4"), true, true).expect("emission succeeds");
     let ffi_count = output

@@ -53,6 +53,40 @@ The tree is valid only in the `with` block. After the block, all `Tree` and
   input went above the nesting limit of the `deep-recursion` feature (see
   [Building a bundle](#building-a-bundle)).
 
+### Element labels
+
+Each element label of the grammar (`x=e` or `xs+=e`) is a property of the
+context class of its rule or labeled alternative:
+
+| Label in the grammar | Type of the property |
+|---|---|
+| `op='*'`, `name=ID`, `end=EOF`, `sign=('+' \| '-')` | `Token \| None` |
+| `names+=ID`, `signs+=('+' \| '-')` | `tuple[Token, ...]` |
+| `value=expr` | `ExprContext \| None` |
+| `items+=item` | `tuple[ItemContext, ...]` |
+
+```python
+from my_bundle import labels_parser
+
+with labels_parser.e("1 + a * 2") as expr:
+    match expr:
+        case labels_parser.AddContext():
+            left, right = expr.a, expr.b
+```
+
+- The properties read the label fields of the Rust parse tree in place. The
+  value of a rule label is a node of the tree, so it is equal to one of the
+  children.
+- If the parse did not set a label, the property is `None`, or `()` for a
+  list label. For example, the parse does not set the label of an optional
+  element that is not in the input.
+- If the name of a label is a Python keyword, `bool`, `int`, `tuple`, or a
+  `Tree` member, the property name has a trailing `_`. For example, `not=ID`
+  becomes `not_`, and `parent=ID` becomes `parent_`.
+- Wildcard labels (`t=.`), rule arguments, return values, and locals are
+  currently unsupported -- these properties are not accessible from the Python
+  parse tree.
+
 ### Token lists
 
 The lexer module defines the token types, the channels, and the modes of the

@@ -1,0 +1,199 @@
+---
+source: crates/dbt-antlr-codegen/tests/python_codegen.rs
+expression: "unstamped(file(&output.python_files, \"labeled_parser.py\"), \"Labeled.g4\")"
+---
+"""Typed parse trees and entry functions for the ``Labeled`` grammar.
+
+Each entry function parses an input from one rule and returns a
+``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
+the typed root rule node. The tree is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+
+from builtins import property as _property
+from typing import overload as _overload
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import ParseContext as _ParseContext
+from dbt_antlr import Token as _Token
+from dbt_antlr import Tree as _Tree
+
+from . import _native
+
+EOF = -1
+T__0 = 1
+T__1 = 2
+ID = 3
+INT = 4
+WS = 5
+
+RULE_root = 0
+RULE_item = 1
+RULE_value = 2
+
+
+class RootContext(_Tree):
+    """Rule context for ``root``."""
+
+    __slots__ = ()
+
+    @_overload
+    def item(self) -> tuple[ItemContext, ...]: ...
+
+    @_overload
+    def item(self, i: int) -> ItemContext | None: ...
+
+    def item(
+        self, i: int | None = None
+    ) -> tuple[ItemContext, ...] | ItemContext | None:
+        if i is None:
+            return self._rule_children(1, ItemContext)
+        return self._rule_child(1, ItemContext, i)
+
+    def EOF(self) -> _Token | None:
+        return self.token_by_type(-1)
+
+    @_overload
+    def ID(self) -> tuple[_Token, ...]: ...
+
+    @_overload
+    def ID(self, i: int) -> _Token | None: ...
+
+    def ID(
+        self, i: int | None = None
+    ) -> tuple[_Token, ...] | _Token | None:
+        if i is None:
+            return self._tokens(3)
+        return self.token_by_type(3, i)
+
+    @_property
+    def items(self) -> tuple[ItemContext, ...]:
+        """The label ``items``."""
+        return self._label_rule_list(0, ItemContext)
+
+    @_property
+    def names(self) -> tuple[_Token, ...]:
+        """The label ``names``."""
+        return self._label_token_list(1)
+
+    @_property
+    def end(self) -> _Token | None:
+        """The label ``end``."""
+        return self._label_token(2)
+
+
+class ItemContext(_Tree):
+    """Rule context for ``item``."""
+
+    __slots__ = ()
+
+
+class PairContext(ItemContext):
+    """Alternative context ``# pair`` of ``item``."""
+
+    __slots__ = ()
+
+    def ID(self) -> _Token | None:
+        return self.token_by_type(3)
+
+    def value(self) -> ValueContext | None:
+        return self._rule_child(2, ValueContext)
+
+    @_property
+    def parent_(self) -> _Token | None:
+        """The label ``parent``."""
+        return self._label_token(0)
+
+    @_property
+    def kind_(self) -> ValueContext | None:
+        """The label ``kind``."""
+        return self._label_rule(1, ValueContext)
+
+
+class NumberContext(ItemContext):
+    """Alternative context ``# number`` of ``item``."""
+
+    __slots__ = ()
+
+    def INT(self) -> _Token | None:
+        return self.token_by_type(4)
+
+    @_property
+    def not_(self) -> _Token | None:
+        """The label ``not``."""
+        return self._label_token(0)
+
+
+class ValueContext(_Tree):
+    """Rule context for ``value``."""
+
+    __slots__ = ()
+
+    def ID(self) -> _Token | None:
+        return self.token_by_type(3)
+
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    "labeled",
+    rule_names=(
+        "root",
+        "item",
+        "value",
+    ),
+    alt_labels=(
+        (),
+        (
+            "pair",
+            "number",
+        ),
+        (),
+    ),
+    rule_types=(
+        (RootContext, ()),
+        (
+            ItemContext,
+            (
+                PairContext,
+                NumberContext,
+            ),
+        ),
+        (ValueContext, ()),
+    ),
+    labels=(
+        (
+            (
+                ("items", "rule_list", "item"),
+                ("names", "token_list", None),
+                ("end", "token", None),
+            ),
+        ),
+        (
+            (
+                ("parent", "token", None),
+                ("kind", "rule", "value"),
+            ),
+            (
+                ("not", "token", None),
+            ),
+            (),
+        ),
+        ((),),
+    ),
+)
+
+
+def root(input: _Input, *, recovery: bool = False) -> _ParseContext[RootContext]:
+    """Parses ``input`` from the rule ``root``."""
+    return _grammar._parse_typed(0, input, RootContext, recovery=recovery)
+
+
+def item(input: _Input, *, recovery: bool = False) -> _ParseContext[ItemContext]:
+    """Parses ``input`` from the rule ``item``."""
+    return _grammar._parse_typed(1, input, ItemContext, recovery=recovery)
+
+
+def value(input: _Input, *, recovery: bool = False) -> _ParseContext[ValueContext]:
+    """Parses ``input`` from the rule ``value``."""
+    return _grammar._parse_typed(2, input, ValueContext, recovery=recovery)

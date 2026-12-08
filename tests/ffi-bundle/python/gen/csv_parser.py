@@ -114,6 +114,12 @@ _grammar = _GrammarBundle.load(_native).grammar(
         (RowContext, ()),
         (FieldContext, ()),
     ),
+    labels=(
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+    ),
 )
 
 

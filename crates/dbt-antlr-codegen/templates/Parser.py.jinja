@@ -53,6 +53,38 @@ package, which must export the grammar under `bundleName`.
 {%- endfor -%}
 {%- endif -%}
 {%- endmacro -%}
+{%- macro render_labels(labels) -%}
+{%- for label in labels %}
+
+    @_property
+{% if label.kind == "token" %}
+    def {{ label.pythonName }}(self) -> _Token | None:
+{% elif label.kind == "token_list" %}
+    def {{ label.pythonName }}(self) -> tuple[_Token, ...]:
+{% elif label.kind == "rule" %}
+    def {{ label.pythonName }}(self) -> {{ label.targetCtx }} | None:
+{% else %}
+    def {{ label.pythonName }}(self) -> tuple[{{ label.targetCtx }}, ...]:
+{% endif %}
+        """The label ``{{ label.name }}``."""
+{% if label.targetCtx %}
+        return self._label_{{ label.kind }}({{ label.index }}, {{ label.targetCtx }})
+{% else %}
+        return self._label_{{ label.kind }}({{ label.index }})
+{% endif %}
+{%- endfor -%}
+{%- endmacro -%}
+{%- macro render_label_table(labels, indent) -%}
+{% if labels | length == 0 %}
+{{ indent }}(),
+{% else %}
+{{ indent }}(
+{% for label in labels %}
+{{ indent }}    ({{ label.name | py_str }}, {{ label.kind | py_str }}, {{ label.targetRule | py_str if label.targetRule else "None" }}),
+{% endfor %}
+{{ indent }}),
+{% endif %}
+{%- endmacro -%}
 # Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
 """Typed parse trees and entry functions for the ``{{ grammarName }}`` grammar.
 
@@ -62,15 +94,21 @@ the typed root rule node. The tree is valid only in the ``with`` block.
 """
 
 from __future__ import annotations
-{% if hasListGetters %}
+{% if hasLabels %}
 
+from builtins import property as _property
+{% endif %}
+{% if hasListGetters %}
+{% if not hasLabels %}
+
+{% endif %}
 from typing import overload as _overload
 {% endif %}
 
 from dbt_antlr import GrammarBundle as _GrammarBundle
 from dbt_antlr import Input as _Input
 from dbt_antlr import ParseContext as _ParseContext
-{% if hasTokenGetters %}
+{% if hasTokens %}
 from dbt_antlr import Token as _Token
 {% endif %}
 from dbt_antlr import Tree as _Tree
@@ -95,6 +133,9 @@ class {{ rule.ctxName }}(_Tree):
 {% if rule.getters | length > 0 %}
 {{ render_getters(rule.getters) -}}
 {% endif %}
+{% if rule.labels | length > 0 %}
+{{ render_labels(rule.labels) -}}
+{% endif %}
 {% for alt in rule.alts %}
 
 
@@ -104,6 +145,9 @@ class {{ alt.ctxName }}({{ rule.ctxName }}):
     __slots__ = ()
 {% if alt.getters | length > 0 %}
 {{ render_getters(alt.getters) -}}
+{% endif %}
+{% if alt.labels | length > 0 %}
+{{ render_labels(alt.labels) -}}
 {% endif %}
 {% endfor %}
 {% endfor %}
@@ -142,6 +186,23 @@ _grammar = _GrammarBundle.load(_native).grammar(
 {% endfor %}
             ),
         ),
+{% endif %}
+{% endfor %}
+    ),
+    labels=(
+{% for rule in rules %}
+{% set ns = namespace(labeled=rule.labels | length > 0) %}
+{% for alt in rule.alts if alt.labels | length > 0 %}
+{% set ns.labeled = true %}
+{% endfor %}
+{% if ns.labeled %}
+        (
+{% for alt in rule.alts %}
+{{ render_label_table(alt.labels, "            ") -}}
+{% endfor %}
+{{ render_label_table(rule.labels, "            ") }}        ),
+{% else %}
+        ({% for alt in rule.alts %}(), {% endfor %}(){% if not rule.alts %},{% endif %}),
 {% endif %}
 {% endfor %}
     ),

@@ -152,7 +152,13 @@ def test_mypy_strict_accepts_generated_typed_modules(
     sample.write_text(
         """from __future__ import annotations
 
-from antlr_test_bundle import csv_parser, keywords_lexer, keywords_parser, labels_parser
+from antlr_test_bundle import (
+    csv_parser,
+    keywords_lexer,
+    keywords_parser,
+    labelkinds_parser,
+    labels_parser,
+)
 from dbt_antlr import ErrorNode, LexContext, TerminalNode, Token, TokenList, Tree
 
 
@@ -195,6 +201,32 @@ def consume_keywords(data: str) -> list[str]:
         return [t.text for t in ids] + ([first.text] if first else [])
 
 
+def consume_element_labels(data: str) -> list[str]:
+    with labelkinds_parser.file(data) as root:
+        items: tuple[labelkinds_parser.ItemContext, ...] = root.items
+        end: Token | None = root.end
+        out = [end.text] if end is not None else []
+        for item in items:
+            match item:
+                case labelkinds_parser.AssignContext():
+                    key: Token | None = item.key
+                    value: labelkinds_parser.ExprContext | None = item.value
+                    if key is not None and value is not None:
+                        operands: tuple[labelkinds_parser.ExprContext, ...] = value.operands
+                        left: labelkinds_parser.ExprContext | None = value.left
+                        atom: labelkinds_parser.AtomContext | None = value.value
+                        out += [key.text, str(len(operands)), str(left), str(atom)]
+                case labelkinds_parser.DeclareContext():
+                    names: tuple[Token, ...] = item.names
+                    type_ref: labelkinds_parser.TypeRefContext | None = item.type
+                    out += [name.text for name in names] + [str(type_ref)]
+                case labelkinds_parser.NegatedContext():
+                    negated: Token | None = item.not_
+                    rest: tuple[Token, ...] = item.rest
+                    out += [str(negated), str(len(rest))]
+        return out
+
+
 def consume_tokens(data: str) -> list[tuple[int, str]]:
     mode: int = keywords_lexer.QUOTED
     context: LexContext = keywords_lexer.lex(data, mode=mode, recovery=True)
@@ -222,9 +254,11 @@ def consume_tokens(data: str) -> list[tuple[int, str]]:
             str(bundle_package / "csv_parser.py"),
             str(bundle_package / "labels_parser.py"),
             str(bundle_package / "keywords_parser.py"),
+            str(bundle_package / "labelkinds_parser.py"),
             str(bundle_package / "csv_lexer.py"),
             str(bundle_package / "labels_lexer.py"),
             str(bundle_package / "keywords_lexer.py"),
+            str(bundle_package / "labelkinds_lexer.py"),
             str(sample),
         ],
         env={"PYTHONPATH": env_path, "MYPYPATH": env_path, "PATH": ""},

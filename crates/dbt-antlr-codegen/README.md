@@ -49,16 +49,16 @@ the command-line tool and noticeably shrinks the build-dependency tree.
   (`antlr_lex`). The grammar description also has a label table for each
   rule context. C callers read the element labels (`x=e`, `xs+=e`) of a
   rule node in place through these tables.
-- `--python` (`Config::python`) implies `--ffi` and also generates modules
-  for the `dbt_antlr` Python package. For each parser, a typed
-  `<name>_parser.py` module has rule and labeled-alternative `Tree`
-  subclasses, typed child/token accessors, and one entry function per rule.
-  For each lexer, a `<name>_lexer.py` module has the token type, channel,
-  and mode constants, and a `lex` function over `antlr_lex`.
-  `--python-out <dir>` (`Config::python_out_dir`) places the Python modules
-  in `<dir>` instead of the output directory.
+- `--python` (`Config::python`) implies `--ffi` and also generates modules for
+  the `dbt_antlr` Python package. For each parser, a typed `<name>_parser.py`
+  module defines rule and labeled-alternative `Tree` subclasses, typed
+  child/token accessors, typed element label properties (`x=e`, `xs+=e`), and
+  one parse entry function per rule. For each lexer, a `<name>_lexer.py` module
+  defines the token type, channel, and mode constants, along with a `lex`
+  function over `antlr_lex`.
+  An optional `--python-out <dir>` (`Config::python_out_dir`) places the Python
+  modules in `<dir>` instead of the output directory.
 
-A parser grammar needs a `tokenVocab` option, which names its lexer.
 ## Pinned-binary mode
 
 If compiling the generator itself is too expensive for your build pipeline,

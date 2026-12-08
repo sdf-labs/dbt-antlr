@@ -123,6 +123,13 @@ _grammar = _GrammarBundle.load(_native).grammar(
         (KindContext, ()),
         (WithContext, ()),
     ),
+    labels=(
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+        ((),),
+    ),
 )
 
 
