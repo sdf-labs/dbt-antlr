@@ -152,7 +152,7 @@ def test_mypy_strict_accepts_generated_typed_modules(
     sample.write_text(
         """from __future__ import annotations
 
-from antlr_test_bundle import csv_parser, keywords_parser, labels_parser
+from antlr_test_bundle import csv_parser, keywords_lexer, keywords_parser, labels_parser
 from dbt_antlr import ErrorNode, LexContext, TerminalNode, Token, TokenList, Tree
 
 
@@ -196,13 +196,15 @@ def consume_keywords(data: str) -> list[str]:
 
 
 def consume_tokens(data: str) -> list[tuple[int, str]]:
-    context: LexContext = keywords_parser.lex(data, mode=1, recovery=True)
+    mode: int = keywords_lexer.QUOTED
+    context: LexContext = keywords_lexer.lex(data, mode=mode, recovery=True)
     with context as tokens:
         typed: TokenList = tokens
         first: Token = tokens[0]
         rest: tuple[Token, ...] = tokens[1:]
         _ = (typed.syntax_errors, first.channel, rest)
-        return [(t.type, t.text) for t in tokens if t.type != keywords_parser.EOF]
+        default: int = keywords_lexer.DEFAULT_TOKEN_CHANNEL
+        return [(t.type, t.text) for t in tokens if t.channel == default]
 """,
         encoding="utf-8",
     )
@@ -220,6 +222,9 @@ def consume_tokens(data: str) -> list[tuple[int, str]]:
             str(bundle_package / "csv_parser.py"),
             str(bundle_package / "labels_parser.py"),
             str(bundle_package / "keywords_parser.py"),
+            str(bundle_package / "csv_lexer.py"),
+            str(bundle_package / "labels_lexer.py"),
+            str(bundle_package / "keywords_lexer.py"),
             str(sample),
         ],
         env={"PYTHONPATH": env_path, "MYPYPATH": env_path, "PATH": ""},

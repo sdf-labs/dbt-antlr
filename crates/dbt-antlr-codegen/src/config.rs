@@ -156,8 +156,9 @@ impl Config {
     /// Also generates Python bindings (`--python`). Default: `false`.
     ///
     /// Implies [`ffi`](Config::ffi) (`<parser>_ffi.rs` in the output
-    /// directory) and also writes a typed `<name>_parser.py` module for the
-    /// `dbt_antlr` Python package into the
+    /// directory) and also writes a typed `<name>_parser.py` module for each
+    /// parser and a `<name>_lexer.py` module for each lexer, for the
+    /// `dbt_antlr` Python package. The modules go into the
     /// [Python output directory](Config::python_out_dir), which defaults to
     /// the output directory.
     pub const fn python(&mut self, enabled: bool) -> &mut Self {

@@ -44,6 +44,9 @@ const CODEGEN_VERSION: &str = concat!(
 /// The template of the `<name>_parser.py` typed parse-tree module.
 const PYTHON_TEMPLATE: &str = include_str!("../../templates/Parser.py.jinja");
 
+/// The template of the `<name>_lexer.py` token-list module.
+const PYTHON_LEXER_TEMPLATE: &str = include_str!("../../templates/Lexer.py.jinja");
+
 /// Line width that the generated code wraps at.
 const LINE_WIDTH: usize = 72;
 
@@ -123,13 +126,26 @@ fn rust_str_filter(value: &str) -> String {
 ///
 /// Returns an error when the template cannot be parsed or rendered.
 pub fn render_python_template(ctx: &Value) -> Result<String, Error> {
+    render_python(PYTHON_TEMPLATE, ctx)
+}
+
+/// Renders `templates/Lexer.py.jinja` (`<name>_lexer.py`) with `ctx`.
+///
+/// # Errors
+///
+/// Returns an error when the template cannot be parsed or rendered.
+pub fn render_python_lexer_template(ctx: &Value) -> Result<String, Error> {
+    render_python(PYTHON_LEXER_TEMPLATE, ctx)
+}
+
+fn render_python(template: &str, ctx: &Value) -> Result<String, Error> {
     let mut env = Environment::new();
     env.set_trim_blocks(true);
     env.set_lstrip_blocks(true);
     env.set_keep_trailing_newline(true);
     env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
     env.add_filter("py_str", py_str_filter);
-    env.template_from_str(PYTHON_TEMPLATE)?.render(ctx)
+    env.template_from_str(template)?.render(ctx)
 }
 
 /// A Python string literal with the value of `value`.

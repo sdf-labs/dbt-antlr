@@ -890,7 +890,28 @@ pub struct PythonFileContext {
     pub has_list_getters: bool,
     pub has_token_getters: bool,
     pub rules: Vec<PythonRuleModel>,
-    pub tokens: Vec<PythonTokenModel>,
+    pub tokens: Vec<PythonConstantModel>,
+}
+
+/// Root render context of `templates/Lexer.py.jinja` (`<name>_lexer.py` for
+/// the `dbt_antlr` Python package).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PythonLexerFileContext {
+    pub grammar_file_name: String,
+    /// The lexer name (`CSVLexer`, `KeywordsLexer`).
+    pub lexer_name: String,
+    /// Name of the grammar in `export_grammars!` (`csv`); the Python module is
+    /// `<bundle_name>_lexer.py`.
+    pub bundle_name: String,
+    pub tokens: Vec<PythonConstantModel>,
+    /// The channels in channel number order, from `DEFAULT_TOKEN_CHANNEL`.
+    pub channels: Vec<PythonConstantModel>,
+    /// The modes in mode index order, from `DEFAULT_MODE`.
+    pub modes: Vec<PythonConstantModel>,
+    /// The symbolic name of each token type, or `None`. The module checks
+    /// them against the native grammar at import time.
+    pub symbolic_names: Vec<Option<String>>,
 }
 
 /// One parser rule of a [`PythonFileContext`].
@@ -899,8 +920,7 @@ pub struct PythonFileContext {
 pub struct PythonRuleModel {
     /// The rule name as the grammar spells it.
     pub name: String,
-    /// The Python name of the entry function (`from` becomes `from_`, and
-    /// `lex` becomes `lex_`).
+    /// The Python name of the entry function (`from` becomes `from_`).
     pub python_name: String,
     pub index: usize,
     /// Whether a parse can start at the rule (no arguments, no modifiers).
@@ -943,10 +963,11 @@ pub enum PythonGetterKind {
     },
 }
 
-/// One token constant of a [`PythonFileContext`].
+/// One module-level constant (a token type, a channel, or a mode) of a
+/// [`PythonFileContext`] or a [`PythonLexerFileContext`].
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PythonTokenModel {
+pub struct PythonConstantModel {
     pub python_name: String,
     pub value: i32,
 }

@@ -59,9 +59,6 @@ package, which must export the grammar under `bundleName`.
 Each entry function parses an input from one rule and returns a
 ``dbt_antlr.ParseContext``. Enter the context in a ``with`` statement to get
 the typed root rule node. The tree is valid only in the ``with`` block.
-
-``lex`` lexes an input and returns a ``dbt_antlr.LexContext``, which gives a
-``dbt_antlr.TokenList`` in the same way.
 """
 
 from __future__ import annotations
@@ -72,7 +69,6 @@ from typing import overload as _overload
 
 from dbt_antlr import GrammarBundle as _GrammarBundle
 from dbt_antlr import Input as _Input
-from dbt_antlr import LexContext as _LexContext
 from dbt_antlr import ParseContext as _ParseContext
 {% if hasTokenGetters %}
 from dbt_antlr import Token as _Token
@@ -157,8 +153,3 @@ def {{ rule.pythonName }}(input: _Input, *, recovery: bool = False) -> _ParseCon
     """Parses ``input`` from the rule ``{{ rule.name }}``."""
     return _grammar._parse_typed({{ rule.index }}, input, {{ rule.ctxName }}, recovery=recovery)
 {% endfor %}
-
-
-def lex(input: _Input, *, mode: int = 0, recovery: bool = False) -> _LexContext:
-    """Lexes ``input`` from the lexer mode ``mode`` (0 is the default mode)."""
-    return _grammar.lex(input, mode=mode, recovery=recovery)

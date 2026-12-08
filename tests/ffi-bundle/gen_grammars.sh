@@ -11,7 +11,8 @@ cargo build --quiet --manifest-path "$WORKSPACE_ROOT/Cargo.toml" \
     -p dbt-antlr-codegen --bin dbt-antlr-codegen
 
 mkdir -p "$SCRIPT_DIR/python/gen"
-rm -f "$SCRIPT_DIR"/src/generated/*.rs "$SCRIPT_DIR"/python/gen/*_parser.py
+rm -f "$SCRIPT_DIR"/src/generated/*.rs "$SCRIPT_DIR"/python/gen/*_lexer.py \
+    "$SCRIPT_DIR"/python/gen/*_parser.py
 
 generate() {
     echo "Generating: $(basename "$1")"
@@ -20,5 +21,5 @@ generate() {
 
 generate "$RUNTIME_GRAMMARS/CSV.g4" --python-out "$SCRIPT_DIR/python/gen"
 generate "$RUNTIME_GRAMMARS/Labels.g4" --python-out "$SCRIPT_DIR/python/gen"
-generate "$SCRIPT_DIR/grammars/KeywordsLexer.g4"
+generate "$SCRIPT_DIR/grammars/KeywordsLexer.g4" --python-out "$SCRIPT_DIR/python/gen"
 generate "$SCRIPT_DIR/grammars/KeywordsParser.g4" --python-out "$SCRIPT_DIR/python/gen"

@@ -1,0 +1,53 @@
+---
+source: crates/dbt-antlr-codegen/tests/python_codegen.rs
+expression: "unstamped(file(&output.python_files, \"modes_lexer.py\"), \"ModesLexer.g4\")"
+---
+"""Token types, channels, modes, and token lists of the ``ModesLexer`` lexer.
+
+``lex`` lexes an input and returns a ``dbt_antlr.LexContext``. Enter the
+context in a ``with`` statement to get the ``dbt_antlr.TokenList``. The token
+list is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import LexContext as _LexContext
+
+from . import _native
+
+EOF = -1
+A = 1
+B = 2
+OPEN = 3
+True_ = 4
+CLOSE = 5
+END = 6
+
+DEFAULT_TOKEN_CHANNEL = 0
+HIDDEN = 1
+COMMENTS = 2
+None_ = 3
+
+DEFAULT_MODE = 0
+QUOTED = 1
+with_ = 2
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    "modes",
+    symbolic_names=(
+        None,
+        "A",
+        "B",
+        "OPEN",
+        "True",
+        "CLOSE",
+        "END",
+    ),
+)
+
+
+def lex(input: _Input, *, mode: int = DEFAULT_MODE, recovery: bool = False) -> _LexContext:
+    """Lexes ``input``, starting in the lexer mode ``mode``."""
+    return _grammar.lex(input, mode=mode, recovery=recovery)

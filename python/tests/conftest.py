@@ -1,7 +1,8 @@
 """Builds the test bundle of `tests/ffi-bundle` into a temporary package.
 
 The package `antlr_test_bundle` holds the generated Python modules of the
-bundle (`csv_parser`, `labels_parser`, `keywords_parser`) and the native
+bundle (`csv_parser`, `labels_parser`, and `keywords_parser`, and the lexer
+modules `csv_lexer`, `labels_lexer`, and `keywords_lexer`) and the native
 extension module `_native`, which links the static library of the bundle.
 """
 
@@ -38,8 +39,9 @@ def bundle_package(tmp_path_factory: pytest.TempPathFactory) -> Path:
     package_dir.mkdir()
     (package_dir / "__init__.py").write_text('"""The FFI test bundle."""\n', encoding="utf-8")
     (package_dir / "py.typed").write_text("", encoding="utf-8")
-    for module in (BUNDLE_DIR / "python" / "gen").glob("*_parser.py"):
-        shutil.copy(module, package_dir / module.name)
+    for pattern in ("*_lexer.py", "*_parser.py"):
+        for module in (BUNDLE_DIR / "python" / "gen").glob(pattern):
+            shutil.copy(module, package_dir / module.name)
     build.compile_bundle(f"{PACKAGE}._native", library, output_dir)
     sys.path.insert(0, str(output_dir))
     return package_dir
@@ -62,6 +64,21 @@ def labels_parser(bundle_package: Path) -> ModuleType:
 @pytest.fixture()
 def keywords_parser(bundle_package: Path) -> ModuleType:
     return _module("keywords_parser")
+
+
+@pytest.fixture()
+def csv_lexer(bundle_package: Path) -> ModuleType:
+    return _module("csv_lexer")
+
+
+@pytest.fixture()
+def labels_lexer(bundle_package: Path) -> ModuleType:
+    return _module("labels_lexer")
+
+
+@pytest.fixture()
+def keywords_lexer(bundle_package: Path) -> ModuleType:
+    return _module("keywords_lexer")
 
 
 @pytest.fixture()

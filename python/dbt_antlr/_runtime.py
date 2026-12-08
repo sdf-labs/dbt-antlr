@@ -219,13 +219,16 @@ class GrammarBundle:
         rule_names: Optional[Sequence[str]] = None,
         alt_labels: Optional[Sequence[Sequence[str]]] = None,
         rule_types: Optional[Sequence[RuleTypeEntry]] = None,
+        symbolic_names: Optional[Sequence[Optional[str]]] = None,
     ) -> Grammar:
         """Returns the grammar that the bundle exports as ``name``.
 
         When ``rule_names`` or ``alt_labels`` are given, the native grammar
         must match them so that a stale native or Python module fails at import
         time. When ``rule_types`` is given, the grammar registers the typed
-        ``Tree`` subclasses for each rule and labeled alternative.
+        ``Tree`` subclasses for each rule and labeled alternative. When
+        ``symbolic_names`` is given, the symbolic names of the native grammar
+        must start with these names (a parser can add tokens to its lexer).
         """
         grammar = self._grammars.get(name)
         if grammar is None:
@@ -249,6 +252,13 @@ class GrammarBundle:
                 raise ImportError(
                     f"the alternative labels of grammar {name!r} in the native module do not "
                     f"match the generated Python module: regenerate both from the same grammar"
+                )
+        if symbolic_names is not None:
+            expected_names = tuple(symbolic_names)
+            if grammar.symbolic_names[: len(expected_names)] != expected_names:
+                raise ImportError(
+                    f"the token names of grammar {name!r} in the native module do not match "
+                    f"the generated Python module: regenerate both from the same grammar"
                 )
         if rule_types is not None:
             grammar._set_rule_types(rule_types)
@@ -466,7 +476,8 @@ class LexContext:
 
     The lexer starts in the lexer mode with the index ``mode``. The default
     mode has the index 0. The modes that the lexer grammar declares with
-    ``mode`` have the indexes 1, 2, and so on, in declaration order.
+    ``mode`` have the indexes 1, 2, and so on, in declaration order. The
+    generated ``<name>_lexer.py`` module defines a constant for each mode.
 
     Without ``recovery``, input that the lexer does not recognize raises
     ``ParseSyntaxError``. With ``recovery``, the lexer skips that input, and

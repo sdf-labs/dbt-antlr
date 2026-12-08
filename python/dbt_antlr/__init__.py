@@ -1,18 +1,20 @@
 """Python bindings of dbt-antlr parse trees and token lists.
 
 A grammar bundle is a native extension module that links the Rust parsers
-of one or more grammars. The ``<name>_parser.py`` module that
-``dbt-antlr-codegen --python`` generates for a grammar defines typed rule and
-labeled-alternative ``Tree`` subclasses, one entry function per parser rule,
-and a ``lex`` function that gives the tokens of an input::
+of one or more grammars. ``dbt-antlr-codegen --python`` generates two modules
+for a grammar. The ``<name>_parser.py`` module defines typed rule and
+labeled-alternative ``Tree`` subclasses and one entry function per parser
+rule. The ``<name>_lexer.py`` module defines the token type, channel, and mode
+constants of the lexer and a ``lex`` function that gives the tokens of an
+input::
 
-    import my_bundle.csv_parser as csv_parser
+    from my_bundle import csv_lexer, csv_parser
 
     with csv_parser.csvFile("a,b\\n") as tree:
         for row in tree.row():
             print([field.source_text for field in row.field()])
 
-    with csv_parser.lex("a,b\\n") as tokens:
+    with csv_lexer.lex("a,b\\n") as tokens:
         print([token.text for token in tokens])
 
 The API is thread-safe: any thread can read a parse tree or a token list,

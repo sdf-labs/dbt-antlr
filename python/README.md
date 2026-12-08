@@ -11,10 +11,12 @@ module) supplies the parsers.
 ## Usage
 
 `dbt-antlr-codegen --python` generates a `<name>_parser.py` module for each
-grammar. The module defines typed `Tree` subclasses for every parser rule and
-labeled alternative (`# label`), plus one entry function for each parser rule
-that has no arguments. An entry function returns a typed `ParseContext[Ctx]`.
-Use it in a `with` statement:
+parser and a `<name>_lexer.py` module for each lexer, in the same way that
+ANTLR generates `CSVParser.py` and `CSVLexer.py`. The parser module defines
+typed `Tree` subclasses for every parser rule and labeled alternative
+(`# label`), plus one entry function for each parser rule that has no
+arguments. An entry function returns a typed `ParseContext[Ctx]`. Use it in a
+`with` statement:
 
 ```python
 from my_bundle import csv_parser
@@ -53,30 +55,31 @@ The tree is valid only in the `with` block. After the block, all `Tree` and
 
 ### Token lists
 
-The `lex` function of the module lexes an input with the lexer of the
-grammar. It returns a `LexContext`, which gives a `TokenList`:
+The lexer module defines the token types, the channels, and the modes of the
+lexer as constants, plus a `lex` function. `lex` lexes an input and returns a
+`LexContext`, which gives a `TokenList`:
 
 ```python
-from my_bundle import csv_parser
+from my_bundle import csv_lexer
 
-with csv_parser.lex("name, age\n") as tokens:
-    words = [token.text for token in tokens if token.type == csv_parser.TEXT]
+with csv_lexer.lex("name, age\n") as tokens:
+    words = [token.text for token in tokens if token.type == csv_lexer.TEXT]
 ```
 
 A `TokenList` is a sequence of `Token` objects in input order. It holds the
 tokens of all channels, up to and including the first token with the `EOF`
 type. The tokens of lexer rules with `-> skip` are not in the list.
 
-- The lexer starts in the default mode. To start in a different mode, give
-  its index as `mode`. The default mode has the index 0. The modes that the
-  lexer grammar declares have the indexes 1, 2, and so on, in declaration
-  order. A mode that the lexer does not have raises `ValueError`.
+- The lexer starts in `DEFAULT_MODE`. To start in a different mode, give its
+  constant as `mode`, for example `mode=keywords_lexer.QUOTED`. A mode that
+  the lexer does not have raises `ValueError`.
+- To select the tokens of a channel, compare `token.channel` with a channel
+  constant, for example `csv_lexer.HIDDEN`.
 - Without `recovery`, input that the lexer does not recognize raises
   `ParseSyntaxError`. With `recovery=True`, the lexer skips that input, and
   `tokens.syntax_errors` holds the diagnostics.
 - The same lifetime rules apply as for a parse tree: the token list and its
   tokens are valid only in the `with` block.
-- A rule named `lex` gets the entry function `lex_`.
 
 ### Threads
 
@@ -94,8 +97,18 @@ a traceback can then keep a large arena in memory.
 ## Building a bundle
 
 Generate each grammar with `dbt-antlr-codegen --python` (which also implies
-`--ffi`). Next to the Rust recognizers, the generator writes `<parser>_ffi.rs`
-and `<name>_parser.py` (or writes `<name>_parser.py` into `--python-out <dir>`).
+`--ffi`). Next to the Rust recognizers, the generator writes `<parser>_ffi.rs`,
+`<name>_parser.py`, and `<name>_lexer.py` (or writes the Python modules into
+`--python-out <dir>`). For a split grammar, generate the lexer grammar with
+`--python` too: the lexer module comes from the lexer grammar.
+
+The parser module looks up its grammar by the parser name without the
+`Parser` suffix (`csv` for `CSVParser`). The lexer module looks up a grammar
+by the lexer name without the `Lexer` suffix (`csv` for `CSVLexer`), and lexes
+with the lexer of that grammar. A bundle exports only the grammars of parsers.
+Thus, if the two names are different, also export the grammar of a parser
+that uses the lexer under the name of the lexer. The lexer module raises
+`ImportError` when the token names of the grammar do not match the lexer.
 
 Create a Rust crate with `crate-type = ["staticlib"]` and depend on
 `dbt-antlr-runtime` with `features = ["ffi", "deep-recursion"]`.
@@ -132,7 +145,8 @@ library = build.build_staticlib("my-bundle", manifest_path="Cargo.toml", release
 build.compile_bundle("my_bundle._native", library, output_dir="build")
 ```
 
-Put `_native` and the `<name>_parser.py` modules into the same Python package.
+Put `_native` and the `<name>_parser.py` and `<name>_lexer.py` modules into the
+same Python package.
 Building needs `cffi` and `setuptools`. Using a bundle needs only `cffi`.
 
 ## Tests

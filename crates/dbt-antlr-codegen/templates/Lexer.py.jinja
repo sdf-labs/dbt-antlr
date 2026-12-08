@@ -1,0 +1,53 @@
+{#-
+======================================================================
+Lexer.py.jinja — the `<name>_lexer.py` token-list module for the
+`dbt_antlr` Python package (`dbt-antlr-codegen --python`). It has no
+counterpart in the Java tool's Rust.stg.
+
+The module imports the native extension module `_native` of its
+package, which must export a grammar with this lexer under
+`bundleName`.
+======================================================================
+-#}
+# Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
+"""Token types, channels, modes, and token lists of the ``{{ lexerName }}`` lexer.
+
+``lex`` lexes an input and returns a ``dbt_antlr.LexContext``. Enter the
+context in a ``with`` statement to get the ``dbt_antlr.TokenList``. The token
+list is valid only in the ``with`` block.
+"""
+
+from __future__ import annotations
+
+from dbt_antlr import GrammarBundle as _GrammarBundle
+from dbt_antlr import Input as _Input
+from dbt_antlr import LexContext as _LexContext
+
+from . import _native
+
+EOF = -1
+{% for token in tokens %}
+{{ token.pythonName }} = {{ token.value }}
+{% endfor %}
+
+{% for channel in channels %}
+{{ channel.pythonName }} = {{ channel.value }}
+{% endfor %}
+
+{% for mode in modes %}
+{{ mode.pythonName }} = {{ mode.value }}
+{% endfor %}
+
+_grammar = _GrammarBundle.load(_native).grammar(
+    {{ bundleName | py_str }},
+    symbolic_names=(
+{% for name in symbolicNames %}
+        {{ "None" if name is none else name | py_str }},
+{% endfor %}
+    ),
+)
+
+
+def lex(input: _Input, *, mode: int = {{ modes[0].pythonName }}, recovery: bool = False) -> _LexContext:
+    """Lexes ``input``, starting in the lexer mode ``mode``."""
+    return _grammar.lex(input, mode=mode, recovery=recovery)
