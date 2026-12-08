@@ -11,9 +11,10 @@
 //!   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
 //!                     grammar bundle
 //!   --python          also generate Python bindings: <parser>_ffi.rs for a
-//!                     grammar bundle and typed <name>_parser.py for dbt_antlr
-//!   --python-out <dir>  output directory of <name>_parser.py (implies --python;
-//!                     default: the -o directory)
+//!                     grammar bundle, and typed <name>_parser.py and
+//!                     <name>_lexer.py for dbt_antlr
+//!   --python-out <dir>  output directory of the Python modules (implies
+//!                     --python; default: the -o directory)
 //!   -Dkey=value       ignored with a warning (compat)
 //!   -n, --dry-run, --report-only  compile, analyze, and optimize without writing output files
 //!   --static-lexer-dfa            precompute static lexer DFA tables (lexer scope only)
@@ -67,9 +68,10 @@ usage: dbt-antlr-codegen [OPTIONS] <grammar.g4>
   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
                     grammar bundle
   --python          also generate Python bindings: <parser>_ffi.rs for a
-                    grammar bundle and typed <name>_parser.py for dbt_antlr
-  --python-out <dir>  output directory of <name>_parser.py (implies --python;
-                    default: the -o directory)
+                    grammar bundle, and typed <name>_parser.py and
+                    <name>_lexer.py for dbt_antlr
+  --python-out <dir>  output directory of the Python modules (implies
+                    --python; default: the -o directory)
   -Dkey=value       ignored with a warning (compat)
   -n, --dry-run, --report-only  compile, analyze, and optimize without writing output files
   --static-lexer-dfa            precompute static lexer DFA tables (lexer scope only)

@@ -1,17 +1,27 @@
-"""Parse trees of dbt-antlr grammars, read in place from Rust arena memory.
+"""Parse trees and token lists of dbt-antlr grammars, read in place from Rust
+arena memory.
 
-A Rust parse session owns the memory of each parse tree. ``ParseContext``
-creates the session when its ``with`` block starts and frees it when the
-block ends. ``Tree`` and ``Token`` objects are views of the session memory:
-they read node and token fields directly, without copies. After the ``with``
-block, all views of the session raise ``ReferenceError``.
+A Rust session owns the memory of each parse tree and each token list.
+``ParseContext`` and ``LexContext`` create the session when their ``with``
+block starts and close it when the block ends. ``Tree``, ``TokenList``, and
+``Token`` objects are views of the session memory: they read node and token
+fields directly, without copies. After the ``with`` block, all views of the
+session raise ``ReferenceError``.
+
+Any thread can read the views of a session, and any thread can end the
+``with`` block. Usually, the end of the block frees the session at once. But
+a different thread (not the thread that started the block) can read the
+session or end the block. Then a read can still be in progress when the
+block ends. In that case, the session stays in memory until no view of the
+session is left.
 """
 
 from __future__ import annotations
 
 import enum
-import operator
+from _thread import allocate_lock as _allocate_lock
 from _thread import get_ident as _get_ident
+from operator import index as _index
 from dataclasses import dataclass
 from typing import (
     Any,
@@ -37,8 +47,10 @@ _NODE_TAG_TERMINAL = 1
 _NODE_TAG_FIRST_RULE = 2
 _TOKEN_EOF = -1
 _TOKEN_TYPE_BITS = 22
+_LEXER_DEFAULT_MODE = 0
 _STATUS_OK = 0
 _STATUS_INVALID_UTF8 = 4
+_STATUS_INVALID_MODE = 6
 _ERROR_ORIGIN_LEXER = 0
 
 _HEADER_CONSTANTS = {
@@ -48,10 +60,19 @@ _HEADER_CONSTANTS = {
     "ANTLR_NODE_TAG_FIRST_RULE": _NODE_TAG_FIRST_RULE,
     "ANTLR_TOKEN_EOF": _TOKEN_EOF,
     "ANTLR_TOKEN_TYPE_BITS": _TOKEN_TYPE_BITS,
+    "ANTLR_LEXER_DEFAULT_MODE": _LEXER_DEFAULT_MODE,
     "ANTLR_STATUS_OK": _STATUS_OK,
     "ANTLR_STATUS_INVALID_UTF8": _STATUS_INVALID_UTF8,
+    "ANTLR_STATUS_INVALID_MODE": _STATUS_INVALID_MODE,
     "ANTLR_ERROR_ORIGIN_LEXER": _ERROR_ORIGIN_LEXER,
 }
+
+# The largest `uint32_t` mode index of `antlr_lex`.
+_MAX_MODE = 0xFFFFFFFF
+
+# Orders `_Session.close` with the first read of a session on a thread that
+# did not create the session.
+_SHARE_LOCK = _allocate_lock()
 
 # The `type_and_channel` bits of the token type of EOF.
 _EOF_TYPE_BITS = _TOKEN_EOF & ((1 << _TOKEN_TYPE_BITS) - 1)
@@ -79,10 +100,10 @@ class NodeKind(enum.Enum):
 
 @dataclass(frozen=True)
 class SyntaxDiagnostic:
-    """A syntax error of a parse.
+    """A syntax error of a parse or a lex.
 
     The diagnostic is a plain Python value: it stays valid after the parse
-    tree is closed.
+    tree or the token list is closed.
     """
 
     line: int
@@ -107,10 +128,11 @@ class SyntaxDiagnostic:
 
 
 class ParseError(Exception):
-    """A parse that produced no usable tree.
+    """A parse that produced no usable tree, or a lex that produced no usable
+    token list.
 
-    ``errors`` holds the syntax errors that the parse reported before it
-    stopped.
+    ``errors`` holds the syntax errors that the parse or the lex reported
+    before it stopped.
     """
 
     def __init__(self, message: str, errors: Tuple[SyntaxDiagnostic, ...] = ()) -> None:
@@ -119,9 +141,9 @@ class ParseError(Exception):
 
 
 class ParseSyntaxError(ParseError):
-    """A parse with syntax errors, when the parse did not use recovery.
+    """A parse or a lex with syntax errors, when it did not use recovery.
 
-    ``errors`` holds all syntax errors of the parse.
+    ``errors`` holds all syntax errors of the parse or the lex.
     """
 
     def __init__(self, errors: Tuple[SyntaxDiagnostic, ...]) -> None:
@@ -197,13 +219,16 @@ class GrammarBundle:
         rule_names: Optional[Sequence[str]] = None,
         alt_labels: Optional[Sequence[Sequence[str]]] = None,
         rule_types: Optional[Sequence[RuleTypeEntry]] = None,
+        symbolic_names: Optional[Sequence[Optional[str]]] = None,
     ) -> Grammar:
         """Returns the grammar that the bundle exports as ``name``.
 
         When ``rule_names`` or ``alt_labels`` are given, the native grammar
         must match them so that a stale native or Python module fails at import
         time. When ``rule_types`` is given, the grammar registers the typed
-        ``Tree`` subclasses for each rule and labeled alternative.
+        ``Tree`` subclasses for each rule and labeled alternative. When
+        ``symbolic_names`` is given, the symbolic names of the native grammar
+        must start with these names (a parser can add tokens to its lexer).
         """
         grammar = self._grammars.get(name)
         if grammar is None:
@@ -228,6 +253,13 @@ class GrammarBundle:
                     f"the alternative labels of grammar {name!r} in the native module do not "
                     f"match the generated Python module: regenerate both from the same grammar"
                 )
+        if symbolic_names is not None:
+            expected_names = tuple(symbolic_names)
+            if grammar.symbolic_names[: len(expected_names)] != expected_names:
+                raise ImportError(
+                    f"the token names of grammar {name!r} in the native module do not match "
+                    f"the generated Python module: regenerate both from the same grammar"
+                )
         if rule_types is not None:
             grammar._set_rule_types(rule_types)
         return grammar
@@ -236,7 +268,8 @@ class GrammarBundle:
         """Limits the arena memory of each parse that starts after this call.
 
         The limit applies to all grammars of the bundle. A parse that goes
-        above the limit raises ``ParseError``. ``0`` removes the limit.
+        above the limit raises ``ParseError``. ``0`` removes the limit. A lex
+        does not apply the limit.
 
         Raises ``RuntimeError`` when the bundle was built without the
         ``arena-allocation-limit`` feature of ``dbt-antlr-runtime``.
@@ -336,6 +369,18 @@ class Grammar:
     ) -> ParseContext[_RuleT]:
         return ParseContext(self, rule_index, input, recovery=recovery)
 
+    def lex(
+        self, input: Input, *, mode: int = _LEXER_DEFAULT_MODE, recovery: bool = False
+    ) -> LexContext:
+        """Returns a context that lexes ``input`` with the lexer of the
+        grammar, from the lexer mode ``mode``. See ``LexContext``."""
+        return LexContext(self, input, mode=mode, recovery=recovery)
+
+
+def _check_input(input: Input) -> None:
+    if not isinstance(input, (str, bytes, bytearray, memoryview)):
+        raise TypeError(f"the input must be str or bytes, not {type(input).__name__}")
+
 
 def _encode(input: Input) -> Tuple[bytes, Optional[str]]:
     """The UTF-8 bytes of ``input``, and ``input`` as a string when it is
@@ -346,12 +391,38 @@ def _encode(input: Input) -> Tuple[bytes, Optional[str]]:
     return data, data.decode("ascii") if data.isascii() else None
 
 
+def _no_mode_message(grammar: Grammar, mode: int) -> str:
+    return f"the lexer of grammar {grammar.name!r} has no mode {mode}"
+
+
+def _open_session(
+    grammar: Grammar, lex: bool, index: int, input: Input, recovery: bool
+) -> _Session:
+    """Parses ``input`` from the rule ``index``, or lexes it from the mode
+    ``index`` when ``lex`` is true. Raises the errors of the session."""
+    data, text = _encode(input)
+    session = _Session(grammar, lex, index, data, text)
+    if session.status != _STATUS_OK:
+        status, message, errors = session.status, session.message, session.syntax_errors
+        session.close()
+        if status == _STATUS_INVALID_UTF8:
+            data.decode("utf-8")
+        if status == _STATUS_INVALID_MODE:
+            raise ValueError(_no_mode_message(grammar, index))
+        raise ParseError(message or f"the {'lex' if lex else 'parse'} failed", errors)
+    if session.syntax_errors and not recovery:
+        errors = session.syntax_errors
+        session.close()
+        raise ParseSyntaxError(errors)
+    return session
+
+
 class ParseContext(Generic[_RuleT_co]):
     """A parse, as a context manager.
 
     ``with context as tree`` parses the input and gives the root ``Tree`` (or
     its generated rule subclass). The tree is valid until the ``with`` block
-    ends.
+    ends. Any thread can read the tree, and any thread can end the block.
 
     Without ``recovery``, a parse with syntax errors raises
     ``ParseSyntaxError``. With ``recovery``, the tree contains the
@@ -365,9 +436,8 @@ class ParseContext(Generic[_RuleT_co]):
     def __init__(
         self, grammar: Grammar, rule_index: int, input: Input, *, recovery: bool = False
     ) -> None:
-        if not isinstance(input, (str, bytes, bytearray, memoryview)):
-            raise TypeError(f"the input must be str or bytes, not {type(input).__name__}")
-        rule_index = operator.index(rule_index)
+        _check_input(input)
+        rule_index = _index(rule_index)
         if not 0 <= rule_index < len(grammar.rule_names):
             raise ValueError(f"grammar {grammar.name!r} has no rule with index {rule_index}")
         if not grammar.entry_rules[rule_index]:
@@ -384,20 +454,68 @@ class ParseContext(Generic[_RuleT_co]):
     def __enter__(self) -> _RuleT_co:
         if self._session is not None:
             raise RuntimeError("the parse context is already active")
-        data, text = _encode(self._input)
-        session = _Session(self._grammar, self._rule_index, data, text)
-        if session.status != _STATUS_OK:
-            status, message, errors = session.status, session.message, session.syntax_errors
-            session.close()
-            if status == _STATUS_INVALID_UTF8:
-                data.decode("utf-8")
-            raise ParseError(message or "the parse failed", errors)
-        if session.syntax_errors and not self._recovery:
-            errors = session.syntax_errors
-            session.close()
-            raise ParseSyntaxError(errors)
+        session = _open_session(
+            self._grammar, False, self._rule_index, self._input, self._recovery
+        )
         self._session = session
         return cast(_RuleT_co, _tree(session, session._root, None))
+
+    def __exit__(self, *exc_info: Any) -> None:
+        session = self._session
+        if session is not None:
+            session.close()
+            self._session = None
+
+
+class LexContext:
+    """A lex, as a context manager.
+
+    ``with context as tokens`` lexes the input and gives a ``TokenList``. The
+    token list is valid until the ``with`` block ends. Any thread can read the
+    token list, and any thread can end the block.
+
+    The lexer starts in the lexer mode with the index ``mode``. The default
+    mode has the index 0. The modes that the lexer grammar declares with
+    ``mode`` have the indexes 1, 2, and so on, in declaration order. The
+    generated ``<name>_lexer.py`` module defines a constant for each mode.
+
+    Without ``recovery``, input that the lexer does not recognize raises
+    ``ParseSyntaxError``. With ``recovery``, the lexer skips that input, and
+    ``tokens.syntax_errors`` tells the errors. A lex that produces no token
+    list (for example, because a lexer action panicked) raises
+    ``ParseError``. A mode that the lexer does not have raises
+    ``ValueError``. Bytes that are not valid UTF-8 raise
+    ``UnicodeDecodeError``.
+    """
+
+    __slots__ = ("_grammar", "_mode", "_input", "_recovery", "_session")
+
+    def __init__(
+        self,
+        grammar: Grammar,
+        input: Input,
+        *,
+        mode: int = _LEXER_DEFAULT_MODE,
+        recovery: bool = False,
+    ) -> None:
+        _check_input(input)
+        mode = _index(mode)
+        if not 0 <= mode <= _MAX_MODE:
+            raise ValueError(_no_mode_message(grammar, mode))
+        self._grammar = grammar
+        self._mode = mode
+        self._input = input
+        self._recovery = recovery
+        self._session: Optional[_Session] = None
+
+    def __enter__(self) -> TokenList:
+        if self._session is not None:
+            raise RuntimeError("the lex context is already active")
+        session = _open_session(self._grammar, True, self._mode, self._input, self._recovery)
+        self._session = session
+        tokens = _new(TokenList)
+        tokens._session = session
+        return tokens
 
     def __exit__(self, *exc_info: Any) -> None:
         session = self._session
@@ -421,92 +539,127 @@ def _diagnostic(ffi: Any, error: Any) -> SyntaxDiagnostic:
 
 
 class _Session:
-    """A live Rust parse session and the input that it borrows."""
+    """A live Rust session (a parse tree or a token list) and the input that
+    it borrows."""
 
     __slots__ = (
         "grammar",
         "status",
         "message",
         "syntax_errors",
+        "token_count",
+        "_lexed",
         "_rule_types",
         "_ffi",
         "_lib",
         "_ptr",
+        "_closed",
+        "_shared",
         "_thread_id",
         "_data",
         "_text",
         "_len",
-        "_buffer",
         "_primary",
         "_root",
+        "_tokens",
         "_len_out",
         "_line_out",
         "_column_out",
     )
 
-    def __init__(self, grammar: Grammar, rule_index: int, data: bytes, text: Optional[str]) -> None:
+    def __init__(
+        self, grammar: Grammar, lex: bool, index: int, data: bytes, text: Optional[str]
+    ) -> None:
         ffi = grammar.bundle.ffi
         lib = grammar.bundle.lib
         self.grammar = grammar
+        self._lexed = lex
         self._rule_types = grammar._rule_types
         self._ffi = ffi
         self._lib = lib
+        self._closed = False
+        self._shared = False
         self._thread_id = _get_ident()
         self._data: Optional[bytes] = data
         self._text = text
         self._len = len(data)
-        # `from_buffer` pins `data`: the session borrows the bytes until
-        # `close`.
-        self._buffer: Any = ffi.from_buffer("char[]", data)
-        raw = lib.antlr_parse(grammar.grammar_id, rule_index, self._buffer, len(data))
+        # `from_buffer` pins `data`. The session borrows the bytes until
+        # `antlr_session_free`, so the destructor holds the pinned buffer.
+        buffer = ffi.from_buffer("char[]", data)
+        start = lib.antlr_lex if lex else lib.antlr_parse
+        raw = start(grammar.grammar_id, index, buffer, len(data))
         if not raw:
-            raise ParseError("the native parser failed unexpectedly")
-        self._ptr: Any = ffi.gc(raw, lib.antlr_session_free)
+            raise ParseError(f"the native {'lexer' if lex else 'parser'} failed unexpectedly")
+        free = lib.antlr_session_free
+        self._ptr: Any = ffi.gc(raw, lambda session, _input=buffer: free(session))
         info = lib.antlr_session_info(raw)
         self.status: int = info.status
         self.message = _str(ffi, info.message)
         self._primary = info.primary_source
         self._root = info.root
+        self._tokens = info.tokens
+        self.token_count: int = info.token_count
         errors = info.syntax_errors
         self.syntax_errors = tuple(
             _diagnostic(ffi, errors[index]) for index in range(info.syntax_error_count)
         )
+        # Out parameters of native calls on the thread that created the
+        # session. Other threads use their own: see `_size_out`.
         self._len_out = ffi.new("size_t *")
         self._line_out = ffi.new("uint32_t *")
         self._column_out = ffi.new("int32_t *")
 
     def close(self) -> None:
-        """Frees the session and unpins the input.
+        """Closes the session. After this call, all views of the session
+        raise ``ReferenceError``.
 
-        Only the thread that parsed can close: the thread can read the
-        session at any time. The ``ffi.gc`` finalizer can free the session on
-        any thread, because it runs only when no view of the session is left.
+        ``antlr_session_free`` needs exclusive access to the session. When
+        the thread that created the session closes it, and no other thread
+        read it, no read can be in progress: this call frees the session and
+        unpins the input at once. Otherwise, another thread can be in a read
+        of the session. Then the ``ffi.gc`` finalizer frees the session when
+        no view of the session is left.
         """
+        with _SHARE_LOCK:
+            if self._closed:
+                return
+            self._closed = True
+            if self._shared or _get_ident() != self._thread_id:
+                return
         ptr = self._ptr
-        if ptr is None:
-            return
-        if _get_ident() != self._thread_id:
-            raise RuntimeError("a parse tree must be closed by the thread that parsed it")
         self._ptr = None
         self._ffi.release(ptr)
-        self._buffer = None
         self._data = None
         self._text = None
 
     def _check(self) -> None:
-        if self._ptr is None:
+        if self._closed:
+            if self._lexed:
+                raise ReferenceError(
+                    "the token list is closed: use it only in the `with` block of its LexContext"
+                )
             raise ReferenceError(
                 "the parse tree is closed: use it only in the `with` block of its ParseContext"
             )
-        if _get_ident() != self._thread_id:
-            raise ReferenceError("the parse tree belongs to a different thread")
+        if not self._shared and _get_ident() != self._thread_id:
+            self._share()
+
+    def _share(self) -> None:
+        """Records the first read of the session on a thread that did not
+        create it, so that ``close`` does not free the session during the
+        read."""
+        with _SHARE_LOCK:
+            if not self._closed:
+                self._shared = True
+                return
+        self._check()
 
     def _state(self) -> Optional[str]:
-        """Why the session cannot be read, or ``None`` when it can."""
-        if self._ptr is None:
+        """``"closed"`` when the session cannot be read, else ``None``."""
+        try:
+            self._check()
+        except ReferenceError:
             return "closed"
-        if _get_ident() != self._thread_id:
-            return "other thread"
         return None
 
     def _end(self, stop: int) -> int:
@@ -549,11 +702,23 @@ class _Session:
                 data = self._data
                 assert data is not None
                 return data[begin : self._end(stop)].decode("utf-8")
-        text_ptr = self._lib.antlr_token_text_fallback(token, self._len_out)
+        length = self._size_out()
+        text_ptr = self._lib.antlr_token_text_fallback(token, length)
         if not text_ptr:
-            raise RuntimeError("the native parser cannot compute the token text")
-        raw: bytes = self._ffi.unpack(text_ptr, self._len_out[0])
+            raise RuntimeError("the native runtime cannot compute the token text")
+        raw: bytes = self._ffi.unpack(text_ptr, length[0])
         return raw.decode("utf-8")
+
+    def _size_out(self) -> Any:
+        """A ``size_t`` out parameter for a native call on this thread.
+
+        Native calls release the GIL, so the calls of two threads can run at
+        the same time. Thus only the thread that created the session uses
+        the out parameters of the session.
+        """
+        if _get_ident() == self._thread_id:
+            return self._len_out
+        return self._ffi.new("size_t *")
 
 
 def _tree(session: _Session, ptr: Any, parent: Any) -> Tree:
@@ -582,7 +747,10 @@ def _token(session: _Session, ptr: Any) -> Token:
     return token
 
 
+# A generator body starts at the first `next`, which can come after the
+# session is closed. Thus the generators check the session before each read.
 def _children(session: _Session, node: Any) -> Iterator[Tree]:
+    session._check()
     lib = session._lib
     slots = lib.antlr_rule_children(node)
     for index in range(lib.antlr_rule_child_count(node)):
@@ -591,6 +759,7 @@ def _children(session: _Session, node: Any) -> Iterator[Tree]:
 
 
 def _children_by_rule(session: _Session, node: Any, tag: int) -> Iterator[Tree]:
+    session._check()
     lib = session._lib
     slots = lib.antlr_rule_children(node)
     for index in range(lib.antlr_rule_child_count(node)):
@@ -601,6 +770,7 @@ def _children_by_rule(session: _Session, node: Any, tag: int) -> Iterator[Tree]:
 
 
 def _tokens_by_type(session: _Session, node: Any, token_type: int) -> Iterator[Token]:
+    session._check()
     lib = session._lib
     slots = lib.antlr_rule_children(node)
     for index in range(lib.antlr_rule_child_count(node)):
@@ -610,6 +780,13 @@ def _tokens_by_type(session: _Session, node: Any, token_type: int) -> Iterator[T
             symbol = lib.antlr_leaf_symbol(child)
             if lib.antlr_token_type(symbol) == token_type:
                 yield _token(session, symbol)
+
+
+def _list_tokens(session: _Session, indexes: range) -> Iterator[Token]:
+    tokens = session._tokens
+    for index in indexes:
+        session._check()
+        yield _token(session, tokens[index])
 
 
 class Tree:
@@ -753,9 +930,10 @@ class Tree:
     ) -> Union[Tree, Tuple[Tree, ...]]:
         if isinstance(index, slice):
             return self.children[index]
+        # Convert the arguments before the check: `__index__` can run any code.
+        pos = _index(index)
         session = self._session
         session._check()
-        pos = operator.index(index)
         node = self._ptr
         lib = session._lib
         count: int = lib.antlr_rule_child_count(node) if node.node_tag >= _NODE_TAG_FIRST_RULE else 0
@@ -789,6 +967,8 @@ class Tree:
     def child_by_rule(self, rule_index: int, i: int = 0) -> Optional[Tree]:
         """The ``i``-th child rule node of the rule ``rule_index``, or
         ``None``."""
+        tag = _index(rule_index) + _NODE_TAG_FIRST_RULE
+        i = _index(i)
         session = self._session
         session._check()
         if i < 0:
@@ -796,7 +976,6 @@ class Tree:
         node = self._ptr
         if node.node_tag < _NODE_TAG_FIRST_RULE:
             return None
-        tag = rule_index + _NODE_TAG_FIRST_RULE
         lib = session._lib
         slots = lib.antlr_rule_children(node)
         for index in range(lib.antlr_rule_child_count(node)):
@@ -809,12 +988,13 @@ class Tree:
 
     def children_by_rule(self, rule_index: int) -> Iterator[Tree]:
         """The child rule nodes of the rule ``rule_index``."""
+        tag = _index(rule_index) + _NODE_TAG_FIRST_RULE
         session = self._session
         session._check()
         node = self._ptr
         if node.node_tag < _NODE_TAG_FIRST_RULE:
             return iter(())
-        return _children_by_rule(session, node, rule_index + _NODE_TAG_FIRST_RULE)
+        return _children_by_rule(session, node, tag)
 
     def _rule_child(
         self, rule_index: int, _cls: Type[_RuleT], i: int = 0
@@ -822,12 +1002,12 @@ class Tree:
         return cast(Optional[_RuleT], self.child_by_rule(rule_index, i))
 
     def _rule_children(self, rule_index: int, _cls: Type[_RuleT]) -> Tuple[_RuleT, ...]:
+        tag = _index(rule_index) + _NODE_TAG_FIRST_RULE
         session = self._session
         session._check()
         node = self._ptr
         if node.node_tag < _NODE_TAG_FIRST_RULE:
             return ()
-        tag = rule_index + _NODE_TAG_FIRST_RULE
         lib = session._lib
         slots = lib.antlr_rule_children(node)
         count: int = lib.antlr_rule_child_count(node)
@@ -840,6 +1020,8 @@ class Tree:
     def token_by_type(self, token_type: int, i: int = 0) -> Optional[Token]:
         """The token of the ``i``-th terminal child with the type
         ``token_type``, or ``None``."""
+        token_type = _index(token_type)
+        i = _index(i)
         session = self._session
         session._check()
         if i < 0:
@@ -861,6 +1043,7 @@ class Tree:
 
     def tokens_by_type(self, token_type: int) -> Iterator[Token]:
         """The tokens of the terminal children with the type ``token_type``."""
+        token_type = _index(token_type)
         session = self._session
         session._check()
         node = self._ptr
@@ -869,6 +1052,7 @@ class Tree:
         return _tokens_by_type(session, node, token_type)
 
     def _tokens(self, token_type: int) -> Tuple[Token, ...]:
+        token_type = _index(token_type)
         session = self._session
         session._check()
         node = self._ptr
@@ -989,7 +1173,7 @@ class Tree:
         session = self._session
         session._check()
         lib = session._lib
-        length = session._len_out
+        length = session._size_out()
         text_ptr = lib.antlr_node_to_string_tree(session._ptr, self._ptr, length)
         if not text_ptr:
             raise RuntimeError("the native parser cannot format the tree")
@@ -1028,7 +1212,7 @@ class ErrorNode(Tree):
 
 
 class Token:
-    """A token of a parse tree.
+    """A token of a parse tree or a token list.
 
     Two ``Token`` objects are equal when they view the same token.
     """
@@ -1039,7 +1223,7 @@ class Token:
     _ptr: Any
 
     def __init__(self) -> None:
-        raise TypeError("tokens come from a parse tree")
+        raise TypeError("tokens come from a parse tree or a token list")
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Token):
@@ -1130,8 +1314,86 @@ class Token:
     def _location(self) -> Tuple[int, int]:
         session = self._session
         session._check()
-        if not session._lib.antlr_token_location(self._ptr, session._line_out, session._column_out):
-            raise RuntimeError("the native parser cannot compute the token location")
-        line: int = session._line_out[0]
-        column: int = session._column_out[0]
+        # See `_Session._size_out`.
+        if _get_ident() == session._thread_id:
+            line_out, column_out = session._line_out, session._column_out
+        else:
+            ffi = session._ffi
+            line_out, column_out = ffi.new("uint32_t *"), ffi.new("int32_t *")
+        if not session._lib.antlr_token_location(self._ptr, line_out, column_out):
+            raise RuntimeError("the native runtime cannot compute the token location")
+        line: int = line_out[0]
+        column: int = column_out[0]
         return line, column
+
+
+class TokenList(Sequence[Token]):
+    """The tokens of a lex, in input order.
+
+    The list holds the tokens of all channels, up to and including the first
+    token with the type EOF. ``tokens[i].token_index`` is ``i``. The tokens of
+    lexer rules with ``-> skip`` are not in the list.
+
+    The list and its tokens are valid only in the ``with`` block of their
+    ``LexContext``.
+    """
+
+    __slots__ = ("_session",)
+
+    _session: _Session
+
+    def __init__(self) -> None:
+        raise TypeError("token lists come from a LexContext")
+
+    def __repr__(self) -> str:
+        session = self._session
+        state = session._state()
+        if state is not None:
+            return f"<TokenList ({state})>"
+        return f"<TokenList of {session.token_count} tokens>"
+
+    def __len__(self) -> int:
+        session = self._session
+        session._check()
+        return session.token_count
+
+    @overload
+    def __getitem__(self, index: SupportsIndex) -> Token: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> Tuple[Token, ...]: ...
+
+    def __getitem__(self, index: Union[SupportsIndex, slice]) -> Union[Token, Tuple[Token, ...]]:
+        session = self._session
+        count = session.token_count
+        # Convert the arguments before the check: `__index__` can run any code.
+        if isinstance(index, slice):
+            positions = range(*index.indices(count))
+            session._check()
+            tokens = session._tokens
+            return tuple([_token(session, tokens[pos]) for pos in positions])
+        pos = _index(index)
+        session._check()
+        tokens = session._tokens
+        if pos < 0:
+            pos += count
+        if not 0 <= pos < count:
+            raise IndexError("token index out of range")
+        return _token(session, tokens[pos])
+
+    def __iter__(self) -> Iterator[Token]:
+        session = self._session
+        session._check()
+        return _list_tokens(session, range(session.token_count))
+
+    def __reversed__(self) -> Iterator[Token]:
+        session = self._session
+        session._check()
+        return _list_tokens(session, range(session.token_count - 1, -1, -1))
+
+    @property
+    def syntax_errors(self) -> Tuple[SyntaxDiagnostic, ...]:
+        """The syntax errors of the lex that produced the token list."""
+        session = self._session
+        session._check()
+        return session.syntax_errors

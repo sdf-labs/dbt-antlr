@@ -47,11 +47,14 @@ the command-line tool and noticeably shrinks the build-dependency tree.
   `dbt_antlr_runtime::ffi` (`features = ["ffi"]`). C callers can parse an
   input (`antlr_parse`), or lex it with the lexer of the grammar
   (`antlr_lex`).
-- `--python` (`Config::python`) implies `--ffi` and also generates a typed
-  `<name>_parser.py` module for the `dbt_antlr` Python package, with rule and
-  labeled-alternative `Tree` subclasses, typed child/token accessors, and one
-  entry function per rule. `--python-out <dir>` (`Config::python_out_dir`)
-  places `<name>_parser.py` in `<dir>` instead of the output directory.
+- `--python` (`Config::python`) implies `--ffi` and also generates modules
+  for the `dbt_antlr` Python package. For each parser, a typed
+  `<name>_parser.py` module has rule and labeled-alternative `Tree`
+  subclasses, typed child/token accessors, and one entry function per rule.
+  For each lexer, a `<name>_lexer.py` module has the token type, channel,
+  and mode constants, and a `lex` function over `antlr_lex`.
+  `--python-out <dir>` (`Config::python_out_dir`) places the Python modules
+  in `<dir>` instead of the output directory.
 
 A parser grammar needs a `tokenVocab` option, which names its lexer.
 ## Pinned-binary mode

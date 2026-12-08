@@ -9,8 +9,8 @@ links the static library into a CFFI extension module (API mode, ``abi3``):
     library = build.build_staticlib("my-bundle", manifest_path="Cargo.toml")
     build.compile_bundle("my_package._native", library, output_dir="build")
 
-The generated ``<name>_parser.py`` modules import the extension module as
-``._native``, so put them into the same package.
+The generated ``<name>_parser.py`` and ``<name>_lexer.py`` modules import the
+extension module as ``._native``, so put them into the same package.
 
 Building needs ``cffi`` and ``setuptools``. Using the extension module needs
 only ``cffi``.

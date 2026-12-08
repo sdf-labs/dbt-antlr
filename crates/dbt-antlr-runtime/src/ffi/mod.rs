@@ -45,6 +45,11 @@
 //! C callers look up each grammar by the name that `export_grammars!` gives it
 //! (see [`antlr_grammar_lookup`]).
 //!
+//! We recommend the `deep-recursion` feature for all bundles. Without it,
+//! deeply nested input can overflow the thread stack and stop the process.
+//! With it, a parse that goes above the nesting limit ends with
+//! `ANTLR_STATUS_FATAL`.
+//!
 //! # Thread safety
 //!
 //! All C entry points are safe to call from multiple threads under these

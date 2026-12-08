@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
 //! Tests for `--python` / `--python-out` (`Config::python`,
-//! `Config::python_out_dir`): the typed `<name>_parser.py` module for the
-//! `dbt_antlr` Python package and its implied `<parser>_ffi.rs` descriptor.
+//! `Config::python_out_dir`): the typed `<name>_parser.py` module and the
+//! `<name>_lexer.py` module for the `dbt_antlr` Python package, and the
+//! implied `<parser>_ffi.rs` descriptor.
 
 mod common;
 
@@ -72,10 +73,21 @@ impl Drop for ScratchGrammar {
     }
 }
 
+fn python_file_names(output: &EmittedOutput) -> Vec<&str> {
+    output
+        .python_files
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect()
+}
+
 #[test]
 fn csv_python_typed_trees() {
     let output = emit(&grammars_dir().join("CSV.g4"), false, true).expect("emission succeeds");
-    assert_eq!(output.python_files.len(), 1);
+    assert_eq!(
+        python_file_names(&output),
+        ["csv_lexer.py", "csv_parser.py"]
+    );
     insta::assert_snapshot!(
         "csv_python",
         unstamped(file(&output.python_files, "csv_parser.py"), "CSV.g4")
@@ -83,9 +95,77 @@ fn csv_python_typed_trees() {
 }
 
 #[test]
+fn combined_grammar_python_lexer_module() {
+    let output = emit(&grammars_dir().join("CSV.g4"), false, true).expect("emission succeeds");
+    insta::assert_snapshot!(
+        "csv_lexer_python",
+        unstamped(file(&output.python_files, "csv_lexer.py"), "CSV.g4")
+    );
+}
+
+#[test]
+fn lexer_grammar_python_lexer_module_has_channels_and_modes() {
+    let scratch = ScratchGrammar::new(
+        "lexer-modes",
+        "ModesLexer.g4",
+        "lexer grammar ModesLexer;\n\
+         channels { COMMENTS, None }\n\
+         A : 'a' -> channel(COMMENTS) ;\n\
+         B : 'b' -> channel(None) ;\n\
+         OPEN : '\"' -> pushMode(QUOTED) ;\n\
+         True : 't' -> pushMode(with) ;\n\
+         mode QUOTED;\n\
+         CLOSE : '\"' -> popMode ;\n\
+         mode with;\n\
+         END : 'e' -> popMode ;\n",
+    );
+    let output = emit(&scratch.path, false, true).expect("emission succeeds");
+    assert_eq!(
+        python_file_names(&output),
+        ["modes_lexer.py"],
+        "a lexer grammar has no parser module"
+    );
+    assert!(
+        output
+            .files
+            .iter()
+            .all(|file| !file.name.ends_with("_ffi.rs")),
+        "a lexer grammar has no FFI descriptor"
+    );
+    insta::assert_snapshot!(
+        "modes_lexer_python",
+        unstamped(
+            file(&output.python_files, "modes_lexer.py"),
+            "ModesLexer.g4"
+        )
+    );
+}
+
+#[test]
+fn duplicate_python_lexer_names_are_unsupported() {
+    let scratch = ScratchGrammar::new(
+        "lexer-duplicates",
+        "Clash.g4",
+        "lexer grammar Clash;\nA : 'a' -> pushMode(lex) ;\nmode lex;\nB : 'b' ;\n",
+    );
+    let error = emit(&scratch.path, false, true).expect_err("emission fails");
+    assert!(
+        matches!(
+            &error,
+            EmitError::Unsupported(message)
+                if message == "the Python module of Clash defines lex twice"
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn labels_python_typed_trees() {
     let output = emit(&grammars_dir().join("Labels.g4"), false, true).expect("emission succeeds");
-    assert_eq!(output.python_files.len(), 1);
+    assert_eq!(
+        python_file_names(&output),
+        ["labels_lexer.py", "labels_parser.py"]
+    );
     assert!(
         output
             .files
@@ -104,6 +184,11 @@ fn split_grammar_python_uses_the_token_vocab_lexer() {
     let grammar =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-grammar/SplitParser.g4");
     let output = emit(&grammar, false, true).expect("emission succeeds");
+    assert_eq!(
+        python_file_names(&output),
+        ["split_parser.py"],
+        "the lexer module comes from the lexer grammar"
+    );
     insta::assert_snapshot!(
         "split_python",
         unstamped(
@@ -111,6 +196,17 @@ fn split_grammar_python_uses_the_token_vocab_lexer() {
             "SplitParser.g4"
         )
     );
+}
+
+#[test]
+fn split_grammar_python_lexer_module_uses_the_name_of_the_parser_module() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/split-grammar");
+    let lexer = emit(&fixtures.join("SplitLexer.g4"), false, true).expect("emission succeeds");
+    assert_eq!(python_file_names(&lexer), ["split_lexer.py"]);
+    let parser = emit(&fixtures.join("SplitParser.g4"), false, true).expect("emission succeeds");
+    let lookup = ".grammar(\n    \"split\",";
+    assert!(file(&lexer.python_files, "split_lexer.py").contains(lookup));
+    assert!(file(&parser.python_files, "split_parser.py").contains(lookup));
 }
 
 #[test]
@@ -147,7 +243,7 @@ fn ffi_and_python_together_emit_ffi_descriptor_once() {
         .filter(|file| file.name == "csvparser_ffi.rs")
         .count();
     assert_eq!(ffi_count, 1);
-    assert_eq!(output.python_files.len(), 1);
+    assert_eq!(output.python_files.len(), 2);
 }
 
 #[test]
@@ -195,5 +291,7 @@ fn config_writes_python_modules_into_the_python_out_dir() {
         .expect("generation succeeds");
     assert!(written.contains(&out_dir.join("csvparser_ffi.rs")));
     assert!(written.contains(&python_dir.join("csv_parser.py")));
+    assert!(written.contains(&python_dir.join("csv_lexer.py")));
     assert!(!out_dir.join("csv_parser.py").exists());
+    assert!(!out_dir.join("csv_lexer.py").exists());
 }

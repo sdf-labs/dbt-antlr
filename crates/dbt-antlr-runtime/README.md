@@ -52,7 +52,9 @@ runtime dependency or generate the parser again.
 
 - `ffi` — a C ABI over parse trees and token lists (`src/ffi/`,
   `include/antlr.h`), for shared libraries and bindings in other languages.
-  Generate the grammar descriptions with `dbt-antlr-codegen --ffi`.
+  Generate the grammar descriptions with `dbt-antlr-codegen --ffi`. We
+  recommend `deep-recursion` for all `ffi` builds: a stack overflow stops the
+  process of the foreign-language host.
 - `deep-recursion` — enable parsing of deeply nested input. Automatically grows
   the thread stack at 1 MiB incremental segments to accommodate deeply nested
   grammatical constructs, up to 64 segments, at which point parsing fails with a

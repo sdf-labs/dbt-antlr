@@ -27,8 +27,10 @@ use crate::emission::lexer_factory::build_lexer_file_context;
 use crate::emission::listener_factory::build_tree_walk_file_contexts;
 use crate::emission::model::StaticLexerTablesModel;
 use crate::emission::parser_factory::build_parser_file_context;
-use crate::emission::python_factory::build_python_file_context;
-use crate::emission::template::{render_ffi_template, render_python_template, render_template};
+use crate::emission::python_factory::{build_python_file_context, build_python_lexer_file_context};
+use crate::emission::template::{
+    render_ffi_template, render_python_lexer_template, render_python_template, render_template,
+};
 use crate::error::Diagnostic;
 use crate::grammar::compiler::{self, Compilation};
 use crate::grammar::loader::LoadOptions;
@@ -145,9 +147,9 @@ pub struct EmittedOutput {
     /// Rendered stdout reports of the selected passes (`--dump-dfas` and
     /// `--profile-decisions`).
     pub reports: Vec<String>,
-    /// Generated Python modules (`<name>_parser.py`) when
-    /// [`EmitOptions::python`] is set. The `<parser>_ffi.rs` files that the
-    /// modules need are in [`files`](Self::files).
+    /// Generated Python modules (`<name>_lexer.py` and `<name>_parser.py`)
+    /// when [`EmitOptions::python`] is set. The `<parser>_ffi.rs` files that
+    /// the modules need are in [`files`](Self::files).
     pub python_files: Vec<EmittedFile>,
 }
 
@@ -193,12 +195,14 @@ impl EmitOptions {
         self
     }
 
-    /// Selects one typed `<name>_parser.py` module for each parser, for the
-    /// `dbt_antlr` Python package. Default: `false`.
+    /// Selects one typed `<name>_parser.py` module for each parser and one
+    /// `<name>_lexer.py` module for each lexer, for the `dbt_antlr` Python
+    /// package. Default: `false`.
     ///
-    /// `<name>` is the lowercase parser name without its `Parser` suffix. The
-    /// modules are in [`EmittedOutput::python_files`]. This option also
-    /// selects the `<parser>_ffi.rs` files, because the modules need them.
+    /// `<name>` is the lowercase parser name without its `Parser` suffix, or
+    /// the lowercase lexer name without its `Lexer` suffix. The modules are
+    /// in [`EmittedOutput::python_files`]. This option also selects the
+    /// `<parser>_ffi.rs` files, because the modules need them.
     pub const fn python(&mut self, enabled: bool) -> &mut Self {
         self.python = enabled;
         self
@@ -282,6 +286,15 @@ fn render_recognizer_files(
             let content = render_template(&minijinja::Value::from_serialize(&context))?;
             let name = format!("{}.rs", compiled.semantic.unit.name.to_lowercase());
             files.push(EmittedFile { name, content });
+            if options.python {
+                let python = build_python_lexer_file_context(compiled, &grammar_file_name)?;
+                python_files.push(EmittedFile {
+                    name: format!("{}_lexer.py", python.bundle_name),
+                    content: render_python_lexer_template(&minijinja::Value::from_serialize(
+                        &python,
+                    ))?,
+                });
+            }
         }
         if let Some(parser_id) = root.parser {
             let compiled = &compilation.parsers[&parser_id];
