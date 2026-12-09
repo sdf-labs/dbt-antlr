@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.15.0...dbt-antlr-runtime-v0.16.0) - 2026-12-09
+
+### Added
+
+- *(python,codegen)* element labels as properties of typed contexts ([#181](https://github.com/sdf-labs/dbt-antlr/pull/181))
+- *(runtime,codegen)* [**breaking**] element labels in the C ABI, zero-copy ([#180](https://github.com/sdf-labs/dbt-antlr/pull/180))
+- *(python,codegen)* token lists over `antlr_lex` with generated `<name>_lexer.py` modules ([#175](https://github.com/sdf-labs/dbt-antlr/pull/175))
+- *(python,codegen)* CPython bindings with typed parse-tree generation (--python) ([#149](https://github.com/sdf-labs/dbt-antlr/pull/149))
+
+### Fixed
+
+- *(codegen)* keep labels on the wildcard (`t=.`, `xs+=.`) ([#183](https://github.com/sdf-labs/dbt-antlr/pull/183))
+- *(runtime,codegen)* [**breaking**] keep list labels in arena lists, not in heap `Vec`s ([#178](https://github.com/sdf-labs/dbt-antlr/pull/178))
+
+### Other
+
+- *(runtime)* [**breaking**] remove the `recursion-limit` feature ([#174](https://github.com/sdf-labs/dbt-antlr/pull/174))
+- *(runtime,codegen)* [**breaking**] re-enter guarded rules on a grown thread stack, up to a nesting limit; rename feature `stacker` to `deep-recursion` ([#171](https://github.com/sdf-labs/dbt-antlr/pull/171))
+- *(codegen,runtime)* elide stacker guards with bounded unguarded stride (K=3) ([#170](https://github.com/sdf-labs/dbt-antlr/pull/170))
+- *(runtime)* eliminate code bloat when feature=stacker is enabled ([#169](https://github.com/sdf-labs/dbt-antlr/pull/169))
+- share one `Transition::match_set` across runtime and codegen ([#167](https://github.com/sdf-labs/dbt-antlr/pull/167))
+
 ## [0.15.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.14.0...dbt-antlr-runtime-v0.15.0) - 2026-12-03
 
 ### Added
