@@ -1325,11 +1325,11 @@ impl RuleWalk<'_, '_> {
         });
     }
 
-    /// Adds the decls of the label of a token op (`MatchToken`, `MatchSet`,
-    /// `Wildcard`) and returns the op labels and the name of a `+=` list.
-    /// An `x=` label assigns the field `x`. An `xs+=` label assigns the
-    /// implicit field that `implicit` names, and
-    /// [`Self::add_to_token_list`] adds the list.
+    /// Adds the `TokenDecl` that a token op (`MatchToken`, `MatchSet`,
+    /// `Wildcard`) assigns. Returns the op labels and the name of a `+=` list.
+    /// `x=` assigns `x` and records it as an element label. `xs+=` assigns
+    /// the implicit field that `implicit` names, and
+    /// [`Self::add_to_token_list`] adds the list decl.
     fn token_label(
         &mut self,
         element: &Element,

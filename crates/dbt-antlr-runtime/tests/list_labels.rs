@@ -136,6 +136,29 @@ fn list_labels_hold_the_labeled_elements() {
     });
 }
 
+/// The texts of the labels `one` and `many` of `wilds`.
+fn wilds(input: &str) -> (Option<String>, Vec<String>) {
+    Arena::with(|arena| {
+        let lexer = ListLabelsLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(input));
+        let mut parser = ListLabelsParser::new(arena, CommonTokenStream::new(lexer));
+        let wilds = parser.wilds().expect("parse");
+        let one = wilds.one.map(|token| token.get_text().to_owned());
+        let many = wilds.many.iter().map(|token| token.get_text().to_owned());
+        (one, many.collect())
+    })
+}
+
+#[test]
+fn quantified_wildcards_hold_the_matched_tokens() {
+    assert_eq!(wilds(""), (None, vec![]));
+    assert_eq!(wilds("x"), (Some("x".to_owned()), vec![]));
+    assert_eq!(wilds("["), (Some("[".to_owned()), vec![]));
+    assert_eq!(
+        wilds("[ a , ;"),
+        (None, vec!["a".to_owned(), ",".to_owned(), ";".to_owned()])
+    );
+}
+
 fn parse_once() -> usize {
     Arena::with(|arena| {
         let lexer = ListLabelsLexer::<_, CommonTokenFactory>::new(arena, InputStream::new(INPUT));
