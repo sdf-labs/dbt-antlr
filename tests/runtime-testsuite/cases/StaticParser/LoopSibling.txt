@@ -1,0 +1,93 @@
+[notes]
+Loop sibling invocation witness (LoopSibling.g4): new invocations after a loop exit parse like the adaptive parser.
+--static-dfa-only: guarded/conflict escape states in expr/cond/prec loops (G4S192) exit/guess statically instead of falling back to full LL.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LoopSibling.g4
+
+[start]
+start
+
+[flags]
+printTree
+
+[input]
+a - - a ;
+
+[output]
+(start (expr a) (expr - (expr - (expr a))) ; <EOF>)
+
+[output.static-dfa-only]
+(start (expr a) (expr - (expr - (expr a))) ; <EOF>)
+
+[input]
+- a - - a ;
+
+[output]
+(start (expr - (expr a)) (expr - (expr - (expr a))) ; <EOF>)
+
+[output.static-dfa-only]
+(start (expr - (expr a)) (expr - (expr - (expr a))) ; <EOF>)
+
+[input]
+a - - a - - ;
+
+[output]
+(start (expr (expr a) - (expr - (expr a))) - - ; <EOF>)
+
+[output.static-dfa-only]
+(start (expr a) (expr - (expr - (expr a))) - - ;)
+
+[errors.static-dfa-only]
+line 1:8 mismatched input '-' expecting ';'
+
+[input]
+with pair a - pair - a a
+
+[output]
+(start with (term pair (term a) (term - (term pair (term - (term a)) (term a)))) <EOF>)
+
+[output.static-dfa-only]
+(start with (term pair (term a) (term - (term pair (term - (term a)) (term a)))) <EOF>)
+
+[input]
+if a ? a - a
+
+[output]
+(start if (cond (cond a) ? (cond a) - a) <EOF>)
+
+[output.static-dfa-only]
+(start if (cond (cond a) ? (cond a) - a) <EOF>)
+
+[input]
+if a ? a - a - a
+
+[output]
+(start if (cond (cond a) ? (cond (cond a) - (cond a)) - a) <EOF>)
+
+[output.static-dfa-only]
+(start if (cond (cond (cond a) ? (cond a) - a) - (cond a)) <EOF>)
+
+[input]
+opt a ? a - a - a !
+
+[output]
+(start opt (tail (tail a) ? (tail a) - a - a !) <EOF>)
+
+[output.static-dfa-only]
+(start opt (tail (tail a) ? (tail a) - a - a !) <EOF>)
+
+[input]
+prec a * a + a : a
+
+[output]
+(start prec (prec (prec (prec a) * (prec a)) + (prec a) : a) <EOF>)
+
+[output.static-dfa-only]
+(start prec (prec (prec a) * (prec (prec a) + (prec a))) : a)
+
+[errors.static-dfa-only]
+line 1:15 mismatched input ':' expecting <EOF>

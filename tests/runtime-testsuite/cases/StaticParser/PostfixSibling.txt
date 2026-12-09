@@ -1,0 +1,99 @@
+[notes]
+Postfix sibling invocation witness (PostfixSibling.g4): new invocations after a skipped optional postfix parse like the adaptive parser.
+--static-dfa-only: guarded/conflict escape states in r/c optional postfixes (G4S192) skip/guess statically instead of falling back to full LL.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/PostfixSibling.g4
+
+[start]
+start
+
+[flags]
+printTree
+
+[input]
+A - B ;
+
+[output]
+(start (r A) (r - B) ; <EOF>)
+
+[output.static-dfa-only]
+(start (r A) (r - B) ; <EOF>)
+
+[input]
+A - B - B ;
+
+[output]
+(start (r A (y - B)) (r - B) ; <EOF>)
+
+[output.static-dfa-only]
+(start (r A (y - B)) (r - B) ; <EOF>)
+
+[input]
+( A - B - B )
+
+[output]
+(start ( (r A (y - B)) (r - B) ) <EOF>)
+
+[output.static-dfa-only]
+(start ( (r A) (r - B) (r - B) ) <EOF>)
+
+[input]
+with [ A - B ] X
+
+[output]
+(start with (q [ (q A) (q - B) ] X) <EOF>)
+
+[output.static-dfa-only]
+(start with (q [ (q A) (q - B) ] X) <EOF>)
+
+[input]
+with [ A - B A ] X
+
+[output]
+(start with (q [ (q A (z - B)) (q A) ] X) <EOF>)
+
+[output.static-dfa-only]
+(start with (q [ (q A (z - B)) (q A) ] X) <EOF>)
+
+[input]
+cont A - B C !
+
+[output]
+(start cont (c A (c - B) C !) <EOF>)
+
+[output.static-dfa-only]
+(start cont (c A (w - B)) C !)
+
+[errors.static-dfa-only]
+line 1:11 mismatched input 'C' expecting <EOF>
+
+[input]
+cont A - B
+
+[output]
+(start cont (c A (w - B)) <EOF>)
+
+[output.static-dfa-only]
+(start cont (c A (w - B)) <EOF>)
+
+[input]
+mid A - B A - B A - B !
+
+[output]
+(start mid (m A (v - B) (m A) - B (m A (v - B)) !) <EOF>)
+
+[output.static-dfa-only]
+(start mid (m A (v - B) (m A) - B (m A (v - B)) !) <EOF>)
+
+[input]
+mid A - B A - B !
+
+[output]
+(start mid (m A (v - B) (m A) - B !) <EOF>)
+
+[output.static-dfa-only]
+(start mid (m A (v - B) (m A) - B !) <EOF>)

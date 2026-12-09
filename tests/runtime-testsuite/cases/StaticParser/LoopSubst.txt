@@ -1,0 +1,68 @@
+[notes]
+Loop substitution witness (LoopSubst.g4): operators after a lambda body extend the body.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LoopSubst.g4
+
+[start]
+start
+
+[flags]
+printTree
+
+[input]
+x -> a + b
+
+[output]
+(start (expr (operand x -> (expr (expr (operand a)) + (expr (operand b))))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand x -> (expr (expr (operand a)) + (expr (operand b))))) <EOF>)
+
+[input]
+x -> a * b + c
+
+[output]
+(start (expr (operand x -> (expr (expr (expr (operand a)) * (expr (operand b))) + (expr (operand c))))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand x -> (expr (expr (expr (operand a)) * (expr (operand b))) + (expr (operand c))))) <EOF>)
+
+[input]
+x -> y -> a - b
+
+[output]
+(start (expr (operand x -> (expr (operand y -> (expr (expr (operand a)) - (expr (operand b))))))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand x -> (expr (operand y -> (expr (expr (operand a)) - (expr (operand b))))))) <EOF>)
+
+[input]
+( x -> a ) + b
+
+[output]
+(start (expr (expr (operand ( (expr (operand x -> (expr (operand a)))) ))) + (expr (operand b))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand ( (expr (operand x -> (expr (operand a)))) ))) + (expr (operand b))) <EOF>)
+
+[input]
+f ( x -> a + b , c ) * d
+
+[output]
+(start (expr (expr (operand f ( (expr (operand x -> (expr (expr (operand a)) + (expr (operand b))))) , (expr (operand c)) ))) * (expr (operand d))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand f ( (expr (operand x -> (expr (expr (operand a)) + (expr (operand b))))) , (expr (operand c)) ))) * (expr (operand d))) <EOF>)
+
+[input]
+- x -> a || b << c
+
+[output]
+(start (expr - (expr (operand x -> (expr (expr (expr (operand a)) || (expr (operand b))) << (expr (operand c)))))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr - (expr (operand x -> (expr (expr (expr (operand a)) || (expr (operand b))) << (expr (operand c)))))) <EOF>)
