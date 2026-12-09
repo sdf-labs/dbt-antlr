@@ -1,0 +1,41 @@
+[notes]
+StaticDFA.g4 `starLoop` rule: non-LL(1) star loop enter/exit decisions (k=2).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4
+
+[start]
+starLoop
+
+[flags]
+printTree
+
+[input]
+a c
+
+[output]
+(starLoop a c)
+
+[output.static-dfa-only]
+(starLoop a c)
+
+[input]
+a b a c
+
+[output]
+(starLoop a b a c)
+
+[output.static-dfa-only]
+(starLoop a b a c)
+
+[input]
+a b a b a c
+
+[output]
+(starLoop a b a b a c)
+
+[output.static-dfa-only]
+(starLoop a b a b a c)

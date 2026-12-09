@@ -1,0 +1,222 @@
+[notes]
+InlineAlias.g4: inline postfix alias `AS` colliding with `CAST (... AS type)` and `CREATE VIEW ... AS SELECT`, plus `ROWS BETWEEN ... AND ...`.
+--static-dfa-only: guarded states exit when CAST is on the stack without full-LL fallback (G4S192), so AND following `=` or a second AND inside CAST diverges from full LL.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/InlineAlias.g4
+
+[start]
+stmt
+
+[flags]
+printTree
+
+[input]
+SELECT x AS a , y = z AS b FROM t
+
+[output]
+(stmt (query SELECT (expr (expr x) AS (alias a)) , (expr (expr y) = (expr (expr z) AS (alias b))) FROM t) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr (expr x) AS (alias a)) , (expr (expr y) = (expr (expr z) AS (alias b))) FROM t) <EOF>)
+
+[input]
+SELECT x AS INT64
+
+[output]
+(stmt (query SELECT (expr (expr x) AS (alias INT64))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr (expr x) AS (alias INT64))) <EOF>)
+
+[input]
+SELECT ( x AS INT64 )
+
+[output]
+(stmt (query SELECT (expr ( (expr (expr x) AS (alias INT64)) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr ( (expr (expr x) AS (alias INT64)) ))) <EOF>)
+
+[input]
+SELECT CAST ( x AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr x) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr x) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( x = y AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr x) = (expr y)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr x) = (expr y)) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( x = y AS a AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr x) = (expr (expr y) AS (alias a))) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr x) = (expr (expr y) AS (alias a))) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( x = y = z AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr (expr x) = (expr y)) = (expr z)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr (expr x) = (expr y)) = (expr z)) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( x = y AND z AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr (expr x) = (expr y)) AND (expr z)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr (expr x) = (expr y)) AND (expr z)) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( x AS y AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr x) AS (alias y)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr x) AS (alias y)) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( ( x AS inner ) AS INT64 ) AS outer
+
+[output]
+(stmt (query SELECT (expr (expr CAST ( (expr ( (expr (expr x) AS (alias inner)) )) AS (type INT64) )) AS (alias outer))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr (expr CAST ( (expr ( (expr (expr x) AS (alias inner)) )) AS (type INT64) )) AS (alias outer))) <EOF>)
+
+[input]
+SELECT CAST ( CAST ( x AS t ) AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr CAST ( (expr x) AS (type t) )) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr CAST ( (expr x) AS (type t) )) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( a AND b AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr a) AND (expr b)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr (expr a) AND (expr b)) AS (type INT64) ))) <EOF>)
+
+[input]
+SELECT CAST ( a AND b = c AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr a) AND (expr (expr b) = (expr c))) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr a) AND b = c AS INT64 ))) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 mismatched input 'AND' expecting 'AS'
+
+[input]
+SELECT CAST ( a AND b = c AS INT64 ) AS d
+
+[output]
+(stmt (query SELECT (expr (expr CAST ( (expr (expr a) AND (expr (expr b) = (expr c))) AS (type INT64) )) AS (alias d))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr a) AND b = c AS INT64 ) AS d)) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 mismatched input 'AND' expecting 'AS'
+
+[input]
+SELECT CAST ( a AND b = c AND d AS INT64 )
+
+[output]
+(stmt (query SELECT (expr CAST ( (expr (expr (expr a) AND (expr (expr b) = (expr c))) AND (expr d)) AS (type INT64) ))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr CAST ( (expr a) AND b = c AND d AS INT64 ))) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 mismatched input 'AND' expecting 'AS'
+
+[input]
+SELECT ( CAST ( a AS t ) AND b ) AS c
+
+[output]
+(stmt (query SELECT (expr (expr ( (expr (expr CAST ( (expr a) AS (type t) )) AND (expr b)) )) AS (alias c))) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr (expr ( (expr (expr CAST ( (expr a) AS (type t) )) AND (expr b)) )) AS (alias c))) <EOF>)
+
+[input]
+SELECT a ROWS BETWEEN x AND y
+
+[output]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr x) AND (expr y)) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr x) AND (expr y)) <EOF>)
+
+[input]
+SELECT a ROWS BETWEEN CAST ( x AS INT64 ) AND y
+
+[output]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr CAST ( (expr x) AS (type INT64) )) AND (expr y)) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr CAST ( (expr x) AS (type INT64) )) AND (expr y)) <EOF>)
+
+[input]
+SELECT a ROWS BETWEEN x AS b AND y
+
+[output]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr (expr x) AS (alias b)) AND (expr y)) <EOF>)
+
+[output.static-dfa-only]
+(stmt (query SELECT (expr a) ROWS BETWEEN (expr (expr x) AS (alias b)) AND (expr y)) <EOF>)
+
+[input]
+CREATE VIEW v ORDER BY d AS SELECT x FROM t
+
+[output]
+(stmt CREATE VIEW v ORDER BY (expr d) AS (query SELECT (expr x) FROM t) <EOF>)
+
+[output.static-dfa-only]
+(stmt CREATE VIEW v ORDER BY (expr d) AS (query SELECT (expr x) FROM t) <EOF>)
+
+[input]
+CREATE VIEW v ORDER BY d AS a , e AS SELECT x
+
+[output]
+(stmt CREATE VIEW v ORDER BY (expr (expr d) AS (alias a)) , (expr e) AS (query SELECT (expr x)) <EOF>)
+
+[output.static-dfa-only]
+(stmt CREATE VIEW v ORDER BY (expr (expr d) AS (alias a)) , (expr e) AS (query SELECT (expr x)) <EOF>)
+
+[input]
+CREATE VIEW v ORDER BY CAST ( d AS t ) AS SELECT x
+
+[output]
+(stmt CREATE VIEW v ORDER BY (expr CAST ( (expr d) AS (type t) )) AS (query SELECT (expr x)) <EOF>)
+
+[output.static-dfa-only]
+(stmt CREATE VIEW v ORDER BY (expr CAST ( (expr d) AS (type t) )) AS (query SELECT (expr x)) <EOF>)

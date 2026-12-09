@@ -1,0 +1,175 @@
+[notes]
+GuardExpr.g4: guarded takes and skips inside/outside assignment targets, at the 16-token lookahead frontier, and ambiguous/wrong-skip cases.
+--static-dfa-only: guarded states skip when the assignment target is on the stack without full-LL fallback (G4S192), so ambiguous `set a = b = c ;` skips and `set a = ( b ) = c = d ;` reports a syntax error at the second `=`; error recovery also omits err_handler.sync on invalid `set = a ;` / `set a ;`.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/GuardExpr.g4
+
+[start]
+prog
+
+[flags]
+printTree
+
+[input]
+set a = b ;
+
+[output]
+(prog (stmt set (expr (value a)) = (expr (value b)) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) = (expr (value b)) ;) <EOF>)
+
+[input]
+set x = ( a = b ) ;
+
+[output]
+(prog (stmt set (expr (value x)) = (expr (value ( (expr (value a) (pred = (value b))) ))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value x)) = (expr (value ( (expr (value a) (pred = (value b))) ))) ;) <EOF>)
+
+[input]
+set a = NOT b = c ;
+
+[output]
+(prog (stmt set (expr (value a)) = (expr NOT (expr (value b) (pred = (value c)))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) = (expr NOT (expr (value b) (pred = (value c)))) ;) <EOF>)
+
+[input]
+set a = b = c ;
+
+[output]
+(prog (stmt set (expr (value a) (pred = (value b))) = (expr (value c)) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) = (expr (value b) (pred = (value c))) ;) <EOF>)
+
+[input]
+set a = ( b AND NOT ( NOT c < ( d AND NOT e IN ( f ) ) ) ) ;
+
+[output]
+(prog (stmt set (expr (value a)) = (expr (value ( (expr (expr (value b)) AND (expr NOT (expr (value ( (expr NOT (expr (value c) (pred < (value ( (expr (expr (value d)) AND (expr NOT (expr (value e) (pred IN ( (expr (value f)) ))))) ))))) ))))) ))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) = (expr (value ( (expr (expr (value b)) AND (expr NOT (expr (value ( (expr NOT (expr (value c) (pred < (value ( (expr (expr (value d)) AND (expr NOT (expr (value e) (pred IN ( (expr (value f)) ))))) ))))) ))))) ))) ;) <EOF>)
+
+[input]
+set a = ( b ) = c = d ;
+
+[output]
+(prog (stmt set (expr (value a) (pred = (value ( (expr (value b)) )))) = (expr (value c) (pred = (value d))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) = (expr (value ( (expr (value b)) )) (pred = (value c))) =) (stmt (expr (value d)) ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:18 mismatched input '=' expecting ';'
+
+[input]
+a = b ;
+
+[output]
+(prog (stmt (expr (value a) (pred = (value b))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (value a) (pred = (value b))) ;) <EOF>)
+
+[input]
+a = b AND c = d ;
+
+[output]
+(prog (stmt (expr (expr (value a) (pred = (value b))) AND (expr (value c) (pred = (value d)))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (expr (value a) (pred = (value b))) AND (expr (value c) (pred = (value d)))) ;) <EOF>)
+
+[input]
+a IN ( b ) ;
+
+[output]
+(prog (stmt (expr (value a) (pred IN ( (expr (value b)) ))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (value a) (pred IN ( (expr (value b)) ))) ;) <EOF>)
+
+[input]
+( a = b ) ;
+
+[output]
+(prog (stmt (expr (value ( (expr (value a) (pred = (value b))) ))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (value ( (expr (value a) (pred = (value b))) ))) ;) <EOF>)
+
+[input]
+NOT a = b ;
+
+[output]
+(prog (stmt (expr NOT (expr (value a) (pred = (value b)))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr NOT (expr (value a) (pred = (value b)))) ;) <EOF>)
+
+[input]
+a < b OR c > d ;
+
+[output]
+(prog (stmt (expr (expr (value a) (pred < (value b))) OR (expr (value c) (pred > (value d)))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (expr (value a) (pred < (value b))) OR (expr (value c) (pred > (value d)))) ;) <EOF>)
+
+[input]
+set = a ;
+
+[output]
+(prog (stmt set (expr = (value a)) ;) <EOF>)
+
+[errors]
+line 1:4 extraneous input '=' expecting {'NOT', '(', ID, INT}
+line 1:8 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
+
+[output.static-dfa-only]
+(prog (stmt set expr = (expr (value a)) ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:4 no viable alternative at input '='
+
+[input]
+set a ;
+
+[output]
+(prog (stmt set (expr (value a)) ;) <EOF>)
+
+[errors]
+line 1:6 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
+
+[output.static-dfa-only]
+(prog (stmt set (expr (value a)) ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input ';' expecting '='
+
+[input]
+a ;
+
+[output]
+(prog (stmt (expr (value a)) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (value a)) ;) <EOF>)
+
+[input]
+a = ( b AND NOT ( NOT c < ( d AND NOT e IN ( f ) ) ) ) ;
+
+[output]
+(prog (stmt (expr (value a) (pred = (value ( (expr (expr (value b)) AND (expr NOT (expr (value ( (expr NOT (expr (value c) (pred < (value ( (expr (expr (value d)) AND (expr NOT (expr (value e) (pred IN ( (expr (value f)) ))))) ))))) ))))) )))) ;) <EOF>)
+
+[output.static-dfa-only]
+(prog (stmt (expr (value a) (pred = (value ( (expr (expr (value b)) AND (expr NOT (expr (value ( (expr NOT (expr (value c) (pred < (value ( (expr (expr (value d)) AND (expr NOT (expr (value e) (pred IN ( (expr (value f)) ))))) ))))) ))))) )))) ;) <EOF>)

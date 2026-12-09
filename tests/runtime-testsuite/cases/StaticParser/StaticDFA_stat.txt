@@ -1,0 +1,56 @@
+[notes]
+StaticDFA.g4 `stat` rule: LL(2)/LL(3) keyword-pair alternatives and NoViableAlt error on invalid input.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4
+
+[start]
+stat
+
+[flags]
+printTree
+
+[input]
+create table foo
+
+[output]
+(stat create table foo)
+
+[output.static-dfa-only]
+(stat create table foo)
+
+[input]
+create view foo
+
+[output]
+(stat create view foo)
+
+[output.static-dfa-only]
+(stat create view foo)
+
+[input]
+drop table foo
+
+[output]
+(stat drop table foo)
+
+[output.static-dfa-only]
+(stat drop table foo)
+
+[input]
+create foo
+
+[output]
+(stat create foo)
+
+[errors]
+line 1:7 no viable alternative at input 'createfoo'
+
+[output.static-dfa-only]
+(stat create foo)
+
+[errors.static-dfa-only]
+line 1:7 no viable alternative at input 'createfoo'

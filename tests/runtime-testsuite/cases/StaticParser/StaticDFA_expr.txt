@@ -1,0 +1,65 @@
+[notes]
+StaticDFA.g4 `expr` rule: LL(*) cyclic DFA over dotted names and error reporting on trailing dot.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4
+
+[start]
+expr
+
+[flags]
+printTree
+
+[input]
+aa.bb.cc.dd()
+
+[output]
+(expr (name aa . bb . cc . dd) ( ))
+
+[output.static-dfa-only]
+(expr (name aa . bb . cc . dd) ( ))
+
+[input]
+aa.bb.cc.dd
+
+[output]
+(expr (name aa . bb . cc . dd))
+
+[output.static-dfa-only]
+(expr (name aa . bb . cc . dd))
+
+[input]
+aa()
+
+[output]
+(expr (name aa) ( ))
+
+[output.static-dfa-only]
+(expr (name aa) ( ))
+
+[input]
+aa
+
+[output]
+(expr (name aa))
+
+[output.static-dfa-only]
+(expr (name aa))
+
+[input]
+aa.bb.
+
+[output]
+(expr aa . bb .)
+
+[errors]
+line 1:6 no viable alternative at input 'aa.bb.'
+
+[output.static-dfa-only]
+(expr aa . bb .)
+
+[errors.static-dfa-only]
+line 1:6 no viable alternative at input 'aa.bb.'

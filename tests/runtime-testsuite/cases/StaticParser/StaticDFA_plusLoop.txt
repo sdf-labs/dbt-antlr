@@ -1,0 +1,32 @@
+[notes]
+StaticDFA.g4 `plusLoop` rule: non-LL(1) plus loop enter/exit decisions (k=2).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4
+
+[start]
+plusLoop
+
+[flags]
+printTree
+
+[input]
+a b a c
+
+[output]
+(plusLoop a b a c)
+
+[output.static-dfa-only]
+(plusLoop a b a c)
+
+[input]
+a b a b a c
+
+[output]
+(plusLoop a b a b a c)
+
+[output.static-dfa-only]
+(plusLoop a b a b a c)
