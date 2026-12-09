@@ -249,7 +249,7 @@ fn golden_combined_grammars_match_java_oracle() {
         check_grammar(
             &grammars_dir().join(format!("{grammar}.g4")),
             &gen_dir().join(format!("{grammar}.interp")),
-            None,
+            Some(&gen_dir().join(format!("{grammar}Lexer.interp"))),
         );
     }
 }
