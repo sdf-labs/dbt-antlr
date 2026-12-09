@@ -6,8 +6,8 @@
 //! lexer, and the escape-reason warnings of the diagnostic channel. The tests
 //! of `--static-parser-dfa` and `--static-dfa-only` follow the lexer tests.
 //!
-//! Byte-identity of the flag-off output is covered by the golden sweep
-//! (`dbt_emit_sweep.rs`) and is not repeated here.
+//! These tests do not check the flag-off output byte for byte. The bootstrap
+//! CI job does: it regenerates the checked-in recognizers and expects no diff.
 
 mod common;
 
