@@ -1,5 +1,6 @@
 {#-
-  Per-case `src/main.rs` driver for the runtime conformance sweep.
+  Per-case driver for the runtime conformance sweep. Renders `src/main.rs` when
+  `standalone` is true, or a batch submodule `mod.rs` when `standalone` is false.
 
   Defaults for the context attributes:
 
@@ -8,10 +9,13 @@
 
   Context: `grammar_name`, `lexer_name`, `lexer_mod`, `grammar_mod`,
   `parser_name` and `parser_mod` (parser tests only), `start_rule`,
-  `prediction_mode`, `show_diagnostic_errors`, `show_dfa`, `print_tree`.
+  `prediction_mode`, `show_diagnostic_errors`, `show_dfa`, `print_tree`,
+  `standalone`.
 -#}
 #![allow(unused_imports)]
+{% if standalone %}
 use std::env;
+{% endif %}
 use dbt_antlr_runtime::Arena;
 use dbt_antlr_runtime::{InputStream, Lexer, Parser};
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
@@ -37,10 +41,15 @@ mod {{ grammar_mod }}visitor;
 use {{ grammar_mod }}visitor::{{ grammar_name }}Visitor;
 {% endif %}
 
+{% if standalone %}
 fn main() {
     let args: Vec<String> = env::args().collect();
-    let string = &args[1];
-    let result = std::fs::read_to_string(string);
+    run(&args[1]);
+}
+
+{% endif %}
+pub fn run(input_path: &str) {
+    let result = std::fs::read_to_string(input_path);
     let data = result.unwrap();
     let input = InputStream::new(data.as_str());
 
