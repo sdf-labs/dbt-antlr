@@ -34,7 +34,7 @@
 //! Execution and output:
 //! ```text
 //!   -q, --quiet               Suppress PASS output lines
-//!   --jobs N                  Set worker thread count (default: min(cores, 8))
+//!   --jobs N                  Set worker thread count (default: available CPU cores)
 //!   --keep                    Keep generated case directories after a pass
 //!   --bless                   Update baseline sections in place (requires one mode)
 //!   --work-dir PATH           Override the temporary work directory
@@ -855,7 +855,7 @@ impl Args {
             }),
         );
         let jobs = jobs.unwrap_or_else(|| {
-            std::thread::available_parallelism().map_or(1, |cores| cores.get().min(8))
+            std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
         });
         Ok(ParseOutcome::Run(Box::new(Self {
             workspace_root,
@@ -1815,6 +1815,9 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
         .arg("--crate-name")
         .arg("Rust")
         .arg("--edition=2024")
+        .arg("-C")
+        .arg("codegen-units=1")
+        .arg("--cap-lints=allow")
         .arg("src/main.rs")
         .arg("--out-dir")
         .arg("target/debug");
