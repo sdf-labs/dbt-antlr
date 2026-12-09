@@ -1,0 +1,409 @@
+[notes]
+Shared-descent witness with a one-token prefix '(' (ParenExpr.g4): valid inputs, nested groups, and error inputs.
+--static-parser-dfa: on `((1, 2)`, the outer '(' reaches a group state, parses `(1, 2)` as the shared `e`, and commits to the default member without reverting the neutral parse.
+--static-dfa-only: subqueries, nested parentheses, and unmatched group tails resolve escape states / group fallbacks to the minimum alternative (G4S192), and error recovery omits err_handler.sync.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/ParenExpr.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+(1)
+
+[output]
+(s (e ( (e 1) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e 1) )) <EOF>)
+
+[input]
+(1, 2)
+
+[output]
+(s (e ( (e 1) , (e 2) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e 1) , (e 2) )) <EOF>)
+
+[input]
+(1, 2, 3)
+
+[output]
+(s (e ( (e 1) , (e 2) , (e 3) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e 1) , (e 2) , (e 3) )) <EOF>)
+
+[input]
+(a)
+
+[output]
+(s (e ( (e a) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e a) )) <EOF>)
+
+[input]
+(a, b)
+
+[output]
+(s (e ( (e a) , (e b) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e a) , (e b) )) <EOF>)
+
+[input]
+((1))
+
+[output]
+(s (e ( (e ( (e 1) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) )) )) <EOF>)
+
+[input]
+((1, 2))
+
+[output]
+(s (e ( (e ( (e 1) , (e 2) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) , (e 2) )) )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input ')' expecting ','
+
+[input]
+((1), 2)
+
+[output]
+(s (e ( (e ( (e 1) )) , (e 2) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) )) , (e 2) )) <EOF>)
+
+[input]
+(1, (2, 3))
+
+[output]
+(s (e ( (e 1) , (e ( (e 2) , (e 3) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e 1) , (e ( (e 2) , (e 3) )) )) <EOF>)
+
+[input]
+(1 + 2)
+
+[output]
+(s (e ( (e (e 1) + (e 2)) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e (e 1) + (e 2)) )) <EOF>)
+
+[input]
+(1 + 2, 3 * 4)
+
+[output]
+(s (e ( (e (e 1) + (e 2)) , (e (e 3) * (e 4)) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e (e 1) + (e 2)) , (e (e 3) * (e 4)) )) <EOF>)
+
+[input]
+(a + b) * c
+
+[output]
+(s (e (e ( (e (e a) + (e b)) )) * (e c)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e ( (e (e a) + (e b)) )) * (e c)) <EOF>)
+
+[input]
+-(1, 2)
+
+[output]
+(s (e - (e ( (e 1) , (e 2) ))) <EOF>)
+
+[output.static-dfa-only]
+(s (e - (e ( (e 1) , (e 2) ))) <EOF>)
+
+[input]
+(-1)
+
+[output]
+(s (e ( (e - (e 1)) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e - (e 1)) )) <EOF>)
+
+[input]
+(SELECT a)
+
+[output]
+(s (e ( (q SELECT a) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (q SELECT a) )) <EOF>)
+
+[input]
+((SELECT a))
+
+[output]
+(s (e ( (e ( (q SELECT a) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (q SELECT a) )) )) <EOF>)
+
+[input]
+(((SELECT a)))
+
+[output]
+(s (e ( (e ( (e ( (q SELECT a) )) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e ( (q SELECT a) )) )) )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:13 mismatched input ')' expecting ','
+
+[input]
+((a))
+
+[output]
+(s (e ( (e ( (e a) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e a) )) )) <EOF>)
+
+[input]
+(((((x)))))
+
+[output]
+(s (e ( (e ( (e ( (e ( (e ( (e x) )) )) )) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e ( (e ( (e ( (e x) )) )) ) ) ))) <EOF>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:8 mismatched input ')' expecting ','
+
+[input]
+((((1, 2))))
+
+[output]
+(s (e ( (e ( (e ( (e ( (e 1) , (e 2) )) )) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e ( (e ( (e 1) , (e 2) )) ) ) ))) <EOF>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 mismatched input ')' expecting ','
+
+[input]
+((((1)), 2), (3, (4)))
+
+[output]
+(s (e ( (e ( (e ( (e ( (e 1) )) )) , (e 2) )) , (e ( (e 3) , (e ( (e 4) )) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e ( (e ( (e 1) )) )) , (e 2) )) , (e ( (e 3) , (e ( (e 4) )) )) )) <EOF>)
+
+[input]
+(1) + (2, 3) * (4)
+
+[output]
+(s (e (e ( (e 1) )) + (e (e ( (e 2) , (e 3) )) * (e ( (e 4) )))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e ( (e 1) )) + (e (e ( (e 2) , (e 3) )) * (e ( (e 4) )))) <EOF>)
+
+[input]
+((a) + 1)
+
+[output]
+(s (e ( (e (e ( (e a) )) + (e 1)) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e (e ( (e a) )) + (e 1)) )) <EOF>)
+
+[input]
+((a), 1)
+
+[output]
+(s (e ( (e ( (e a) )) , (e 1) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e a) )) , (e 1) )) <EOF>)
+
+[input]
+((1, 2), ((3), 4))
+
+[output]
+(s (e ( (e ( (e 1) , (e 2) )) , (e ( (e ( (e 3) )) , (e 4) )) )) <EOF>)
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) , (e 2) )) , (e ( (e ( (e 3) )) , (e 4) )) )) <EOF>)
+
+[input]
+(1,
+
+[output]
+(s (e ( (e 1) , e <missing ')'>) <EOF>)
+
+[errors]
+line 1:3 mismatched input '<EOF>' expecting {'(', '-', ID, INT}
+
+[output.static-dfa-only]
+(s (e ( (e 1) , e <missing ')'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 no viable alternative at input '<EOF>'
+
+[input]
+(1 2)
+
+[output]
+(s (e ( 1 2 )) <EOF>)
+
+[errors]
+line 1:3 no viable alternative at input '(12'
+
+[output.static-dfa-only]
+(s (e ( 1 2 )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 no viable alternative at input '(12'
+
+[input]
+()
+
+[output]
+(s (e ( )) <EOF>)
+
+[errors]
+line 1:1 no viable alternative at input '()'
+
+[output.static-dfa-only]
+(s (e ( )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:1 no viable alternative at input '()'
+
+[input]
+(1, )
+
+[output]
+(s (e ( (e 1) , e )) <EOF>)
+
+[errors]
+line 1:4 mismatched input ')' expecting {'(', '-', ID, INT}
+
+[output.static-dfa-only]
+(s (e ( (e 1) , e )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:4 no viable alternative at input ')'
+
+[input]
+((1)
+
+[output]
+(s (e ( ( 1 )) <EOF>)
+
+[errors]
+line 1:4 no viable alternative at input '((1)'
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) )) <missing ')'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:4 missing ')' at '<EOF>'
+
+[input]
+(1))
+
+[output]
+(s (e ( (e 1) )) ) <EOF>)
+
+[errors]
+line 1:3 extraneous input ')' expecting <EOF>
+
+[output.static-dfa-only]
+(s (e ( (e 1) )) ) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input ')' expecting <EOF>
+
+[input]
+(+)
+
+[output]
+(s (e ( + )) <EOF>)
+
+[errors]
+line 1:1 no viable alternative at input '(+'
+
+[output.static-dfa-only]
+(s (e ( + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:1 no viable alternative at input '(+'
+
+[input]
+(1 + )
+
+[output]
+(s (e ( 1 + )) <EOF>)
+
+[errors]
+line 1:5 no viable alternative at input '(1+)'
+
+[output.static-dfa-only]
+(s (e ( 1 + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 no viable alternative at input '(1+)'
+
+[input]
+((1, 2)
+
+[output]
+(s (e ( ( 1 , 2 )) <EOF>)
+
+[errors]
+line 1:7 no viable alternative at input '((1,2)'
+
+[output.static-parser-dfa]
+(s (e ( (e ( (e 1) , (e 2) ))) <EOF>)
+
+[errors.static-parser-dfa]
+line 1:7 mismatched input '<EOF>' expecting ','
+
+[output.static-dfa-only]
+(s (e ( (e ( (e 1) , (e 2) ))) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '<EOF>' expecting ','
+
+[input]
+(SELECT)
+
+[output]
+(s (e ( (q SELECT <missing ID>) )) <EOF>)
+
+[errors]
+line 1:7 missing ID at ')'
+
+[output.static-dfa-only]
+(s (e ( (q SELECT <missing ID>) )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 missing ID at ')'

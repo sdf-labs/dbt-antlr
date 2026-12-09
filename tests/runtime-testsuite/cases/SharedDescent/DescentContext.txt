@@ -1,0 +1,293 @@
+[notes]
+Shared-descent Condition 2 exclusion witness (DescentContext.g4): no shared-descent group is emitted, so --static-parser-dfa matches full LL on both valid and invalid inputs.
+--static-dfa-only: conflict/budget escape states in d/g (G4S192) resolve via MinAlt, and error recovery omits err_handler.sync.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/DescentContext.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+one a + b ; c 1
+
+[output]
+(s one (d (r a + b) ; c 1) <EOF>)
+
+[output.static-dfa-only]
+(s one (d (r a + b) ; c 1) <EOF>)
+
+[errors.static-dfa-only]
+line 1:10 mismatched input ';' expecting '+'
+
+[input]
+one prefix a + b ; c 1 2
+
+[output]
+(s one prefix (d (r a + b) ; c 1) 2 <EOF>)
+
+[output.static-dfa-only]
+(s one prefix (d (r a + b) ; c 1) 2 <EOF>)
+
+[input]
+one a + b ; c
+
+[output]
+(s one (d (r a) + b ; c) <EOF>)
+
+[output.static-dfa-only]
+(s one (d (r a) + b ; c) <EOF>)
+
+[input]
+one ( a ) + b ; c
+
+[output]
+(s one (d (r ( (r a) )) + b ; c) <EOF>)
+
+[output.static-dfa-only]
+(s one (d (r ( (r a) )) + b ; c) <EOF>)
+
+[input]
+two a . b , c as x ; y 1
+
+[output]
+(s two (g (h (e a . b , c) as x) ; y 1) <EOF>)
+
+[output.static-dfa-only]
+(s two (g (h (e a . b , c) as x) ; y 1) <EOF>)
+
+[errors.static-dfa-only]
+line 1:19 mismatched input ';' expecting 'as'
+
+[input]
+two a . b , c as x ; y
+
+[output]
+(s two (g (h (e a . b , c)) as x ; y) <EOF>)
+
+[output.static-dfa-only]
+(s two (g (h (e a . b , c) as x) ; y) <EOF>)
+
+[errors.static-dfa-only]
+line 1:19 mismatched input ';' expecting 'as'
+
+[input]
+two a . b , c ; y 1
+
+[output]
+(s two (g (h (e a . b , c)) ; y 1) <EOF>)
+
+[output.static-dfa-only]
+(s two (g (h (e a . b , c)) ; y 1) <EOF>)
+
+[input]
+two prefix a . b , c as x ; y 1 2
+
+[output]
+(s two prefix (g (h (e a . b , c) as x) ; y 1) 2 <EOF>)
+
+[output.static-dfa-only]
+(s two prefix (g (h (e a . b , c) as x) ; y 1) 2 <EOF>)
+
+[input]
+one ( ; x
+
+[output]
+(s one (d ( ; x) <EOF>)
+
+[errors]
+line 1:6 no viable alternative at input '(;'
+
+[output.static-dfa-only]
+(s one (d ( ; x) <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 no viable alternative at input '(;'
+
+[input]
+one ( a ; b 1
+
+[output]
+(s one (d ( a ; b 1) <EOF>)
+
+[errors]
+line 1:8 no viable alternative at input '(a;'
+
+[output.static-dfa-only]
+(s one (d ( a ; b 1) <EOF>)
+
+[errors.static-dfa-only]
+line 1:8 no viable alternative at input '(a;'
+
+[input]
+two ( a . ; y 1
+
+[output]
+(s two (g ( a . ; y 1) <EOF>)
+
+[errors]
+line 1:10 no viable alternative at input '(a.;'
+
+[output.static-dfa-only]
+(s two (g ( a . ; y 1) <EOF>)
+
+[errors.static-dfa-only]
+line 1:10 no viable alternative at input '(a.;'
+
+[input]
+one a + ; b 1
+
+[output]
+(s one (d a + ; b 1) <EOF>)
+
+[errors]
+line 1:8 no viable alternative at input 'a+;'
+
+[output.static-dfa-only]
+(s one (d a + ; b 1) <EOF>)
+
+[errors.static-dfa-only]
+line 1:8 no viable alternative at input 'a+;'
+
+[input]
+two a . b , c ; ;
+
+[output]
+(s two (g (h (e a . b , c)) ; ;) <EOF>)
+
+[errors]
+line 1:16 mismatched input ';' expecting {';', '.', ','}
+
+[output.static-dfa-only]
+(s two (g (h (e a . b , c)) ; ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 mismatched input ';' expecting ID
+
+[input]
+two ( a . b , c ; y 1 )
+
+[output]
+(s two (g ( a . b , c ; y 1 )) <EOF>)
+
+[errors]
+line 1:16 no viable alternative at input '(a.b,c;'
+
+[output.static-dfa-only]
+(s two (g ( a . b , c ; y 1 )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 no viable alternative at input '(a.b,c;'
+
+[input]
+two prefix ( a as x )
+
+[output]
+(s two prefix (g ( a as x )) <missing INT> <EOF>)
+
+[errors]
+line 1:21 no viable alternative at input '(aasx)'
+
+[output.static-dfa-only]
+(s two prefix (g ( a as x )) <missing INT> <EOF>)
+
+[errors.static-dfa-only]
+line 1:21 no viable alternative at input '(aasx)'
+
+[input]
+two ( a as x )
+
+[output]
+(s two (g ( a as x )) <EOF>)
+
+[errors]
+line 1:14 no viable alternative at input '(aasx)'
+
+[output.static-dfa-only]
+(s two (g ( a as x )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:14 no viable alternative at input '(aasx)'
+
+[input]
+two ( a . b as x )
+
+[output]
+(s two (g ( a . b as x )) <EOF>)
+
+[errors]
+line 1:18 no viable alternative at input '(a.basx)'
+
+[output.static-dfa-only]
+(s two (g ( a . b as x )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:18 no viable alternative at input '(a.basx)'
+
+[input]
+two ( a )
+
+[output]
+(s two (g ( a )) <EOF>)
+
+[errors]
+line 1:9 no viable alternative at input '(a)'
+
+[output.static-dfa-only]
+(s two (g ( a )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 no viable alternative at input '(a)'
+
+[input]
+two prefix ( a )
+
+[output]
+(s two prefix (g ( a )) <missing INT> <EOF>)
+
+[errors]
+line 1:16 no viable alternative at input '(a)'
+
+[output.static-dfa-only]
+(s two prefix (g ( a )) <missing INT> <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 no viable alternative at input '(a)'
+
+[input]
+three prefix ( a as a )
+
+[output]
+(s three prefix (k ( a) as a ))
+
+[errors]
+line 1:23 no viable alternative at input '(aasa)'
+line 1:22 mismatched input ')' expecting ';'
+
+[output.static-dfa-only]
+(s three prefix (k ( a) as a ))
+
+[errors.static-dfa-only]
+line 1:23 no viable alternative at input '(aasa)'
+line 1:22 mismatched input ')' expecting ';'
+
+[input]
+three ( a as a )
+
+[output]
+(s three (k ( a as a )) <EOF>)
+
+[errors]
+line 1:16 no viable alternative at input '(aasa)'
+
+[output.static-dfa-only]
+(s three (k ( a as a )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:16 no viable alternative at input '(aasa)'
