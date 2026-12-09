@@ -1,6 +1,6 @@
 [notes]
 InlineAlias.g4: inline postfix alias `AS` colliding with `CAST (... AS type)` and `CREATE VIEW ... AS SELECT`, plus `ROWS BETWEEN ... AND ...`.
---static-dfa-only: guarded states exit when CAST is on the stack without full-LL fallback (G4S192), so AND following `=` or a second AND inside CAST diverges from full LL.
+--static-dfa-only: guarded states exit when CAST is on the stack without full-LL fallback (G4S192), so AND followed by `=` inside CAST diverges from full LL.
 
 [type]
 Parser
