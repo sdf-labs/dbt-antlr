@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use crate::{Descriptor, RunCase};
+use crate::{Descriptor, ModeBaseline, RunCase};
 
 /// Returns the programmatic descriptors as a flat list, in addition to the
 /// descriptors directory.
@@ -28,17 +28,26 @@ fn lexer_descriptor(name: &str, grammar: String, input: String, output: String) 
     Descriptor {
         group: "LexerExec".to_owned(),
         name: name.to_owned(),
+        source_path: None,
         test_type: "Lexer".to_owned(),
         grammar_name: "L".to_owned(),
         grammar,
         start_rule: String::new(),
         runs: vec![RunCase {
             input,
-            output,
+            output: output.clone(),
             errors: String::new(),
+            static_parser_dfa: ModeBaseline::default(),
+            static_dfa_only: ModeBaseline {
+                output: Some(output),
+                errors: None,
+            },
         }],
         flags: String::new(),
-        skip_targets: Vec::new(),
+        has_notes: false,
+        skip: None,
+        skip_static_parser_dfa: None,
+        skip_static_dfa_only: None,
         slave_grammars: Vec::new(),
     }
 }
@@ -95,8 +104,7 @@ fn large_lexer() -> Descriptor {
     )
 }
 
-/// Regression test for antlr/antlr4#1863. Eight targets skip this case (see
-/// the `skip_targets` field), but not Rust.
+/// Regression test for antlr/antlr4#1863.
 fn atn_states_size_more_than_65535() -> Descriptor {
     let tokens_count = 1024;
     let suffix = "_".repeat(70);
@@ -133,19 +141,7 @@ fn atn_states_size_more_than_65535() -> Descriptor {
     .unwrap();
 
     Descriptor {
-        skip_targets: [
-            "CSharp",
-            "Python3",
-            "Go",
-            "PHP",
-            "Swift",
-            "JavaScript",
-            "TypeScript",
-            "Dart",
-        ]
-        .iter()
-        .map(ToString::to_string)
-        .collect(),
+        skip_static_dfa_only: Some("exceeds static lexer DFA state budget (G4S188)".to_owned()),
         ..lexer_descriptor("AtnStatesSizeMoreThan65535", grammar, input, output)
     }
 }
@@ -184,17 +180,26 @@ fn multi_token_alternative() -> Descriptor {
     Descriptor {
         group: "ParserExec".to_owned(),
         name: "MultiTokenAlternative".to_owned(),
+        source_path: None,
         test_type: "Parser".to_owned(),
         grammar_name: "P".to_owned(),
         grammar,
         start_rule: "r".to_owned(),
         runs: vec![RunCase {
             input,
-            output,
+            output: output.clone(),
             errors: String::new(),
+            static_parser_dfa: ModeBaseline::default(),
+            static_dfa_only: ModeBaseline {
+                output: Some(output),
+                errors: None,
+            },
         }],
         flags: String::new(),
-        skip_targets: Vec::new(),
+        has_notes: false,
+        skip: None,
+        skip_static_parser_dfa: None,
+        skip_static_dfa_only: None,
         slave_grammars: Vec::new(),
     }
 }

@@ -8,8 +8,9 @@ Rust, so the sweep needs no JVM, no tool jar, and no network access.
 
 One file per case: `<Group>/<Name>.txt`, in the ANTLR runtime-testsuite
 descriptor format. `[grammar]` and `[slaveGrammar]` hold the final Rust
-grammar. `[type]`, `[input]`, `[output]`, `[errors]`, `[flags]`, `[skip]`,
-`[start]` and `[notes]` are unchanged from upstream. The `#` preamble carries
+grammar. `[type]`, `[input]`, `[output]`, `[errors]`, `[flags]`, `[start]`, and
+`[notes]` come from upstream. `[skip]` holds a skip reason for Rust (non-Rust
+target skips were removed). The `#` preamble carries
 provenance; the parser ignores text before the first section.
 
 ## Provenance

@@ -19,4 +19,4 @@ ID : ([A-Z_]|'Ā'..'\uFFFC') ([A-Z_0-9]|'Ā'..'\uFFFC')*; // FFFD+ are not valid
 [@1,1:0='<EOF>',<-1>,1:1]
 
 [skip]
-Rust
+Rust runtime reports UTF-8 byte offsets instead of code-point indices
