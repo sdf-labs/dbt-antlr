@@ -135,7 +135,7 @@ mv "$STATIC_TMP/repro4twocastwithwrapparser.rs" "$SCRIPT_DIR/tests/gen/repro4two
 # The ownership, guarded-iterate, widening, and entry-context witnesses are
 # generated both ways.
 for grammar in "BetweenExpr" "LoopFrontier" "LoopObligation" "LoopSibling" "LoopSubst" "PostfixSibling" \
-    "UnsoundSimple" "WidenedPrecedence" "WidenedTrust"; do
+    "WidenedPrecedence" "WidenedTrust"; do
     lower="$(echo "$grammar" | tr '[:upper:]' '[:lower:]')"
     echo "Generating: parser/$grammar"
     "$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/$grammar.g4"
