@@ -30,3 +30,5 @@ s
 """7
 """
 
+[output.static-dfa-only]
+7

@@ -45,3 +45,7 @@ s
 1
 2
 
+[output.static-dfa-only]
+(a 1 2)
+1
+2

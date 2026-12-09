@@ -18,3 +18,5 @@ ac
 """ac
 """
 
+[output.static-dfa-only]
+ac

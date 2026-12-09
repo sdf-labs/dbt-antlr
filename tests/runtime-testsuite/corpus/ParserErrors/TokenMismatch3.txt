@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/ParserErrors/TokenMismatch3.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: omits err_handler.sync before decision in value, so '<EOF>' fails static prediction with no viable alternative.
+
 [type]
 Parser
 
@@ -39,3 +42,5 @@ expression
 """line 1:0 mismatched input '<EOF>' expecting {'(', BOOLEAN_LITERAL, ID, '$'}
 """
 
+[errors.static-dfa-only]
+line 1:0 no viable alternative at input '<EOF>'

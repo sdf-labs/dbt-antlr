@@ -21,3 +21,5 @@ aäあ亜c
 """aäあ亜c
 """
 
+[output.static-dfa-only]
+aäあ亜c

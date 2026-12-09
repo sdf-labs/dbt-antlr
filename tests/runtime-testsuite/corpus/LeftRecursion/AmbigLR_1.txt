@@ -34,3 +34,4 @@ prog
 """1
 """
 
+[output.static-dfa-only]

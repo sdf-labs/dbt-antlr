@@ -25,3 +25,5 @@ a 34 c
 """a34c
 """
 
+[output.static-dfa-only]
+a34c

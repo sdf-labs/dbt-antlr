@@ -22,3 +22,8 @@ a
 B
 b
 
+[output.static-dfa-only]
+A
+a
+B
+b

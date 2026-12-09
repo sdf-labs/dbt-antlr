@@ -29,3 +29,5 @@ a.this
 """(s (e (e a) . this) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e a) . this) <EOF>)

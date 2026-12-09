@@ -23,3 +23,5 @@ s
 [input]
 if x if x a else b
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

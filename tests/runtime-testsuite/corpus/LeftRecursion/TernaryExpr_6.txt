@@ -26,3 +26,5 @@ a?b+c:d
 """(s (e (e a) ? (e (e b) + (e c)) : (e d)) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e a) ? (e (e b) + (e c)) : (e d)) <EOF>)

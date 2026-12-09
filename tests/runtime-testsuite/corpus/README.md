@@ -9,9 +9,11 @@ Rust, so the sweep needs no JVM, no tool jar, and no network access.
 One file per case: `<Group>/<Name>.txt`, in the ANTLR runtime-testsuite
 descriptor format. `[grammar]` and `[slaveGrammar]` hold the final Rust
 grammar. `[type]`, `[input]`, `[output]`, `[errors]`, `[flags]`, `[start]`, and
-`[notes]` come from upstream. `[skip]` holds a skip reason for Rust (non-Rust
-target skips were removed). The `#` preamble carries
-provenance; the parser ignores text before the first section.
+`[notes]` come from upstream, with local `--static-dfa-only` notes appended where
+the mode differs from full LL. `[output.static-dfa-only]`, `[errors.static-dfa-only]`,
+and `[skip.static-dfa-only]` hold the `--static-dfa-only` baselines and skip reasons.
+`[skip]` holds a skip reason for Rust (non-Rust target skips were removed). The `#`
+preamble carries provenance; the parser ignores text before the first section.
 
 ## Provenance
 

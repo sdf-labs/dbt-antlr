@@ -19,3 +19,5 @@ abc
 """abc
 """
 
+[output.static-dfa-only]
+abc

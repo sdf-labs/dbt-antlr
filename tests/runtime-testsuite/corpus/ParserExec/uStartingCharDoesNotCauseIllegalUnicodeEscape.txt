@@ -21,3 +21,5 @@ u
 """u
 """
 
+[output.static-dfa-only]
+u

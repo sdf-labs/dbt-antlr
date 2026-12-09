@@ -29,3 +29,6 @@ A B
 [output]
 """(r (a A) (b B))
 """
+
+[output.static-dfa-only]
+(r (a A) (b B))

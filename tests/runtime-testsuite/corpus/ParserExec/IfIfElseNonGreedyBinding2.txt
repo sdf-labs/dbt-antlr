@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/ParserExec/IfIfElseNonGreedyBinding2.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: SLL conflict on 'else' in ifStatement (G4S192) resolves to MinAlt (empty alt), leaving the trailing 'else x' unconsumed.
+
 [type]
 Parser
 
@@ -24,3 +27,6 @@ if y if y x else x
 if y x
 if y if y x else x
 
+[output.static-dfa-only]
+if y x
+if y if y x

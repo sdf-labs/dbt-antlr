@@ -23,3 +23,5 @@ abc 34
 """abc34
 """
 
+[output.static-dfa-only]
+abc34

@@ -21,3 +21,10 @@ ababx
 """line 1:4 token recognition error at: 'x'
 """
 
+[output.static-dfa-only]
+[@0,0:1='ab',<1>,1:0]
+[@1,2:3='ab',<1>,1:2]
+[@2,5:4='<EOF>',<-1>,1:5]
+
+[errors.static-dfa-only]
+line 1:4 token recognition error at: 'x'

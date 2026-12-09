@@ -26,3 +26,5 @@ s
 """(s (expr (expr (literal - 1)) (op +) (expr (literal - 1))) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (expr (expr (literal - 1)) (op +) (expr (literal - 1))) <EOF>)

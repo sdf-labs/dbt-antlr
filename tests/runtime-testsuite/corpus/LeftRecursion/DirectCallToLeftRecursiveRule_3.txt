@@ -26,3 +26,5 @@ x y z
 """(a (a (a x) y) z)
 """
 
+[output.static-dfa-only]
+(a (a (a x) y) z)

@@ -30,3 +30,5 @@ a[3]
 """(s (declarator (declarator a) [ (e 3) ]) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (declarator (declarator a) [ (e 3) ]) <EOF>)

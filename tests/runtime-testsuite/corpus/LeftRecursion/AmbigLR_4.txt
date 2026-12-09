@@ -34,3 +34,4 @@ prog
 """a+b*2
 """
 
+[output.static-dfa-only]

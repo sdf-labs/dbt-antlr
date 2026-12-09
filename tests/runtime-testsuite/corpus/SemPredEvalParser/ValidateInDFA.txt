@@ -27,3 +27,5 @@ x ; y
 line 1:0 no viable alternative at input 'x'
 line 1:4 no viable alternative at input 'y'
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

@@ -29,3 +29,6 @@ xy
 x
 y
 
+[output.static-dfa-only]
+x
+y

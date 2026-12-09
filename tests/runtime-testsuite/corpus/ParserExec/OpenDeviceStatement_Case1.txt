@@ -29,3 +29,5 @@ OPEN DEVICE DEVICE
 """OPEN DEVICE DEVICE
 """
 
+[output.static-dfa-only]
+OPEN DEVICE DEVICE

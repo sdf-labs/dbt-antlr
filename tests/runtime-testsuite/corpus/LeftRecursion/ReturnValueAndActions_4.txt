@@ -26,3 +26,5 @@ s
 """9
 """
 
+[output.static-dfa-only]
+9

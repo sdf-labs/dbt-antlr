@@ -30,3 +30,5 @@ dog and software
 """{'hardware', 'software'}
 """
 
+[output.static-dfa-only]
+{'hardware', 'software'}

@@ -26,3 +26,5 @@ aa
 """(prog (statement (letterA a)) (statement (letterA a)) <EOF>)
 """
 
+[output.static-dfa-only]
+(prog (statement (letterA a)) (statement (letterA a)) <EOF>)

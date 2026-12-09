@@ -30,3 +30,6 @@ c
 M.b
 S.a
 
+[output.static-dfa-only]
+M.b
+S.a

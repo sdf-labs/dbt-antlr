@@ -22,3 +22,5 @@ a b c
 """abc
 """
 
+[output.static-dfa-only]
+abc

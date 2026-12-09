@@ -24,3 +24,5 @@ b
 [output]
 """S.ab"""
 
+[output.static-dfa-only]
+"""S.ab"""

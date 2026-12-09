@@ -29,3 +29,5 @@ s
 """(s (e (e (e 1) * (e 2)) / (e 3)))
 """
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

@@ -73,3 +73,5 @@ a.f().g(x,1)
 """(s (e (e (e (e (e a) . f) ( )) . g) ( (expressionList (e x) , (e 1)) )) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e (e (e (e a) . f) ( )) . g) ( (expressionList (e x) , (e 1)) )) <EOF>)

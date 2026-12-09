@@ -39,3 +39,5 @@ alt 1
 i=3
 alt 2
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

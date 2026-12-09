@@ -37,3 +37,5 @@ s
 """4
 """
 
+[output.static-dfa-only]
+4

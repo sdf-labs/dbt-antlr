@@ -24,3 +24,6 @@ a
 """
 """
 
+[output.static-dfa-only]
+"""
+"""

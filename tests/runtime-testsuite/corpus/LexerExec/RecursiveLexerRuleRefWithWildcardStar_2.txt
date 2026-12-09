@@ -25,3 +25,13 @@ WS : (' '|'\n')+;
 line 1:9 token recognition error at: 'x'
 line 3:16 token recognition error at: 'x'
 
+[output.static-dfa-only]
+[@0,0:8='/* ick */',<1>,1:0]
+[@1,10:10='\n',<2>,1:10]
+[@2,11:36='/* /* */x\n/* /*nested*/ */',<1>,2:0]
+[@3,38:38='\n',<2>,3:17]
+[@4,39:38='<EOF>',<-1>,4:0]
+
+[errors.static-dfa-only]
+line 1:9 token recognition error at: 'x'
+line 3:16 token recognition error at: 'x'

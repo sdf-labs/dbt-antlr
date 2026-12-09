@@ -73,3 +73,5 @@ s
 """(s (e (e ( (typespec T) ) (e (e t) . f)) ( )) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e ( (typespec T) ) (e (e t) . f)) ( )) <EOF>)

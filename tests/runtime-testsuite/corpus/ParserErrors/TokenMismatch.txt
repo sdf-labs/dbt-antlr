@@ -18,3 +18,5 @@ aa
 """line 1:1 mismatched input 'a' expecting 'b'
 """
 
+[errors.static-dfa-only]
+line 1:1 mismatched input 'a' expecting 'b'

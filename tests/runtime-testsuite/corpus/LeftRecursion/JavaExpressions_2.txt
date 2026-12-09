@@ -73,3 +73,5 @@ s
 """(s (e (e ( (e (e a) | (e b)) )) & (e c)) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e ( (e (e a) | (e b)) )) & (e c)) <EOF>)

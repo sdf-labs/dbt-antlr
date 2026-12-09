@@ -30,3 +30,8 @@ z
 """line 1:0 mismatched input 'z' expecting {'x', 'y'}
 """
 
+[output.static-dfa-only]
+(a z)
+
+[errors.static-dfa-only]
+line 1:0 mismatched input 'z' expecting {'x', 'y'}

@@ -21,3 +21,5 @@ x
 """x
 """
 
+[output.static-dfa-only]
+x

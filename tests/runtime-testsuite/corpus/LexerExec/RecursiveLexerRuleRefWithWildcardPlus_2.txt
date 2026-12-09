@@ -25,3 +25,5 @@ WS : (' '|'\n')+;
 line 1:9 token recognition error at: 'x'
 line 3:16 token recognition error at: 'x'
 
+[skip.static-dfa-only]
+lexer rule reaches a recursive rule context (G4S188)

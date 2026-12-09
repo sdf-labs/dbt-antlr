@@ -8,6 +8,7 @@ my fast box to complete.  After fix, it's instantaneous.
 Was working for C++ but I think it was not parsing correctly (Nov 2022)
 So I'll make it skip for now and will add bug. I believe it is not
 merging arrays properly.
+--static-dfa-only: SLL conflict on 'and' in expr loop (G4S192) resolves to MinAlt (repeat), so inner expr consumes 'and' instead of exiting 'between'.
 
 [type]
 Parser
@@ -52,3 +53,6 @@ between X1 and X2 or between X3 and X4 and
 between X1 and X2 or between X3 and X4 and
 between X1 and X2 or between X3 and X4
 ;
+
+[errors.static-dfa-only]
+line 16:0 mismatched input ';' expecting 'and'

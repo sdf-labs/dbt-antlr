@@ -23,3 +23,8 @@ aabd
 """line 1:1 extraneous input 'a' expecting {'b', 'c'}
 """
 
+[output.static-dfa-only]
+[@2,2:2='b',<1>,1:2]
+
+[errors.static-dfa-only]
+line 1:1 extraneous input 'a' expecting {'b', 'c'}

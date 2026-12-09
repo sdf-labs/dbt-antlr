@@ -18,3 +18,5 @@ aab
 """line 1:1 extraneous input 'a' expecting 'b'
 """
 
+[errors.static-dfa-only]
+line 1:1 extraneous input 'a' expecting 'b'

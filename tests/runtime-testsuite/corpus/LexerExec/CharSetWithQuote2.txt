@@ -17,3 +17,5 @@ A
 [@0,0:3='b"\a',<1>,1:0]
 [@1,4:3='<EOF>',<-1>,1:4]
 
+[skip.static-dfa-only]
+lexer rule runs a position-dependent action (G4S188)

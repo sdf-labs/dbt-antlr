@@ -25,3 +25,5 @@ b
 """S.a
 """
 
+[output.static-dfa-only]
+S.a

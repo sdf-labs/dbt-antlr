@@ -22,3 +22,8 @@ ad
 """line 1:1 missing {'b', 'c'} at 'd'
 """
 
+[output.static-dfa-only]
+conjured=[@-1,-1:-1='<missing 'b'>',<2>,1:1]
+
+[errors.static-dfa-only]
+line 1:1 missing {'b', 'c'} at 'd'

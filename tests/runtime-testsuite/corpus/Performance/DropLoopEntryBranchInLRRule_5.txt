@@ -63,3 +63,5 @@ X ? Y : Z or
 X ? Y : Z or
 X ? Y : Z
 ;
+
+[output.static-dfa-only]

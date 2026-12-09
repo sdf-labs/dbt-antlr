@@ -25,3 +25,9 @@ a🗿🥄d
 line 1:1 token recognition error at: '🗿'
 line 1:2 token recognition error at: '🥄'
 
+[output.static-dfa-only]
+ad
+
+[errors.static-dfa-only]
+line 1:1 token recognition error at: '🗿'
+line 1:2 token recognition error at: '🥄'

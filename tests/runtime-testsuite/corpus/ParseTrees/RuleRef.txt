@@ -26,3 +26,5 @@ yx
 """(a (b y) x)
 """
 
+[output.static-dfa-only]
+(a (b y) x)

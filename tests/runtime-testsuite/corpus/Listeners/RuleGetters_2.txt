@@ -57,3 +57,6 @@ abc
 (a (b abc))
 abc
 
+[output.static-dfa-only]
+(a (b abc))
+abc

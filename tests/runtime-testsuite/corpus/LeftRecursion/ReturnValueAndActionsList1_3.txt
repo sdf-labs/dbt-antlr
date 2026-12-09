@@ -35,3 +35,5 @@ x
 """(s (expr x) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (expr x) <EOF>)

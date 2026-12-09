@@ -30,3 +30,8 @@ xzy
 """line 1:1 extraneous input 'z' expecting 'y'
 """
 
+[output.static-dfa-only]
+(a x z y)
+
+[errors.static-dfa-only]
+line 1:1 extraneous input 'z' expecting 'y'

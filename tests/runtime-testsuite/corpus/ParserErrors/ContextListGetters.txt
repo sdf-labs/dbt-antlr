@@ -30,3 +30,6 @@ abab
 
 [output]
 """abab"""
+
+[output.static-dfa-only]
+"""abab"""

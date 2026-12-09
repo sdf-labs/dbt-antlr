@@ -26,3 +26,6 @@ x
 [a, s]
 (a x)
 
+[output.static-dfa-only]
+[a, s]
+(a x)

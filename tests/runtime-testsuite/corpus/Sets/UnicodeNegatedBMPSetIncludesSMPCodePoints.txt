@@ -19,3 +19,5 @@ a😳😡😝🤓c
 """a😳😡😝🤓c
 """
 
+[output.static-dfa-only]
+a😳😡😝🤓c

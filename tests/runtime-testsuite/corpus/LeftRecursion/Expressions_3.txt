@@ -29,3 +29,5 @@ a-1
 """(s (e (e a) - (e 1)) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e a) - (e 1)) <EOF>)

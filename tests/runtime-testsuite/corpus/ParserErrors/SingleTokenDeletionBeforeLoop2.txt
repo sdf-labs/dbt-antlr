@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/ParserErrors/SingleTokenDeletionBeforeLoop2.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: omits err_handler.sync before loop, so the loop exits on 'a' and match(EOF) reports mismatched input expecting <EOF>.
+
 [type]
 Parser
 
@@ -18,3 +21,6 @@ aabc
 line 1:1 extraneous input 'a' expecting {<EOF>, 'b', 'z'}
 line 1:3 token recognition error at: 'c'
 
+[errors.static-dfa-only]
+line 1:1 mismatched input 'a' expecting <EOF>
+line 1:3 token recognition error at: 'c'

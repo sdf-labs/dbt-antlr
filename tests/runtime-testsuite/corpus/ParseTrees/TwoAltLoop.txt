@@ -24,3 +24,5 @@ xyyxyxz
 """(a x y y x y x z)
 """
 
+[output.static-dfa-only]
+(a x y y x y x z)

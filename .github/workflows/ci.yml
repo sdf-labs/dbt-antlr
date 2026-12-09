@@ -218,7 +218,7 @@ jobs:
         run: cargo run -p runtime-testsuite --color never -- --static-lexer-dfa --static-parser-dfa
 
       - name: Run static-dfa-only runtime conformance suite
-        run: cargo run -p runtime-testsuite --color never -- --static-dfa-only --no-corpus
+        run: cargo run -p runtime-testsuite --color never -- --static-dfa-only
 
   wasm32:
     name: wasm32 runtime check + test
