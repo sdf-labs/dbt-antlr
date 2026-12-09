@@ -1,0 +1,25 @@
+[notes]
+CSV.g4 parser end-to-end test (migrated from general_tests.rs::parser_test_csv).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/CSV.g4
+
+[start]
+csvFile
+
+[flags]
+printTree
+
+[input]
+"""V123,V2
+d1,d2
+"""
+
+[output]
+(csvFile (hdr (row (field V123) , (field V2) \n)) (row (field d1) , (field d2) \n))
+
+[output.static-dfa-only]
+(csvFile (hdr (row (field V123) , (field V2) \n)) (row (field d1) , (field d2) \n))

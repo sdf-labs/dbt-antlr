@@ -1,0 +1,25 @@
+[notes]
+SimpleLR.g4 left-recursion test via start rule `s` (migrated from general_tests.rs::test_lr).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/SimpleLR.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+x y z
+
+[output]
+test
+(s (a (a (a x) y) z))
+
+[output.static-dfa-only]
+test
+(s (a (a (a x) y) z))
