@@ -7,7 +7,7 @@ Lexer
 [grammarFile]
 crates/dbt-antlr-runtime/grammars/XMLLexer.g4
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rules cross a predicate and run a position-dependent action (G4S188)
 
 [input]

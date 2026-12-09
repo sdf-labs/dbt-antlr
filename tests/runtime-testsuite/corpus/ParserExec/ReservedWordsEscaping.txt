@@ -40,5 +40,5 @@ for for break break for if if for continue
 [output]
 """for for break break for if if for continue"""
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 parser decision depends on a semantic predicate (G4S190)

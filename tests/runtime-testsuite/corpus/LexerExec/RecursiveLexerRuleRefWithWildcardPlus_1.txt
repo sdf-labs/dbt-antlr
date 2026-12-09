@@ -21,5 +21,5 @@ WS : (' '|'\n')+;
 [@3,35:35='\n',<2>,3:16]
 [@4,36:35='<EOF>',<-1>,4:0]
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rule reaches a recursive rule context (G4S188)

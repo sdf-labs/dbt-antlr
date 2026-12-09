@@ -34,12 +34,16 @@ Comments inside a descriptor go in `[notes]` sections.
 | `[output.static-dfa-only]` | Explicit expected stdout for `--static-dfa-only`. |
 | `[errors.static-dfa-only]` | Explicit expected stderr for `--static-dfa-only`. |
 | `[flags]` | One flag per line. |
-| `[skip]` | Non-empty reason to skip the case in all modes. |
-| `[skip.static-parser-dfa]` | Non-empty reason to skip the case in `--static-parser-dfa` mode. |
-| `[skip.static-dfa-only]` | Non-empty reason to skip the case in `--static-dfa-only` mode. |
+| `[skip]` | Non-empty reason for a known bug or temporary skip in all modes. |
+| `[skip.static-parser-dfa]` | Non-empty reason for a known bug or temporary skip in `--static-parser-dfa` mode. |
+| `[skip.static-dfa-only]` | Non-empty reason for a known bug or temporary skip in `--static-dfa-only` mode. |
+| `[unsupported]` | Non-empty reason for a permanent incompatibility in all modes. |
+| `[unsupported.static-parser-dfa]` | Non-empty reason for a permanent incompatibility in `--static-parser-dfa` mode. |
+| `[unsupported.static-dfa-only]` | Non-empty reason for a permanent incompatibility in `--static-dfa-only` mode. |
 | `[notes]` | Free-form notes. Required when a descriptor overrides `--static-parser-dfa` baselines. |
 
 Every descriptor must specify `[grammar]` or `[grammarFile]`, not both.
+A descriptor cannot specify both `[skip]` and `[unsupported]` (or per-mode equivalents) for the same scope.
 
 ## Multiple inputs
 
@@ -55,10 +59,10 @@ If a descriptor has no `[input]` section, the harness runs the binary one time w
 The `[flags]` section accepts one flag per line:
 
 - `printTree`: Prints the `string_tree` output of the start rule on stdout. This flag is valid only for `Parser` and `CompositeParser` cases. Witness grammars stay unchanged without wrapper rules or `@after` actions.
-- `showDFA`: Prints the adaptive lexer DFA cache after token output. The harness skips cases with this flag in `--static-lexer-dfa` and `--static-dfa-only` modes.
-- `showDiagnosticErrors`: Attaches `DiagnosticErrorListener` to the parser. The harness skips cases with this flag in `--static-parser-dfa` and `--static-dfa-only` modes.
-- `traceATN`: Marks cases that inspect adaptive ATN traces. The harness skips cases with this flag in `--static-parser-dfa` and `--static-dfa-only` modes.
-- `predictionMode=<MODE>`: Sets the parser prediction mode (`LL` or `SLL`). Default is `LL`. The harness skips cases with this flag in `--static-dfa-only` mode.
+- `showDFA`: Prints the adaptive lexer DFA cache after token output. The harness marks cases with this flag as unsupported in `--static-lexer-dfa` and `--static-dfa-only` modes.
+- `showDiagnosticErrors`: Attaches `DiagnosticErrorListener` to the parser. The harness marks cases with this flag as unsupported in `--static-parser-dfa` and `--static-dfa-only` modes.
+- `traceATN`: Marks cases that inspect adaptive ATN traces. The harness marks cases with this flag as unsupported in `--static-parser-dfa` and `--static-dfa-only` modes.
+- `predictionMode=<MODE>`: Sets the parser prediction mode (`LL` or `SLL`). Default is `LL`. The harness marks cases with this flag as unsupported in `--static-dfa-only` mode.
 
 ## Execution modes and baselines
 
@@ -144,10 +148,11 @@ cargo run -p runtime-testsuite -- --static-lexer-dfa --static-parser-dfa
 cargo run -p runtime-testsuite -- --static-dfa-only
 ```
 
-Suppress `PASS` lines with `-q` or `--quiet`:
+Suppress `PASS` lines with `-q` or `--quiet`, and show `unsupported` case lines with `-v` or `--verbose`:
 
 ```sh
 cargo run -p runtime-testsuite -- -q
+cargo run -p runtime-testsuite -- -q -v
 ```
 
 To update baselines in place, pass `--bless` with one explicit mode:

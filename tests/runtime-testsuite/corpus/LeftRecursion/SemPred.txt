@@ -23,5 +23,5 @@ x y z
 """(s (a (a (a x) y) z))
 """
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 parser decision depends on a semantic predicate (G4S190)

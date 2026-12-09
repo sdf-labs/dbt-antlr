@@ -22,5 +22,5 @@ ID a
 [@2,9:9='a',<2>,1:9]
 [@3,10:9='<EOF>',<-1>,1:10]
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rule crosses a semantic predicate (G4S188)
