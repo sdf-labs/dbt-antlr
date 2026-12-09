@@ -34,4 +34,4 @@ A B
 notBuildParseTree
 
 [skip]
-Rust
+notBuildParseTree flag is not supported by the Rust harness
