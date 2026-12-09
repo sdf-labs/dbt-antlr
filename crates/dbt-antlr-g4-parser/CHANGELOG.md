@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-g4-parser-v0.15.0...dbt-antlr-g4-parser-v0.16.0) - 2026-12-09
+
+### Other
+
+- *(runtime,codegen)* [**breaking**] re-enter guarded rules on a grown thread stack, up to a nesting limit; rename feature `stacker` to `deep-recursion` ([#171](https://github.com/sdf-labs/dbt-antlr/pull/171))
+- *(codegen,runtime)* elide stacker guards with bounded unguarded stride (K=3) ([#170](https://github.com/sdf-labs/dbt-antlr/pull/170))
+
 ## [0.15.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-g4-parser-v0.14.0...dbt-antlr-g4-parser-v0.15.0) - 2026-12-03
 
 ### Added

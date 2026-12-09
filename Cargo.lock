@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "dbt-antlr-codegen"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "dbt-antlr-codegen",
  "dbt-antlr-g4-parser",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "dbt-antlr-ffi-test-bundle"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "dbt-antlr-runtime",
  "insta",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "dbt-antlr-g4-parser"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "dbt-antlr-runtime",
  "insta",
@@ -221,7 +221,7 @@ dependencies = [
 
 [[package]]
 name = "dbt-antlr-runtime"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "bit-set",
  "bumpalo",
@@ -795,7 +795,7 @@ dependencies = [
 
 [[package]]
 name = "runtime-testsuite"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "minijinja",
 ]
