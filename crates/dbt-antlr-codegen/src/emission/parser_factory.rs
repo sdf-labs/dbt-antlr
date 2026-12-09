@@ -896,10 +896,7 @@ impl RuleWalk<'_, '_> {
                 Terminal::Token(_) | Terminal::Literal(_) | Terminal::Eof => {
                     self.match_token(element, terminal)
                 }
-                Terminal::Wildcard => Ok(vec![SrcOpModel::Wildcard {
-                    state_number: self.walk.element_state(element)?,
-                    labels: Vec::new(),
-                }]),
+                Terminal::Wildcard => self.wildcard(element),
                 Terminal::LexerCharSet(_) => Err(unsupported(
                     "lexer character set in a parser rule".to_owned(),
                 )),
@@ -1328,6 +1325,73 @@ impl RuleWalk<'_, '_> {
         });
     }
 
+    /// Adds the `TokenDecl` that a token op (`MatchToken`, `MatchSet`,
+    /// `Wildcard`) assigns. Returns the op labels and the name of a `+=` list.
+    /// `x=` assigns `x` and records it as an element label. `xs+=` assigns
+    /// the implicit field that `implicit` names, and
+    /// [`Self::add_to_token_list`] adds the list decl.
+    fn token_label(
+        &mut self,
+        element: &Element,
+        implicit: impl FnOnce(&Self) -> Result<String, EmitError>,
+    ) -> Result<(Vec<OpLabelModel>, Option<String>), EmitError> {
+        let mut labels = Vec::new();
+        let Some(label) = &element.label else {
+            return Ok((labels, None));
+        };
+        if label.kind == LabelKind::List {
+            let implicit = implicit(self)?;
+            let decl = DeclModel::TokenDecl {
+                escaped_name: escape_if_needed(&implicit),
+                name: implicit,
+            };
+            self.add_op_label(&mut labels, &decl);
+            return Ok((labels, Some(label.name.clone())));
+        }
+        let decl = DeclModel::TokenDecl {
+            name: label.name.clone(),
+            escaped_name: escape_if_needed(&label.name),
+        };
+        self.add_op_label(&mut labels, &decl);
+        self.ctxs
+            .record_element_label(self.current_alt_label.as_deref(), &decl, None);
+        Ok((labels, None))
+    }
+
+    /// `getAddToListOpIfListLabelPresent`: the list decl goes to the context
+    /// struct only, and the op pushes the value of the first label.
+    fn add_to_token_list(&mut self, labels: &[OpLabelModel], list_name: String) -> SrcOpModel {
+        let escaped_name = escape_if_needed(&list_name);
+        let list_decl = DeclModel::TokenListDecl {
+            name: list_name,
+            escaped_name: escaped_name.clone(),
+        };
+        self.ctxs
+            .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
+        self.ctxs
+            .record_element_label(self.current_alt_label.as_deref(), &list_decl, None);
+        SrcOpModel::AddToLabelList {
+            label: labels[0].clone(),
+            list_name: escaped_name,
+        }
+    }
+
+    /// `Wildcard`: `xs+=.` assigns the implicit field `_wild<state>`, as
+    /// `xs+=T` assigns `T`.
+    fn wildcard(&mut self, element: &Element) -> Result<Vec<SrcOpModel>, EmitError> {
+        let state_number = self.walk.element_state(element)?;
+        let (labels, list_label) =
+            self.token_label(element, |_| Ok(format!("_wild{state_number}")))?;
+        let mut ops = vec![SrcOpModel::Wildcard {
+            state_number,
+            labels: labels.clone(),
+        }];
+        if let Some(list_name) = list_label {
+            ops.push(self.add_to_token_list(&labels, list_name));
+        }
+        Ok(ops)
+    }
+
     /// `MatchToken` for token, literal, and EOF references. Explicit `x=T`
     /// labels and implicit labels (`$T`/`$T.text` referenced from an action
     /// of the alternative) add a `TokenDecl` to the op and to the owning
@@ -1352,34 +1416,15 @@ impl RuleWalk<'_, '_> {
             }
             Terminal::Wildcard | Terminal::LexerCharSet(_) => unreachable!(),
         };
-        let mut labels = Vec::new();
-        let mut list_label = None;
-        if let Some(label) = &element.label {
-            if label.kind == LabelKind::List {
-                // `PLUS_ASSIGN`: the op assigns the implicit token label
-                // (`getImplicitTokenLabel`: `s<ttype>` for literals, the
-                // token name otherwise); the list decl goes to the context
-                // struct.
-                let implicit = match terminal {
-                    Terminal::Literal(_) => format!("s{ttype}"),
-                    _ => self.walk.token_name(ttype),
-                };
-                let decl = DeclModel::TokenDecl {
-                    escaped_name: escape_if_needed(&implicit),
-                    name: implicit,
-                };
-                self.add_op_label(&mut labels, &decl);
-                list_label = Some(label.name.clone());
-            } else {
-                let decl = DeclModel::TokenDecl {
-                    name: label.name.clone(),
-                    escaped_name: escape_if_needed(&label.name),
-                };
-                self.add_op_label(&mut labels, &decl);
-                self.ctxs
-                    .record_element_label(self.current_alt_label.as_deref(), &decl, None);
-            }
-        }
+        // `PLUS_ASSIGN`: the op assigns the implicit token label
+        // (`getImplicitTokenLabel`: `s<ttype>` for literals, the token name
+        // otherwise).
+        let (mut labels, list_label) = self.token_label(element, |this| {
+            Ok(match terminal {
+                Terminal::Literal(_) => format!("s{ttype}"),
+                _ => this.walk.token_name(ttype),
+            })
+        })?;
         // `needsImplicitLabel`: both action-reference maps qualify.
         if labels.is_empty()
             && (self.scope.token_refs_in_actions.contains(&authored_text)
@@ -1400,20 +1445,7 @@ impl RuleWalk<'_, '_> {
             labels: labels.clone(),
         }];
         if let Some(list_name) = list_label {
-            // `getAddToListOpIfListLabelPresent`: the list decl lives on the
-            // context struct only; the op pushes the first label's value.
-            let list_decl = DeclModel::TokenListDecl {
-                name: list_name.clone(),
-                escaped_name: escape_if_needed(&list_name),
-            };
-            self.ctxs
-                .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
-            self.ctxs
-                .record_element_label(self.current_alt_label.as_deref(), &list_decl, None);
-            ops.push(SrcOpModel::AddToLabelList {
-                label: labels[0].clone(),
-                list_name: escape_if_needed(&list_name),
-            });
+            ops.push(self.add_to_token_list(&labels, list_name));
         }
         Ok(ops)
     }
@@ -1509,30 +1541,11 @@ impl RuleWalk<'_, '_> {
                 }
             }
         }
-        let mut labels = Vec::new();
-        let mut list_label = None;
-        if let Some(label) = &element.label {
-            if label.kind == LabelKind::List {
-                // `PLUS_ASSIGN`: the op assigns the implicit set label
-                // (`getImplicitSetLabel`: `_tset<block token index>`); the
-                // list decl goes to the context struct.
-                let implicit = format!("_tset{}", self.walk.set_token_index(element)?);
-                let decl = DeclModel::TokenDecl {
-                    escaped_name: escape_if_needed(&implicit),
-                    name: implicit,
-                };
-                self.add_op_label(&mut labels, &decl);
-                list_label = Some(label.name.clone());
-            } else {
-                let decl = DeclModel::TokenDecl {
-                    name: label.name.clone(),
-                    escaped_name: escape_if_needed(&label.name),
-                };
-                self.add_op_label(&mut labels, &decl);
-                self.ctxs
-                    .record_element_label(self.current_alt_label.as_deref(), &decl, None);
-            }
-        }
+        // `PLUS_ASSIGN`: the op assigns the implicit set label
+        // (`getImplicitSetLabel`: `_tset<block token index>`).
+        let (labels, list_label) = self.token_label(element, |this| {
+            Ok(format!("_tset{}", this.walk.set_token_index(element)?))
+        })?;
         let transition = self
             .walk
             .graph
@@ -1569,20 +1582,7 @@ impl RuleWalk<'_, '_> {
         };
         let mut ops = vec![op];
         if let Some(list_name) = list_label {
-            // `getAddToListOpIfListLabelPresent`: the list decl lives on the
-            // context struct only; the op pushes the first label's value.
-            let list_decl = DeclModel::TokenListDecl {
-                name: list_name.clone(),
-                escaped_name: escape_if_needed(&list_name),
-            };
-            self.ctxs
-                .add_context_decl(self.current_alt_label.as_deref(), &list_decl);
-            self.ctxs
-                .record_element_label(self.current_alt_label.as_deref(), &list_decl, None);
-            ops.push(SrcOpModel::AddToLabelList {
-                label: labels[0].clone(),
-                list_name: escape_if_needed(&list_name),
-            });
+            ops.push(self.add_to_token_list(&labels, list_name));
         }
         Ok(ops)
     }

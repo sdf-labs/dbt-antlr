@@ -28,7 +28,7 @@ pub static GRAMMAR: Grammar = Grammar::new(
     string_tree,
 );
 
-static RULES: [AntlrRuleInfo; 7] = [
+static RULES: [AntlrRuleInfo; 8] = [
     AntlrRuleInfo::new("file", &[], &LABEL_TABLES_0, true),
     AntlrRuleInfo::new(
         "item",
@@ -40,6 +40,7 @@ static RULES: [AntlrRuleInfo; 7] = [
             AntlrStr::new("invoke"),
             AntlrStr::new("optional"),
             AntlrStr::new("marked"),
+            AntlrStr::new("wildcard"),
         ],
         &LABEL_TABLES_1,
         true,
@@ -49,6 +50,7 @@ static RULES: [AntlrRuleInfo; 7] = [
     AntlrRuleInfo::new("typeRef", &[], &LABEL_TABLES_4, true),
     AntlrRuleInfo::new("call", &[], &LABEL_TABLES_5, false),
     AntlrRuleInfo::new("property", &[], &LABEL_TABLES_6, true),
+    AntlrRuleInfo::new("wildcards", &[], &LABEL_TABLES_7, true),
 ];
 
 /// The element labels of the contexts of rule `file`.
@@ -69,7 +71,7 @@ static LABEL_TABLES_0: [AntlrLabelTable; 1] = [
 ];
 
 /// The element labels of the contexts of rule `item`.
-static LABEL_TABLES_1: [AntlrLabelTable; 8] = [
+static LABEL_TABLES_1: [AntlrLabelTable; 9] = [
     AntlrLabelTable::new(&[
         AntlrLabelInfo::token(
             "key",
@@ -153,6 +155,14 @@ static LABEL_TABLES_1: [AntlrLabelTable; 8] = [
             |ext: &labelkindsparser::MarkedContextExt<'_, '_>| &ext.marks,
         ),
     ]),
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::rule(
+            "wild",
+            offset_of!(labelkindsparser::WildcardContextExt<'_, '_>, wild),
+            labelkindsparser::RULE_wildcards,
+            |ext: &labelkindsparser::WildcardContextExt<'_, '_>| &ext.wild,
+        ),
+    ]),
     AntlrLabelTable::EMPTY,
 ];
 
@@ -224,6 +234,22 @@ static LABEL_TABLES_6: [AntlrLabelTable; 1] = [
     AntlrLabelTable::EMPTY,
 ];
 
+/// The element labels of the contexts of rule `wildcards`.
+static LABEL_TABLES_7: [AntlrLabelTable; 1] = [
+    AntlrLabelTable::new(&[
+        AntlrLabelInfo::token(
+            "head",
+            offset_of!(labelkindsparser::WildcardsContextExt<'_, '_>, head),
+            |ext: &labelkindsparser::WildcardsContextExt<'_, '_>| &ext.head,
+        ),
+        AntlrLabelInfo::token_list(
+            "tail",
+            offset_of!(labelkindsparser::WildcardsContextExt<'_, '_>, tail),
+            |ext: &labelkindsparser::WildcardsContextExt<'_, '_>| &ext.tail,
+        ),
+    ]),
+];
+
 static LITERAL_NAMES: [AntlrStr; labelkindsparser::_LITERAL_NAMES.len()] =
     dbt_antlr_runtime::ffi::names(&labelkindsparser::_LITERAL_NAMES);
 
@@ -249,6 +275,7 @@ fn parse<'a>(
         3 => parser.atom()?.as_node(),
         4 => parser.typeRef()?.as_node(),
         6 => parser.property()?.as_node(),
+        7 => parser.wildcards()?.as_node(),
         _ => return Ok(None),
     };
     Ok(Some(ParseOutput::new(root)))

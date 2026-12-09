@@ -132,12 +132,13 @@ fn label_entries(ffi: &str) -> Vec<(String, String)> {
 fn label_tables_leave_out_the_fields_that_are_not_labels() {
     // Context fields that are not labels: `e` (the last value of `xs` and
     // `$e.text`), `ID` (the last value of `ids`), `s<type>` (the last value of
-    // `ops`), and `_tset<index>` (the last value of `sets`).
+    // `ops`), `_tset<index>` (the last value of `sets`), and `_wild<state>`
+    // (the last value of `anys`).
     let scratch = ScratchGrammar::new(
         "implicit-fields",
         "Implicit.g4",
         "grammar Implicit;\n\
-         s : xs+=e ids+=ID ops+='+' sets+=('-' | '*') last=e EOF\n\
+         s : xs+=e ids+=ID ops+='+' sets+=('-' | '*') anys+=. last=e EOF\n\
            | e { let _ = $e.text; }\n\
            ;\n\
          e : INT ;\n\
@@ -147,7 +148,7 @@ fn label_tables_leave_out_the_fields_that_are_not_labels() {
     );
     let output = emit(&scratch.path, true).expect("emission succeeds");
     let parser = file(&output.files, "implicitparser.rs");
-    for field in ["pub e:", "pub ID:", "pub s1:", "pub _tset"] {
+    for field in ["pub e:", "pub ID:", "pub s1:", "pub _tset", "pub _wild"] {
         assert!(parser.contains(field), "the parser has the field {field}");
     }
     let entries = label_entries(file(&output.files, "implicitparser_ffi.rs"));
@@ -162,6 +163,7 @@ fn label_tables_leave_out_the_fields_that_are_not_labels() {
             ("token_list", "ids"),
             ("token_list", "ops"),
             ("token_list", "sets"),
+            ("token_list", "anys"),
             ("rule", "last"),
         ]
     );

@@ -2,8 +2,8 @@
 source: tests/ffi-bundle/tests/labels.rs
 expression: "session.label_dump(\"labelkinds\")"
 ---
-file "a = 1 * 2 + 3;\np, q, r, s, t : u;\n+ - + - + (4);\n! x y z w v;\ncall f;\nopt;\nopt g 5;\n? ? ? ?;\n"
-  items = [item#assign "a = 1 * 2 + 3", item#declare "p, q, r, s, t : u", item#signed "+ - + - + (4)", item#negated "! x y z w v", item#invoke "call f", item#optional "opt", item#optional "opt g 5", item#marked "? ? ? ?"]
+file "a = 1 * 2 + 3;\np, q, r, s, t : u;\n+ - + - + (4);\n! x y z w v;\ncall f;\nopt;\nopt g 5;\n? ? ? ?;\n% a ; 7;\n"
+  items = [item#assign "a = 1 * 2 + 3", item#declare "p, q, r, s, t : u", item#signed "+ - + - + (4)", item#negated "! x y z w v", item#invoke "call f", item#optional "opt", item#optional "opt g 5", item#marked "? ? ? ?", item#wildcard "% a ; 7"]
   end = <EOF>
 item#assign "a = 1 * 2 + 3"
   key = 'a'
@@ -77,3 +77,8 @@ item#optional "opt g 5"
   second = '5'
 item#marked "? ? ? ?"
   marks = ['?', '?', '?', '?']
+item#wildcard "% a ; 7"
+  wild = wildcards "a ; 7"
+wildcards "a ; 7"
+  head = 'a'
+  tail = [';', '7']

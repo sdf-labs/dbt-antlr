@@ -1,7 +1,7 @@
 // Element labels of each kind for the C ABI tests (tests/labels.rs) and the
-// Python tests. The grammar has token, set, `~` set, EOF, rule, and list
-// labels, in a plain rule, in labeled alternatives, in a left-recursive rule,
-// and in a rule with an argument. Some labels are optional, and some have
+// Python tests. The grammar has token, set, `~` set, EOF, wildcard, rule, and
+// list labels, in plain rules, in labeled alternatives, in a left-recursive
+// rule, and in a rule with an argument. Some labels are optional, and some have
 // keyword names. Some context fields are not labels: the field of the last
 // value of a list label, and the field of `$ID` in an action. The getter of
 // the rule `property` comes before a label property in the Python module.
@@ -17,6 +17,7 @@ item
     | 'call' callee=call[2]                        # invoke
     | 'opt' first=ID? second=INT?                  # optional
     | marks+='?'+                                  # marked
+    | '%' wild=wildcards                           # wildcard
     ;
 
 expr
@@ -32,6 +33,8 @@ typeRef : ID { let _ = $ID; } ;
 call[int depth] : name=ID property? ;
 
 property : '@' ;
+
+wildcards : head=. tail+=. tail+=. ;
 
 ID : [a-z]+ ;
 INT : [0-9]+ ;

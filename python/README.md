@@ -60,8 +60,8 @@ context class of its rule or labeled alternative:
 
 | Label in the grammar | Type of the property |
 |---|---|
-| `op='*'`, `name=ID`, `end=EOF`, `sign=('+' \| '-')` | `Token \| None` |
-| `names+=ID`, `signs+=('+' \| '-')` | `tuple[Token, ...]` |
+| `op='*'`, `name=ID`, `end=EOF`, `sign=('+' \| '-')`, `any=.` | `Token \| None` |
+| `names+=ID`, `signs+=('+' \| '-')`, `anys+=.` | `tuple[Token, ...]` |
 | `value=expr` | `ExprContext \| None` |
 | `items+=item` | `tuple[ItemContext, ...]` |
 
@@ -83,9 +83,8 @@ with labels_parser.e("1 + a * 2") as expr:
 - If the name of a label is a Python keyword, `bool`, `int`, `tuple`, or a
   `Tree` member, the property name has a trailing `_`. For example, `not=ID`
   becomes `not_`, and `parent=ID` becomes `parent_`.
-- Wildcard labels (`t=.`), rule arguments, return values, and locals are
-  currently unsupported -- these properties are not accessible from the Python
-  parse tree.
+- Rule arguments, return values, and locals are currently unsupported --
+  these properties are not accessible from the Python parse tree.
 
 ### Token lists
 
