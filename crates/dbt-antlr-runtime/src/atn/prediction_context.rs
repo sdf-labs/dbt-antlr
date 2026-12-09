@@ -597,6 +597,15 @@ impl<'ephemeral> PredictionContextRef<'ephemeral> {
     pub fn ptr_eq(&self, other: &Self) -> bool {
         self.0 == other.0
     }
+
+    // Outlined value comparison branch for `Self::eq`. `PredictionContext::eq`
+    // does slice comparison and therefore needs callee-saved registers, if we
+    // inline it into `Self::eq` it would pollute its pointer comparison fast
+    // path with register saves.
+    #[inline(never)]
+    fn value_eq(&self, other: &Self) -> bool {
+        self.as_ref() == other.as_ref()
+    }
 }
 
 impl<'ephemeral> Default for PredictionContextRef<'ephemeral> {
@@ -626,6 +635,7 @@ impl Display for PredictionContextRef<'_> {
 }
 
 impl PartialEq for PredictionContextRef<'_> {
+    #[inline]
     fn eq(&self, other: &Self) -> bool {
         if self.0 == other.0 {
             return true;
@@ -635,7 +645,7 @@ impl PartialEq for PredictionContextRef<'_> {
             return false;
         }
         // Otherwise, we have to fall back to (slow) value equality:
-        self.as_ref() == other.as_ref()
+        self.value_eq(other)
     }
 }
 
