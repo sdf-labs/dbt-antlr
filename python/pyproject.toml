@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dbt-antlr"
-version = "0.15.0"
+version = "0.16.0"
 description = "Python bindings of dbt-antlr parse trees and token lists"
 readme = "README.md"
 license = "BSD-3-Clause"

@@ -1,4 +1,4 @@
-# Generated from KeywordsLexer.g4 by dbt-antlr 0.15
+# Generated from KeywordsLexer.g4 by dbt-antlr 0.16
 """Token types, channels, modes, and token lists of the ``KeywordsLexer`` lexer.
 
 ``lex`` lexes an input and returns a ``dbt_antlr.LexContext``. Enter the
