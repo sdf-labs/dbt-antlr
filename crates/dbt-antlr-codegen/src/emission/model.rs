@@ -674,7 +674,9 @@ pub enum SrcOpModel {
         var_name: String,
         bitsets: Vec<BitsetModel>,
     },
-    ThrowNoViableAlt,
+    ThrowNoViableAlt {
+        state_number: i32,
+    },
     SemPred {
         state_number: i32,
         /// The translated predicate expression (`chunks`).

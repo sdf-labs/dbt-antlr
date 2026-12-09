@@ -1020,7 +1020,9 @@ impl RuleWalk<'_, '_> {
                 choice,
                 preamble: Vec::new(),
                 alts,
-                error: Box::new(SrcOpModel::ThrowNoViableAlt),
+                error: Box::new(SrcOpModel::ThrowNoViableAlt {
+                    state_number: to_i32(state),
+                }),
             })
         } else if self.walk.has_static_table(decision) {
             let mut choice = choice_model(state, decision);
@@ -1090,7 +1092,9 @@ impl RuleWalk<'_, '_> {
                             expr: Box::new(self.test_set_inline(enter_look)),
                             alts,
                             preamble: vec![capture_next_token_type()],
-                            error: Box::new(SrcOpModel::ThrowNoViableAlt),
+                            error: Box::new(SrcOpModel::ThrowNoViableAlt {
+                                state_number: to_i32(state),
+                            }),
                             follow_expr: Box::new(self.test_set_inline(&follow_look)),
                         })
                     } else {
@@ -1099,7 +1103,9 @@ impl RuleWalk<'_, '_> {
                         Ok(SrcOpModel::LL1OptionalBlock {
                             choice,
                             alts,
-                            error: Box::new(SrcOpModel::ThrowNoViableAlt),
+                            error: Box::new(SrcOpModel::ThrowNoViableAlt {
+                                state_number: to_i32(state),
+                            }),
                         })
                     }
                 } else if greedy && self.walk.has_static_table(decision) {
@@ -1190,14 +1196,18 @@ impl RuleWalk<'_, '_> {
                     Ok(SrcOpModel::DFAPlusBlock {
                         choice,
                         alts,
-                        error: Box::new(SrcOpModel::ThrowNoViableAlt),
+                        error: Box::new(SrcOpModel::ThrowNoViableAlt {
+                            state_number: to_i32(loop_back),
+                        }),
                     })
                 } else {
                     self.walk.adaptive_prediction(decision)?;
                     Ok(SrcOpModel::PlusBlock {
                         choice,
                         alts,
-                        error: Box::new(SrcOpModel::ThrowNoViableAlt),
+                        error: Box::new(SrcOpModel::ThrowNoViableAlt {
+                            state_number: to_i32(loop_back),
+                        }),
                     })
                 }
             }
@@ -1718,10 +1728,11 @@ impl RuleWalk<'_, '_> {
     fn descent_group_model(&self, group: &DescentGroup) -> DescentGroupModel {
         let rule = &self.walk.unit.rules[group.rule];
         let escaped_name = escape_if_needed(&rule.name);
+        let neutral_state = group.call_sites.first().copied().unwrap_or(-1);
         let invoke = if rule.left_recursion.is_some() {
-            format!("{escaped_name}_rec({})", group.precedence)
+            format!("{escaped_name}_rec({}, {neutral_state})", group.precedence)
         } else {
-            format!("{escaped_name}()")
+            format!("_{}({neutral_state})", rule.name)
         };
         let tail = |arm: &TailArm| DescentTailModel {
             alt: arm.alt,

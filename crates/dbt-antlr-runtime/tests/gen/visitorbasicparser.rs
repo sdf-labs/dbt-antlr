@@ -172,15 +172,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn s(&mut self,) -> Result<&'arena SContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SContext<TF::Tok>, RULE_s, 0, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._s(-1)
+	}
+
+	fn _s(&mut self, _invoking_state: i32) -> Result<&'arena SContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SContext<TF::Tok>, RULE_s, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(2);
-		recog.base.match_token(VisitorBasic_A,&mut recog.err_handler)?;
-		recog.base.set_state(3);
-		recog.base.match_token(VisitorBasic_EOF,&mut recog.err_handler)?;
+		recog.base.match_token(VisitorBasic_A, 2, &mut recog.err_handler)?;
+		recog.base.match_token(VisitorBasic_EOF, 3, &mut recog.err_handler)?;
 		}
 		})
 	}

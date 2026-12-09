@@ -187,28 +187,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn from(&mut self,) -> Result<&'arena FromContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FromContext<TF::Tok>, RULE_from, 0, |_parentctx| FromContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._from(-1)
+	}
+
+	fn _from(&mut self, _invoking_state: i32) -> Result<&'arena FromContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FromContext<TF::Tok>, RULE_from, |_parentctx| FromContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FromContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(15);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 15)?;
 		_la = recog.base.input.la(1);
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0) {
 			{
 			{
-			recog.base.set_state(12);
-			recog.statement()?;
+			recog._statement(12)?;
 			}
 			}
-			recog.base.set_state(17);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 17)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(18);
-		recog.base.match_token(KeywordsParser_EOF,&mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_EOF, 18, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -249,31 +250,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn statement(&mut self,) -> Result<&'arena StatementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StatementContext<TF::Tok>, RULE_statement, 2, |_parentctx| StatementContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._statement(-1)
+	}
+
+	fn _statement(&mut self, _invoking_state: i32) -> Result<&'arena StatementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StatementContext<TF::Tok>, RULE_statement, |_parentctx| StatementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StatementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(23);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 23)?;
 		match recog.base.input.la(1) {
 		    KeywordsParser_CLASS  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(20);
-		        recog.class()?;
+		        recog._class(20)?;
 		        }}
 		    KeywordsParser_LAMBDA  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(21);
-		        recog.lambda()?;
+		        recog._lambda(21)?;
 		        }}
 		    KeywordsParser_BOOM  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(22);
-		        recog.boom()?;
+		        recog._boom(22)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 23))?
 		}
 		})
 	}
@@ -324,26 +326,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn class(&mut self,) -> Result<&'arena ClassContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ClassContext<TF::Tok>, RULE_class, 4, |_parentctx| ClassContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._class(-1)
+	}
+
+	fn _class(&mut self, _invoking_state: i32) -> Result<&'arena ClassContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ClassContext<TF::Tok>, RULE_class, |_parentctx| ClassContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ClassContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(25);
-		recog.base.match_token(KeywordsParser_CLASS,&mut recog.err_handler)?;
-		recog.base.set_state(27); 
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(KeywordsParser_CLASS, 25, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 27)?;
 		_la = recog.base.input.la(1);
 		loop {
 			{
 			{
-			recog.base.set_state(26);
-			recog.base.match_token(KeywordsParser_ID,&mut recog.err_handler)?;
+			recog.base.match_token(KeywordsParser_ID, 26, &mut recog.err_handler)?;
 			}
 			}
-			recog.base.set_state(29); 
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 29)?;
 			_la = recog.base.input.la(1);
 			if !(_la==KeywordsParser_ID) {break}
 		}
@@ -387,16 +390,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lambda(&mut self,) -> Result<&'arena LambdaContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.lambda());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LambdaContext<TF::Tok>, RULE_lambda, 6, |_parentctx| LambdaContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lambda(-1)
+	}
+
+	fn _lambda(&mut self, _invoking_state: i32) -> Result<&'arena LambdaContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._lambda(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LambdaContext<TF::Tok>, RULE_lambda, |_parentctx| LambdaContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LambdaContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(31);
-		recog.base.match_token(KeywordsParser_LAMBDA,&mut recog.err_handler)?;
-		recog.base.set_state(32);
-		recog.nested(2)?;
+		recog.base.match_token(KeywordsParser_LAMBDA, 31, &mut recog.err_handler)?;
+		recog._nested(32, 2)?;
 		}
 		})
 	}
@@ -458,13 +464,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn nested(&mut self,depth: i32) -> Result<&'arena NestedContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NestedContext<TF::Tok>, RULE_nested, 8, |_parentctx| NestedContextExt::create(recog.get_arena(), _parentctx, recog.get_state(), depth); {
+		self._nested(-1, depth)
+	}
+
+	fn _nested(&mut self, _invoking_state: i32, depth: i32) -> Result<&'arena NestedContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NestedContext<TF::Tok>, RULE_nested, |_parentctx| NestedContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NestedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(34);
-		recog.base.match_token(KeywordsParser_ID,&mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_ID, 34, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -501,14 +511,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn boom(&mut self,) -> Result<&'arena BoomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.boom());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BoomContext<TF::Tok>, RULE_boom, 10, |_parentctx| BoomContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._boom(-1)
+	}
+
+	fn _boom(&mut self, _invoking_state: i32) -> Result<&'arena BoomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._boom(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BoomContext<TF::Tok>, RULE_boom, |_parentctx| BoomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BoomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(36);
-		recog.base.match_token(KeywordsParser_BOOM,&mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_BOOM, 36, &mut recog.err_handler)?;
 		 panic!("boom"); 
 		}
 		})

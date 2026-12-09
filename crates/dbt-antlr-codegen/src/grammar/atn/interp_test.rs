@@ -497,8 +497,12 @@ mod tests {
             self.delegate.reset(recognizer);
         }
 
-        fn recover_inline(&mut self, recognizer: &mut P) -> Result<&'arena TF::Tok, ANTLRError> {
-            Err(ANTLRError::input_mismatch(recognizer))
+        fn recover_inline(
+            &mut self,
+            recognizer: &mut P,
+            state: i32,
+        ) -> Result<&'arena TF::Tok, ANTLRError> {
+            Err(ANTLRError::input_mismatch(recognizer, state))
         }
 
         fn recover(&mut self, recognizer: &mut P, _e: &ANTLRError) -> Result<(), ANTLRError> {
@@ -511,7 +515,7 @@ mod tests {
             Ok(())
         }
 
-        fn sync(&mut self, _recognizer: &mut P) -> Result<(), ANTLRError> {
+        fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<(), ANTLRError> {
             // don't consume anything; let it fail later
             Ok(())
         }
@@ -2147,7 +2151,7 @@ mod tests {
                         let simulator = parser.get_interpreter();
                         assert_eq!(
                             simulator
-                                .adaptive_predict(decision as i32, &mut *parser)
+                                .adaptive_predict(decision as i32, -1, &mut *parser)
                                 .expect("start-rule prediction should succeed"),
                             1,
                             "{fixture_name}",
@@ -2483,7 +2487,7 @@ mod tests {
                     parser.remove_error_listeners();
                     let actual = decision.map_or(Ok(1), |decision| {
                         let simulator = parser.get_interpreter();
-                        simulator.adaptive_predict(decision as i32, &mut *parser)
+                        simulator.adaptive_predict(decision as i32, -1, &mut *parser)
                     });
                     match (actual, &check.expected) {
                         (Ok(actual), AltExpectation::Alternative(expected)) => {
@@ -2548,7 +2552,7 @@ mod tests {
                     for _ in 0..3 {
                         parser.set_input_stream(dbt_token_stream(arena, lexer, check.input));
                         let actual = simulator
-                            .adaptive_predict(check.decision as i32, &mut *parser)
+                            .adaptive_predict(check.decision as i32, -1, &mut *parser)
                             .unwrap_or_else(|error| {
                                 panic!("{fixture_name}: input {:?}: {error:?}", check.input)
                             });
@@ -2574,7 +2578,7 @@ mod tests {
                     let simulator = parser.get_interpreter();
                     for (&input, &expected) in check.inputs.iter().zip(check.expected) {
                         parser.set_input_stream(dbt_token_stream(arena, lexer, input));
-                        let _ = simulator.adaptive_predict(check.decision as i32, &mut *parser);
+                        let _ = simulator.adaptive_predict(check.decision as i32, -1, &mut *parser);
                         let dfa = simulator
                             .decision_to_dfa(check.decision)
                             .expect("decision DFA should exist after prediction");

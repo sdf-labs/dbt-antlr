@@ -110,8 +110,9 @@ impl<'input, 'arena>
     fn recover_inline(
         &mut self,
         recognizer: &mut ExplainBase<'input, 'arena>,
+        state: i32,
     ) -> Result<&'arena ExplainTok<'input>, ANTLRError> {
-        Err(ANTLRError::input_mismatch(recognizer))
+        Err(ANTLRError::input_mismatch(recognizer, state))
     }
 
     fn recover(
@@ -122,7 +123,11 @@ impl<'input, 'arena>
         Err(e.clone())
     }
 
-    fn sync(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>) -> Result<(), ANTLRError> {
+    fn sync(
+        &mut self,
+        _recognizer: &mut ExplainBase<'input, 'arena>,
+        _state: i32,
+    ) -> Result<(), ANTLRError> {
         Ok(())
     }
 
@@ -382,6 +387,7 @@ pub(super) fn simulate(
             .set_prediction_mode(PredictionMode::LL);
         let mut simulation = Simulation {
             base,
+            state: -1,
             atn: spec.atn,
             oracle,
             parent_context_stack: Vec::new(),
@@ -408,6 +414,7 @@ const PROBE_DONE: &str = "explain: probe done";
 
 struct Simulation<'input, 'arena, 'o, 'r> {
     base: ExplainBase<'input, 'arena>,
+    state: i32,
     atn: &'static ATN,
     oracle: &'o Oracle<'r>,
     /// The `_parentctx`, `_parentState` pairs of the active left-recursive
@@ -427,8 +434,8 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         if left_recursive {
             self.enter_recursion_rule(root, start_state.get_state_number(), start_rule, 0)?;
         } else {
-            self.base
-                .enter_rule(root, start_state.get_state_number(), start_rule)?;
+            self.base.enter_rule(root, start_rule)?;
+            self.state = start_state.get_state_number();
         }
         self.depth = 1;
         self.run_until(1)?;
@@ -448,7 +455,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
     /// state.
     fn run_until(&mut self, depth: usize) -> Result<(), ANTLRError> {
         loop {
-            let state = self.atn.get_state(self.base.get_state());
+            let state = self.atn.get_state(self.state);
             if state.state_type() == ATNStateType::RuleStop {
                 if self.depth == depth {
                     return Ok(());
@@ -468,7 +475,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         let transition = usize::try_from(alt - 1)
             .ok()
             .and_then(|index| state.get_transitions().get(index))
-            .ok_or_else(|| ANTLRError::no_alt(&mut self.base))?;
+            .ok_or_else(|| ANTLRError::no_alt(&mut self.base, state.get_state_number()))?;
         match transition.transition_type() {
             TransitionType::Epsilon => {
                 if state.state_type() == ATNStateType::StarLoopEntry
@@ -499,17 +506,23 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                     .try_as::<dbt_antlr_runtime::atn::transition::AtomTransition>()
                     .expect("atom transition")
                     .label();
-                self.base.match_token(label, &mut FailFast)?;
+                self.base
+                    .match_token(label, state.get_state_number(), &mut FailFast)?;
             }
             TransitionType::Range | TransitionType::Set | TransitionType::NotSet => {
                 let token = self.base.get_input_stream_mut().la(1);
                 if !transition.matches(token, TOKEN_MIN_USER_TOKEN_TYPE, self.atn.max_token_type) {
-                    return Err(ANTLRError::input_mismatch(&mut self.base));
+                    return Err(ANTLRError::input_mismatch(
+                        &mut self.base,
+                        state.get_state_number(),
+                    ));
                 }
-                self.base.match_wildcard(&mut FailFast)?;
+                self.base
+                    .match_wildcard(state.get_state_number(), &mut FailFast)?;
             }
             TransitionType::Wildcard => {
-                self.base.match_wildcard(&mut FailFast)?;
+                self.base
+                    .match_wildcard(state.get_state_number(), &mut FailFast)?;
             }
             TransitionType::Rule => {
                 let rule_transition = transition
@@ -518,12 +531,14 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                 let rule_start = transition.get_target();
                 let rule = usize::try_from(rule_start.get_rule_index()).unwrap_or(0);
                 if matches!(self.oracle, Oracle::Static(_))
-                    && self.base.resume_take(rule)?.is_some()
+                    && self
+                        .base
+                        .resume_take(rule, state.get_state_number())?
+                        .is_some()
                 {
                     // The re-descent of a shared-descent member takes the
                     // subtree of the neutral parse.
-                    self.base
-                        .set_state(rule_transition.follow_state.get_state_number());
+                    self.state = rule_transition.follow_state.get_state_number();
                     return Ok(());
                 }
                 self.enter_rule_call(state.get_state_number(), rule, rule_transition.precedence())?;
@@ -541,14 +556,14 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                 if !self.base.precpred(context, precedence) {
                     return Err(ANTLRError::failed_predicate(
                         &mut self.base,
+                        state.get_state_number(),
                         Some(format!("precpred(_ctx, {precedence})")),
                         None,
                     ));
                 }
             }
         }
-        self.base
-            .set_state(transition.get_target().get_state_number());
+        self.state = transition.get_target().get_state_number();
         Ok(())
     }
 
@@ -567,8 +582,8 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         if is_left_recursive_rule(rule_start.as_ref()) {
             self.enter_recursion_rule(context, rule_start.get_state_number(), rule, precedence)?;
         } else {
-            self.base
-                .enter_rule(context, rule_start.get_state_number(), rule)?;
+            self.base.enter_rule(context, rule)?;
+            self.state = rule_start.get_state_number();
         }
         self.depth += 1;
         Ok(node)
@@ -583,8 +598,8 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
     ) -> Result<(), ANTLRError> {
         let pair = (self.base.ctx(), context.get_invoking_state());
         self.parent_context_stack.push(pair);
-        self.base
-            .enter_recursion_rule(context, state, rule, precedence)
+        self.state = state;
+        self.base.enter_recursion_rule(context, rule, precedence)
     }
 
     fn visit_rule_stop_state(&mut self, state: &'static ATNState) -> Result<(), ANTLRError> {
@@ -596,19 +611,19 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                 .pop()
                 .expect("left-recursive rule has a parent context");
             self.base.unroll_recursion_context(parent)?;
-            self.base.set_state(parent_state);
+            self.state = parent_state;
         } else {
-            self.base.exit_rule()?;
+            let child = self.base.exit_rule()?;
+            self.state = child.get_invoking_state();
         }
         self.depth -= 1;
-        let invoking = self.atn.get_state(self.base.get_state());
+        let invoking = self.atn.get_state(self.state);
         let rule_transition = invoking
             .get_transitions()
             .first()
             .and_then(|transition| transition.try_as::<RuleTransition>())
             .expect("invoking state has a rule transition");
-        self.base
-            .set_state(rule_transition.follow_state.get_state_number());
+        self.state = rule_transition.follow_state.get_state_number();
         Ok(())
     }
 
@@ -677,7 +692,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         let decision = i32::try_from(decision).unwrap_or(-1);
         self.base
             .get_interpreter()
-            .adaptive_predict(decision, &mut self.base)
+            .adaptive_predict(decision, self.state, &mut self.base)
     }
 
     /// Predicts the decision at the probe step with SLL and ends the
@@ -709,7 +724,9 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
             // A failed table walk keeps the state it stopped in.
             self.set_resolution(Resolution::Table(walk.clone().unwrap_or_else(unknown_walk)));
             if let Some(plan) = oracle.tables.descent(decision) {
-                let virtual_alt = self.base.dfa_predict_virtual(decision_number)?;
+                let virtual_alt = self
+                    .base
+                    .dfa_predict_virtual(decision_number, state.get_state_number())?;
                 if let Some(group) = plan
                     .groups
                     .iter()
@@ -719,7 +736,9 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                 }
                 return self.table_alt(oracle, decision, virtual_alt, walk);
             }
-            let alt = self.base.dfa_predict(decision_number)?;
+            let alt = self
+                .base
+                .dfa_predict(decision_number, state.get_state_number())?;
             return self.table_alt(oracle, decision, alt, walk);
         }
         if oracle.static_only {
@@ -762,7 +781,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                 walk.kind = TableKind::Escape;
                 return Ok((alt, Resolution::Table(walk)));
             }
-            return Err(ANTLRError::no_alt(&mut self.base));
+            return Err(ANTLRError::no_alt(&mut self.base, self.state));
         }
         let walk = walk.map_or_else(unknown_walk, |walk| checked_walk(walk, alt));
         Ok((alt, Resolution::Table(walk)))
@@ -797,12 +816,14 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
             .copied()
             .unwrap_or(&[]);
         let step = self.events.len() - 1;
+        let saved_state = self.state;
         let neutral = self
             .base
             .begin_neutral_parse(call_sites, group.prefix.len());
         let depth = self.depth;
+        let neutral_state = call_sites.first().copied().unwrap_or(-1);
         let invoked = self
-            .enter_rule_call(self.base.get_state(), group.rule, group.precedence)
+            .enter_rule_call(neutral_state, group.rule, group.precedence)
             .and_then(|_| self.run_until(depth + 1))
             .and_then(|()| self.finish_rule_call());
         match invoked {
@@ -815,6 +836,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                     .find(|arm| arm.tokens.contains(&token))
                     .map_or_else(|| group.default_or_min_alt(), |arm| arm.alt);
                 self.base.resume_neutral_parse(neutral, node, group.rule);
+                self.state = saved_state;
                 Ok((
                     alt,
                     Resolution::Descent {
@@ -829,6 +851,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
             }
             Err(error) => {
                 self.base.abort_neutral_parse(neutral);
+                self.state = saved_state;
                 self.events[step].resolution = Resolution::DescentAborted {
                     group: group_number,
                     alts: group.alts.clone(),
@@ -842,7 +865,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
     /// Returns from the rule invocation that [`Self::run_until`] stopped in,
     /// like the generated rule function does.
     fn finish_rule_call(&mut self) -> Result<&'arena ExplainNode<'input, 'arena>, ANTLRError> {
-        let state = self.atn.get_state(self.base.get_state());
+        let state = self.atn.get_state(self.state);
         let rule_start =
             self.atn.rule_to_start_state[usize::try_from(state.get_rule_index()).unwrap_or(0)];
         self.depth -= 1;
@@ -890,7 +913,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
             let alt = i32::try_from(state.get_transitions().len()).unwrap_or(INVALID_ALT);
             return Ok((alt, Resolution::Ll1 { matched: false }));
         }
-        Err(ANTLRError::no_alt(&mut self.base))
+        Err(ANTLRError::no_alt(&mut self.base, state.get_state_number()))
     }
 
     /// Walks the generation-time table of a decision over the lookahead to

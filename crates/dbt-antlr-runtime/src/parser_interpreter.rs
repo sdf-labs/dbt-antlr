@@ -122,21 +122,22 @@ where
     base: ParserInterpreterBase<'input, 'arena, Input, TF>,
     err_handler:
         ErrorStrategyDelegate<'input, 'arena, TF, ParserInterpreterBase<'input, 'arena, Input, TF>>,
+    state: i32,
 
-    /// This stack corresponds to the `_parentctx`, `_parentState` pair of
-    /// locals that would exist on call stack frames with a recursive descent
-    /// parser; in the generated function for a left-recursive rule you'd see:
+    /// This stack holds the `(_parentctx, _parentState)` pair for each active
+    /// left-recursive rule invocation. A generated left-recursive rule keeps
+    /// those values on the call stack:
     ///
     /// ```ignore
-    /// fn e(&mut self, _p: i32) {
-    ///     let _parentctx = self.take_ctx();   // pair.0
-    ///     let _parentState = self.get_state(); // pair.1
+    /// fn e_rec(&mut self, _p: i32, _parentState: i32) {
+    ///     let _parentctx = self.base.ctx(); // pair.0
+    ///     // _parentState is pair.1
     ///     ...
     /// }
     /// ```
     ///
-    /// Those values are used to create new recursive rule invocation contexts
-    /// associated with the left operand of an alt like `expr '*' expr`.
+    /// The interpreter uses those values to create new recursion contexts for
+    /// the left operand of alternatives such as `expr '*' expr`.
     parent_context_stack: Vec<(
         Option<&'arena InterpreterNode<'input, 'arena, TF::Tok>>,
         i32,
@@ -242,6 +243,7 @@ where
                 },
             ),
             err_handler,
+            state: ATNSTATE_INVALID_STATE_NUMBER,
             parent_context_stack: Vec::new(),
             override_decision: -1,
             override_decision_input_index: -1,
@@ -346,15 +348,12 @@ where
                 0,
             )?;
         } else {
-            self.base.enter_rule(
-                root_context,
-                start_rule_start_state.get_state_number(),
-                start_rule_index,
-            )?;
+            self.base.enter_rule(root_context, start_rule_index)?;
+            self.state = start_rule_start_state.get_state_number();
         }
 
         loop {
-            let p = atn.get_state(self.base.get_state());
+            let p = atn.get_state(self.state);
             match p.state_type() {
                 ATNStateType::RuleStop => {
                     // pop; return from rule
@@ -381,10 +380,8 @@ where
                         Ok(()) => {}
                         Err(e) if !e.is_recoverable() => return Err(e),
                         Err(e) => {
-                            self.base.set_state(
-                                atn.rule_to_stop_state[p.get_rule_index() as usize]
-                                    .get_state_number(),
-                            );
+                            self.state = atn.rule_to_stop_state[p.get_rule_index() as usize]
+                                .get_state_number();
                             // `ctx.exception = e` is a no-op in this runtime
                             self.err_handler.report_error(&mut self.base, &e);
                             self.recover(&e)?;
@@ -407,8 +404,9 @@ where
     ) -> Result<(), ANTLRError> {
         let pair = (self.base.ctx(), localctx.get_invoking_state());
         self.parent_context_stack.push(pair);
+        self.state = state;
         self.base
-            .enter_recursion_rule(localctx, state, rule_index, precedence)
+            .enter_recursion_rule(localctx, rule_index, precedence)
     }
 
     fn visit_state(&mut self, p: &'static ATNState) -> Result<(), ANTLRError> {
@@ -451,7 +449,8 @@ where
                     .try_as::<AtomTransition>()
                     .expect("atom transition")
                     .label();
-                self.base.match_token(label, &mut self.err_handler)?;
+                self.base
+                    .match_token(label, p.get_state_number(), &mut self.err_handler)?;
             }
             TransitionType::Range | TransitionType::Set | TransitionType::NotSet => {
                 if !transition.matches(
@@ -459,12 +458,14 @@ where
                     TOKEN_MIN_USER_TOKEN_TYPE,
                     65535,
                 ) {
-                    self.recover_inline()?;
+                    self.recover_inline(p.get_state_number())?;
                 }
-                self.base.match_wildcard(&mut self.err_handler)?;
+                self.base
+                    .match_wildcard(p.get_state_number(), &mut self.err_handler)?;
             }
             TransitionType::Wildcard => {
-                self.base.match_wildcard(&mut self.err_handler)?;
+                self.base
+                    .match_wildcard(p.get_state_number(), &mut self.err_handler)?;
             }
             TransitionType::Rule => {
                 let rule_transition = transition
@@ -485,11 +486,7 @@ where
                         rule_transition.precedence(),
                     )?;
                 } else {
-                    self.base.enter_rule(
-                        newctx,
-                        rule_start_state.get_state_number(),
-                        rule_index,
-                    )?;
+                    self.base.enter_rule(newctx, rule_index)?;
                 }
             }
             TransitionType::Predicate => {
@@ -502,7 +499,12 @@ where
                     predicate_transition.rule_index(),
                     predicate_transition.pred_index(),
                 ) {
-                    return Err(ANTLRError::failed_predicate(&mut self.base, None, None));
+                    return Err(ANTLRError::failed_predicate(
+                        &mut self.base,
+                        p.get_state_number(),
+                        None,
+                        None,
+                    ));
                 }
             }
             TransitionType::Action => {
@@ -525,6 +527,7 @@ where
                 if !self.base.precpred(ctx, precedence) {
                     return Err(ANTLRError::failed_predicate(
                         &mut self.base,
+                        p.get_state_number(),
                         Some(format!("precpred(_ctx, {})", precedence)),
                         None,
                     ));
@@ -532,8 +535,7 @@ where
             }
         }
 
-        self.base
-            .set_state(transition.get_target().get_state_number());
+        self.state = transition.get_target().get_state_number();
         Ok(())
     }
 
@@ -543,7 +545,8 @@ where
     fn visit_decision_state(&mut self, p: &'static ATNState) -> Result<i32, ANTLRError> {
         let mut predicted_alt = 1;
         if p.get_transitions().len() > 1 {
-            self.err_handler.sync(&mut self.base)?;
+            self.err_handler
+                .sync(&mut self.base, p.get_state_number())?;
             let decision = p.get_decision().expect("decision state has a decision");
             if decision == self.override_decision
                 && self.base.get_input_stream().index() == self.override_decision_input_index
@@ -552,10 +555,11 @@ where
                 predicted_alt = self.override_decision_alt;
                 self.override_decision_reached = true;
             } else {
-                predicted_alt = self
-                    .base
-                    .get_interpreter()
-                    .adaptive_predict(decision, &mut self.base)?;
+                predicted_alt = self.base.get_interpreter().adaptive_predict(
+                    decision,
+                    p.get_state_number(),
+                    &mut self.base,
+                )?;
             }
         }
         let track = self.track_alt_numbers
@@ -604,19 +608,19 @@ where
                 .pop()
                 .expect("left-recursive rule has a parent context");
             self.base.unroll_recursion_context(parent_ctx)?;
-            self.base.set_state(parent_state);
+            self.state = parent_state;
         } else {
-            self.base.exit_rule()?;
+            let child = self.base.exit_rule()?;
+            self.state = child.get_invoking_state();
         }
 
-        let state = atn.get_state(self.base.get_state());
+        let state = atn.get_state(self.state);
         let rule_transition = state
             .get_transitions()
             .first()
             .and_then(|transition| transition.try_as::<RuleTransition>())
             .expect("invoking state has a rule transition");
-        self.base
-            .set_state(rule_transition.follow_state.get_state_number());
+        self.state = rule_transition.follow_state.get_state_number();
         Ok(())
     }
 
@@ -707,8 +711,8 @@ where
         Ok(())
     }
 
-    fn recover_inline(&mut self) -> Result<&'arena TF::Tok, ANTLRError> {
-        self.err_handler.recover_inline(&mut self.base)
+    fn recover_inline(&mut self, state: i32) -> Result<&'arena TF::Tok, ANTLRError> {
+        self.err_handler.recover_inline(&mut self.base, state)
     }
 
     /// Return the root of the parse, which can be useful if the parser

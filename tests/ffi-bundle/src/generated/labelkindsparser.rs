@@ -236,42 +236,40 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn file(&mut self,) -> Result<&'arena FileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FileContext<TF::Tok>, RULE_file, 0, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._file(-1)
+	}
+
+	fn _file(&mut self, _invoking_state: i32) -> Result<&'arena FileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FileContext<TF::Tok>, RULE_file, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FileContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(16);
-		let tmp = recog.item()?;
+		let tmp = recog._item(16)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item = Some(tmp); } 
 		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item.clone().unwrap() };
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().items.push(temp, recog.get_arena()); } 
-		recog.base.set_state(21);
-		recog.err_handler.sync(&mut recog.base)?;
-		_alt = recog.get_interpreter().adaptive_predict(0,&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 21)?;
+		_alt = recog.get_interpreter().adaptive_predict(0, 21, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				{
 				{
-				recog.base.set_state(17);
-				recog.base.match_token(LabelKinds_T__0,&mut recog.err_handler)?;
-				recog.base.set_state(18);
-				let tmp = recog.item()?;
+				recog.base.match_token(LabelKinds_T__0, 17, &mut recog.err_handler)?;
+				let tmp = recog._item(18)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item = Some(tmp); } 
 				let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item.clone().unwrap() };
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().items.push(temp, recog.get_arena()); } 
 				}
 				} 
 			}
-			recog.base.set_state(23);
-			recog.err_handler.sync(&mut recog.base)?;
-			_alt = recog.get_interpreter().adaptive_predict(0,&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 23)?;
+			_alt = recog.get_interpreter().adaptive_predict(0, 23, &mut recog.base)?;
 		}
-		recog.base.set_state(24);
-		recog.base.match_token(LabelKinds_T__0,&mut recog.err_handler)?;
-		recog.base.set_state(25);
-		let tmp = recog.base.match_token(LabelKinds_EOF,&mut recog.err_handler)?;
+		recog.base.match_token(LabelKinds_T__0, 24, &mut recog.err_handler)?;
+		let tmp = recog.base.match_token(LabelKinds_EOF, 25, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().end = Some(tmp); } 
 		}
 		})
@@ -859,14 +857,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn item(&mut self,) -> Result<&'arena ItemContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.item());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, 2, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._item(-1)
+	}
+
+	fn _item(&mut self, _invoking_state: i32) -> Result<&'arena ItemContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._item(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(72);
-		recog.err_handler.sync(&mut recog.base)?;
-		match recog.get_interpreter().adaptive_predict(7,&mut recog.base)? {
+		recog.err_handler.sync(&mut recog.base, 72)?;
+		match recog.get_interpreter().adaptive_predict(7, 72, &mut recog.base)? {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				recog.base.with_mut_ctx(|ctx| {
@@ -874,13 +876,10 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena AssignContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(27);
-				let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+				let tmp = recog.base.match_token(LabelKinds_ID, 27, &mut recog.err_handler)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AssignContext<TF::Tok>>().unwrap().key = Some(tmp); } 
-				recog.base.set_state(28);
-				recog.base.match_token(LabelKinds_T__1,&mut recog.err_handler)?;
-				recog.base.set_state(29);
-				let tmp = recog.expr_rec(0)?;
+				recog.base.match_token(LabelKinds_T__1, 28, &mut recog.err_handler)?;
+				let tmp = recog.expr_rec(0, 29)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AssignContext<TF::Tok>>().unwrap().value = Some(tmp); } 
 				}
 			}
@@ -892,34 +891,27 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena DeclareContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(30);
-				let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+				let tmp = recog.base.match_token(LabelKinds_ID, 30, &mut recog.err_handler)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 				let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID.clone().unwrap() };
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().names.push(temp, recog.get_arena()); } 
-				recog.base.set_state(35);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 35)?;
 				_la = recog.base.input.la(1);
 				while _la==LabelKinds_T__2 {
 					{
 					{
-					recog.base.set_state(31);
-					recog.base.match_token(LabelKinds_T__2,&mut recog.err_handler)?;
-					recog.base.set_state(32);
-					let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+					recog.base.match_token(LabelKinds_T__2, 31, &mut recog.err_handler)?;
+					let tmp = recog.base.match_token(LabelKinds_ID, 32, &mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 					let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID.clone().unwrap() };
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().names.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(37);
-					recog.err_handler.sync(&mut recog.base)?;
+					recog.err_handler.sync(&mut recog.base, 37)?;
 					_la = recog.base.input.la(1);
 				}
-				recog.base.set_state(38);
-				recog.base.match_token(LabelKinds_T__3,&mut recog.err_handler)?;
-				recog.base.set_state(39);
-				let tmp = recog.typeRef()?;
+				recog.base.match_token(LabelKinds_T__3, 38, &mut recog.err_handler)?;
+				let tmp = recog._typeRef(39)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().type_ = Some(tmp); } 
 				}
 			}
@@ -931,11 +923,10 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena SignedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(40);
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().sign = recog.base.input.lt(1); }
 				_la = recog.base.input.la(1);
 				if { !(_la==LabelKinds_T__4 || _la==LabelKinds_T__5) } {
-					let tmp = recog.err_handler.recover_inline(&mut recog.base)?;
+					let tmp = recog.err_handler.recover_inline(&mut recog.base, 40)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().sign = Some(tmp); } 
 				}
 				else {
@@ -943,17 +934,15 @@ where
 					recog.err_handler.report_match(&mut recog.base);
 					recog.base.consume(&mut recog.err_handler)?;
 				}
-				recog.base.set_state(44);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 44)?;
 				_la = recog.base.input.la(1);
 				while _la==LabelKinds_T__4 || _la==LabelKinds_T__5 {
 					{
 					{
-					recog.base.set_state(41);
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap()._tset101 = recog.base.input.lt(1); }
 					_la = recog.base.input.la(1);
 					if { !(_la==LabelKinds_T__4 || _la==LabelKinds_T__5) } {
-						let tmp = recog.err_handler.recover_inline(&mut recog.base)?;
+						let tmp = recog.err_handler.recover_inline(&mut recog.base, 41)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap()._tset101 = Some(tmp); } 
 					}
 					else {
@@ -965,12 +954,10 @@ where
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().signs.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(46);
-					recog.err_handler.sync(&mut recog.base)?;
+					recog.err_handler.sync(&mut recog.base, 46)?;
 					_la = recog.base.input.la(1);
 				}
-				recog.base.set_state(47);
-				let tmp = recog.atom()?;
+				let tmp = recog._atom(47)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().start = Some(tmp); } 
 				}
 			}
@@ -982,13 +969,11 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena NegatedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(48);
-				recog.base.match_token(LabelKinds_T__6,&mut recog.err_handler)?;
-				recog.base.set_state(49);
+				recog.base.match_token(LabelKinds_T__6, 48, &mut recog.err_handler)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap().not = recog.base.input.lt(1); }
 				_la = recog.base.input.la(1);
 				if { _la <= 0 || (_la==LabelKinds_T__0 || _la==LabelKinds_T__6) } {
-					let tmp = recog.err_handler.recover_inline(&mut recog.base)?;
+					let tmp = recog.err_handler.recover_inline(&mut recog.base, 49)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap().not = Some(tmp); } 
 				}
 				else {
@@ -996,17 +981,15 @@ where
 					recog.err_handler.report_match(&mut recog.base);
 					recog.base.consume(&mut recog.err_handler)?;
 				}
-				recog.base.set_state(53);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 53)?;
 				_la = recog.base.input.la(1);
 				while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 524284) != 0) {
 					{
 					{
-					recog.base.set_state(50);
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap()._tset136 = recog.base.input.lt(1); }
 					_la = recog.base.input.la(1);
 					if { _la <= 0 || (_la==LabelKinds_T__0) } {
-						let tmp = recog.err_handler.recover_inline(&mut recog.base)?;
+						let tmp = recog.err_handler.recover_inline(&mut recog.base, 50)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap()._tset136 = Some(tmp); } 
 					}
 					else {
@@ -1018,8 +1001,7 @@ where
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap().rest.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(55);
-					recog.err_handler.sync(&mut recog.base)?;
+					recog.err_handler.sync(&mut recog.base, 55)?;
 					_la = recog.base.input.la(1);
 				}
 				}
@@ -1032,10 +1014,8 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena InvokeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(56);
-				recog.base.match_token(LabelKinds_T__7,&mut recog.err_handler)?;
-				recog.base.set_state(57);
-				let tmp = recog.call(2)?;
+				recog.base.match_token(LabelKinds_T__7, 56, &mut recog.err_handler)?;
+				let tmp = recog._call(57, 2)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<InvokeContext<TF::Tok>>().unwrap().callee = Some(tmp); } 
 				}
 			}
@@ -1047,26 +1027,21 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena OptionalContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(58);
-				recog.base.match_token(LabelKinds_T__8,&mut recog.err_handler)?;
-				recog.base.set_state(60);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.base.match_token(LabelKinds_T__8, 58, &mut recog.err_handler)?;
+				recog.err_handler.sync(&mut recog.base, 60)?;
 				_la = recog.base.input.la(1);
 				if _la==LabelKinds_ID {
 					{
-					recog.base.set_state(59);
-					let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+					let tmp = recog.base.match_token(LabelKinds_ID, 59, &mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<OptionalContext<TF::Tok>>().unwrap().first = Some(tmp); } 
 					}
 				}
 
-				recog.base.set_state(63);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 63)?;
 				_la = recog.base.input.la(1);
 				if _la==LabelKinds_INT {
 					{
-					recog.base.set_state(62);
-					let tmp = recog.base.match_token(LabelKinds_INT,&mut recog.err_handler)?;
+					let tmp = recog.base.match_token(LabelKinds_INT, 62, &mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<OptionalContext<TF::Tok>>().unwrap().second = Some(tmp); } 
 					}
 				}
@@ -1081,21 +1056,18 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena MarkedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(66); 
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 66)?;
 				_la = recog.base.input.la(1);
 				loop {
 					{
 					{
-					recog.base.set_state(65);
-					let tmp = recog.base.match_token(LabelKinds_T__9,&mut recog.err_handler)?;
+					let tmp = recog.base.match_token(LabelKinds_T__9, 65, &mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().s10 = Some(tmp); } 
 					let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().s10.clone().unwrap() };
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().marks.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(68); 
-					recog.err_handler.sync(&mut recog.base)?;
+					recog.err_handler.sync(&mut recog.base, 68)?;
 					_la = recog.base.input.la(1);
 					if !(_la==LabelKinds_T__9) {break}
 				}
@@ -1109,10 +1081,8 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena WildcardContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(70);
-				recog.base.match_token(LabelKinds_T__10,&mut recog.err_handler)?;
-				recog.base.set_state(71);
-				let tmp = recog.wildcards()?;
+				recog.base.match_token(LabelKinds_T__10, 70, &mut recog.err_handler)?;
+				let tmp = recog._wildcards(71)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardContext<TF::Tok>>().unwrap().wild = Some(tmp); } 
 				}
 			}
@@ -1184,34 +1154,31 @@ where
 {
     #[inline]
 	pub fn  expr(&mut self,) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-		self.expr_rec(0)
+		self.expr_rec(0, -1)
 	}
 
-	fn expr_rec(&mut self, _p: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, ExprContext<TF::Tok>, RULE_expr, 4, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+	fn expr_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p, _parentState));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, ExprContext<TF::Tok>, RULE_expr, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
 		{
-		recog.base.set_state(75);
-		let tmp = recog.atom()?;
+		let tmp = recog._atom(75)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().value = Some(tmp); } 
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.base.set_state(85);
-		recog.err_handler.sync(&mut recog.base)?;
-		_alt = recog.get_interpreter().adaptive_predict(9,&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 85)?;
+		_alt = recog.get_interpreter().adaptive_predict(9, 85, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.base.set_state(83);
-				recog.err_handler.sync(&mut recog.base)?;
-				match recog.get_interpreter().adaptive_predict(8,&mut recog.base)? {
+				recog.err_handler.sync(&mut recog.base, 83)?;
+				match recog.get_interpreter().adaptive_predict(8, 83, &mut recog.base)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -1221,15 +1188,12 @@ where
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().left = Some(_prevctx.as_rule_context().unwrap());
 						});
 
-						recog.base.set_state(77);
 						if !({recog.precpred(None, 3)}) {
-							Err(ANTLRError::failed_predicate(&mut recog.base, Some("recog.precpred(None, 3)".to_owned()), None))?;
+							Err(ANTLRError::failed_predicate(&mut recog.base, 77, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.set_state(78);
-						let tmp = recog.base.match_token(LabelKinds_T__11,&mut recog.err_handler)?;
+						let tmp = recog.base.match_token(LabelKinds_T__11, 78, &mut recog.err_handler)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().op = Some(tmp); } 
-						recog.base.set_state(79);
-						let tmp = recog.expr_rec(4)?;
+						let tmp = recog.expr_rec(4, 79)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().right = Some(tmp); } 
 						}
 					}
@@ -1244,14 +1208,11 @@ where
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().operands.push(_prevctx.as_rule_context().unwrap(), arena);
 						});
 
-						recog.base.set_state(80);
 						if !({recog.precpred(None, 2)}) {
-							Err(ANTLRError::failed_predicate(&mut recog.base, Some("recog.precpred(None, 2)".to_owned()), None))?;
+							Err(ANTLRError::failed_predicate(&mut recog.base, 80, Some("recog.precpred(None, 2)".to_owned()), None))?;
 						}
-						recog.base.set_state(81);
-						recog.base.match_token(LabelKinds_T__4,&mut recog.err_handler)?;
-						recog.base.set_state(82);
-						let tmp = recog.expr_rec(3)?;
+						recog.base.match_token(LabelKinds_T__4, 81, &mut recog.err_handler)?;
+						let tmp = recog.expr_rec(3, 82)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().expr = Some(tmp); } 
 						let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().expr.clone().unwrap() };
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().operands.push(temp, recog.get_arena()); } 
@@ -1262,9 +1223,8 @@ where
 				}
 				} 
 			}
-			recog.base.set_state(87);
-			recog.err_handler.sync(&mut recog.base)?;
-			_alt = recog.get_interpreter().adaptive_predict(9,&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 87)?;
+			_alt = recog.get_interpreter().adaptive_predict(9, 87, &mut recog.base)?;
 		}
 		}
 		})
@@ -1331,36 +1291,35 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn atom(&mut self,) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, 6, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._atom(-1)
+	}
+
+	fn _atom(&mut self, _invoking_state: i32) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(94);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 94)?;
 		match recog.base.input.la(1) {
 		    LabelKinds_INT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(88);
-		        recog.base.match_token(LabelKinds_INT,&mut recog.err_handler)?;
+		        recog.base.match_token(LabelKinds_INT, 88, &mut recog.err_handler)?;
 		        }}
 		    LabelKinds_ID  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(89);
-		        recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+		        recog.base.match_token(LabelKinds_ID, 89, &mut recog.err_handler)?;
 		        }}
 		    LabelKinds_T__12  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(90);
-		        recog.base.match_token(LabelKinds_T__12,&mut recog.err_handler)?;
-		        recog.base.set_state(91);
-		        let tmp = recog.expr_rec(0)?;
+		        recog.base.match_token(LabelKinds_T__12, 90, &mut recog.err_handler)?;
+		        let tmp = recog.expr_rec(0, 91)?;
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AtomContext<TF::Tok>>().unwrap().inner = Some(tmp); } 
-		        recog.base.set_state(92);
-		        recog.base.match_token(LabelKinds_T__13,&mut recog.err_handler)?;
+		        recog.base.match_token(LabelKinds_T__13, 92, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 94))?
 		}
 		})
 	}
@@ -1414,14 +1373,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn typeRef(&mut self,) -> Result<&'arena TypeRefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.typeRef());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TypeRefContext<TF::Tok>, RULE_typeRef, 8, |_parentctx| TypeRefContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._typeRef(-1)
+	}
+
+	fn _typeRef(&mut self, _invoking_state: i32) -> Result<&'arena TypeRefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._typeRef(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TypeRefContext<TF::Tok>, RULE_typeRef, |_parentctx| TypeRefContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TypeRefContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(96);
-		let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+		let tmp = recog.base.match_token(LabelKinds_ID, 96, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<TypeRefContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 		 let _ = recog.ctx().unwrap().as_rule_context::<TypeRefContext<TF::Tok>>().unwrap().ID.as_ref(); 
 		}
@@ -1491,22 +1454,24 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn call(&mut self,depth: i32) -> Result<&'arena CallContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CallContext<TF::Tok>, RULE_call, 10, |_parentctx| CallContextExt::create(recog.get_arena(), _parentctx, recog.get_state(), depth); {
+		self._call(-1, depth)
+	}
+
+	fn _call(&mut self, _invoking_state: i32, depth: i32) -> Result<&'arena CallContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CallContext<TF::Tok>, RULE_call, |_parentctx| CallContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CallContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(99);
-		let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
+		let tmp = recog.base.match_token(LabelKinds_ID, 99, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<CallContext<TF::Tok>>().unwrap().name = Some(tmp); } 
-		recog.base.set_state(101);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 101)?;
 		_la = recog.base.input.la(1);
 		if _la==LabelKinds_T__14 {
 			{
-			recog.base.set_state(100);
-			recog.property()?;
+			recog._property(100)?;
 			}
 		}
 
@@ -1538,13 +1503,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn property(&mut self,) -> Result<&'arena PropertyContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PropertyContext<TF::Tok>, RULE_property, 12, |_parentctx| PropertyContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._property(-1)
+	}
+
+	fn _property(&mut self, _invoking_state: i32) -> Result<&'arena PropertyContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PropertyContext<TF::Tok>, RULE_property, |_parentctx| PropertyContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PropertyContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(103);
-		recog.base.match_token(LabelKinds_T__14,&mut recog.err_handler)?;
+		recog.base.match_token(LabelKinds_T__14, 103, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1594,21 +1563,23 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn wildcards(&mut self,) -> Result<&'arena WildcardsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildcardsContext<TF::Tok>, RULE_wildcards, 14, |_parentctx| WildcardsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._wildcards(-1)
+	}
+
+	fn _wildcards(&mut self, _invoking_state: i32) -> Result<&'arena WildcardsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildcardsContext<TF::Tok>, RULE_wildcards, |_parentctx| WildcardsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena WildcardsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(105);
-		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		let tmp = recog.base.match_wildcard(105, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().head = Some(tmp); } 
-		recog.base.set_state(106);
-		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		let tmp = recog.base.match_wildcard(106, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild106 = Some(tmp); } 
 		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild106.clone().unwrap() };
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().tail.push(temp, recog.get_arena()); } 
-		recog.base.set_state(107);
-		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		let tmp = recog.base.match_wildcard(107, &mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild107 = Some(tmp); } 
 		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild107.clone().unwrap() };
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().tail.push(temp, recog.get_arena()); } 
