@@ -62,6 +62,7 @@
 use std::collections::HashSet;
 use std::env;
 use std::ffi::OsStr;
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -85,6 +86,8 @@ const RUNTIME_CRATE: &str = "dbt_antlr_runtime";
 const RUN_TIMEOUT: Duration = Duration::from_secs(300);
 const WASM32_WASIP1_TARGET: &str = "wasm32-wasip1";
 const WASM32_WASIP1_RUNNER_ENV: &str = "CARGO_TARGET_WASM32_WASIP1_RUNNER";
+const MAX_COMPILE_BATCH: usize = 24;
+const HUGE_GRAMMAR_BYTES: usize = 4_096;
 
 fn main() -> ExitCode {
     let args = match Args::parse() {
@@ -116,6 +119,11 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         }
         fs::create_dir_all(&mode_dir)?;
     }
+    let batches_dir = args.work_dir.join("_batches");
+    if batches_dir.exists() && !args.keep {
+        fs::remove_dir_all(&batches_dir)?;
+    }
+    fs::create_dir_all(&batches_dir)?;
 
     let descriptors = load_descriptors(args)?;
     let roots = args.descriptor_roots();
@@ -170,22 +178,72 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// Runs the runnable `(mode, descriptor)` pairs on a worker pool. Cases are
-/// fully independent: each generates, compiles (against the read-only prebuilt
-/// runtime rlib), and executes in its own per-mode case directory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum RunOutcome {
     Passed,
     Blessed,
 }
 
+type RunnableCase<'a> = (usize, SweepMode, &'a Descriptor);
+
+fn descriptor_grammar_bytes(descriptor: &Descriptor) -> usize {
+    descriptor.grammar.len()
+        + descriptor
+            .slave_grammars
+            .iter()
+            .map(String::len)
+            .sum::<usize>()
+}
+
+fn plan_batches<'a>(runnable: &[RunnableCase<'a>], jobs: usize) -> Vec<Vec<RunnableCase<'a>>> {
+    let mut batches: Vec<Vec<RunnableCase<'a>>> = Vec::new();
+    let mut by_mode: Vec<Vec<RunnableCase<'a>>> = Vec::new();
+    let mut normal_count = 0_usize;
+
+    for &item in runnable {
+        let (mode_index, _, descriptor) = item;
+        if descriptor_grammar_bytes(descriptor) > HUGE_GRAMMAR_BYTES {
+            batches.push(vec![item]);
+            continue;
+        }
+        if by_mode.len() <= mode_index {
+            by_mode.resize_with(mode_index + 1, Vec::new);
+        }
+        by_mode[mode_index].push(item);
+        normal_count += 1;
+    }
+
+    let target_batch = (normal_count / jobs.saturating_mul(2).max(1)).clamp(1, MAX_COMPILE_BATCH);
+    for group in by_mode {
+        for chunk in group.chunks(target_batch) {
+            batches.push(chunk.to_vec());
+        }
+    }
+
+    batches.sort_by_cached_key(|batch| {
+        std::cmp::Reverse(
+            batch
+                .iter()
+                .map(|(_, _, descriptor)| descriptor_grammar_bytes(descriptor))
+                .sum::<usize>(),
+        )
+    });
+    batches
+}
+
+/// Runs runnable `(mode, descriptor)` pairs on a worker pool.
+///
+/// Workers compile normal cases in batches under `_batches/batch_<N>` against
+/// the prebuilt runtime rlib, then execute each case as an isolated subprocess.
+/// A failed batch compilation falls back to standalone per-case compilation.
 fn run_cases(
     args: &Args,
     context: &SweepContext<'_>,
-    runnable: &[(usize, SweepMode, &Descriptor)],
+    runnable: &[RunnableCase<'_>],
     summary: &mut Summary,
 ) -> Failures {
-    let jobs = args.jobs.clamp(1, runnable.len().max(1));
+    let batches = plan_batches(runnable, args.jobs);
+    let jobs = args.jobs.clamp(1, batches.len().max(1));
     let next = AtomicUsize::new(0);
     let tally = Mutex::new((
         vec![(0_usize, 0_usize, 0_usize); summary.modes.len()],
@@ -195,20 +253,28 @@ fn run_cases(
         for _ in 0..jobs {
             let next = &next;
             let tally = &tally;
+            let batches = &batches;
             scope.spawn(move || {
                 loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(&(mode_index, mode, descriptor)) = runnable.get(index) else {
+                    let batch_index = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(batch) = batches.get(batch_index) else {
                         break;
                     };
-                    let outcome = run_case(args, context, mode, descriptor);
+                    let batch_results = if batch.len() == 1 {
+                        let (mode_index, mode, descriptor) = batch[0];
+                        vec![(mode_index, run_case(args, context, mode, descriptor))]
+                    } else {
+                        run_batch(args, context, batch_index, batch)
+                    };
                     let mut tally = tally.lock().expect("result tally lock");
-                    match outcome {
-                        Ok(RunOutcome::Passed) => tally.0[mode_index].0 += 1,
-                        Ok(RunOutcome::Blessed) => tally.0[mode_index].1 += 1,
-                        Err(category) => {
-                            tally.0[mode_index].2 += 1;
-                            tally.1.add(category);
+                    for (mode_index, outcome) in batch_results {
+                        match outcome {
+                            Ok(RunOutcome::Passed) => tally.0[mode_index].0 += 1,
+                            Ok(RunOutcome::Blessed) => tally.0[mode_index].1 += 1,
+                            Err(category) => {
+                                tally.0[mode_index].2 += 1;
+                                tally.1.add(category);
+                            }
                         }
                     }
                 }
@@ -225,13 +291,13 @@ fn run_cases(
     tally.1.clone()
 }
 
-fn run_case(
+fn finish_case_result(
     args: &Args,
-    context: &SweepContext<'_>,
     mode: SweepMode,
     descriptor: &Descriptor,
+    result: Result<RunOutcome, Failure>,
 ) -> Result<RunOutcome, Category> {
-    match run_descriptor(args, context, mode, descriptor) {
+    match result {
         Ok(outcome) => {
             match outcome {
                 RunOutcome::Passed => {
@@ -275,6 +341,126 @@ fn run_case(
             Err(failure.category)
         }
     }
+}
+
+fn run_batch(
+    args: &Args,
+    context: &SweepContext<'_>,
+    batch_index: usize,
+    batch: &[RunnableCase<'_>],
+) -> Vec<(usize, Result<RunOutcome, Category>)> {
+    let batch_dir = args
+        .work_dir
+        .join("_batches")
+        .join(format!("batch_{batch_index}"));
+    let batch_src = batch_dir.join("src");
+    if (batch_dir.exists() && fs::remove_dir_all(&batch_dir).is_err())
+        || fs::create_dir_all(&batch_src).is_err()
+    {
+        return batch
+            .iter()
+            .map(|&(mode_index, mode, descriptor)| {
+                (mode_index, run_case(args, context, mode, descriptor))
+            })
+            .collect();
+    }
+
+    let mut results = Vec::with_capacity(batch.len());
+    let mut survivors: Vec<(usize, usize, SweepMode, &Descriptor, PathBuf)> =
+        Vec::with_capacity(batch.len());
+
+    for (slot, &(mode_index, mode, descriptor)) in batch.iter().enumerate() {
+        let slot_src = batch_src.join(format!("c{slot}"));
+        match prepare_case_sources(args, context, mode, descriptor, &slot_src, false) {
+            Ok(case_dir) => survivors.push((slot, mode_index, mode, descriptor, case_dir)),
+            Err(failure) => results.push((
+                mode_index,
+                finish_case_result(args, mode, descriptor, Err(failure)),
+            )),
+        }
+    }
+
+    if survivors.is_empty() {
+        if !args.keep {
+            let _ = fs::remove_dir_all(&batch_dir);
+        }
+        return results;
+    }
+
+    if survivors.len() == 1 {
+        if !args.keep {
+            let _ = fs::remove_dir_all(&batch_dir);
+        }
+        let (_, mode_index, mode, descriptor, _) = survivors[0];
+        results.push((mode_index, run_case(args, context, mode, descriptor)));
+        return results;
+    }
+
+    let slots: Vec<usize> = survivors.iter().map(|&(slot, ..)| slot).collect();
+    let main_write = fs::write(batch_src.join("main.rs"), render_batch_main_rs(&slots));
+    let compiled = main_write.is_ok() && compile_crate(context, &batch_dir, "Batch").is_ok();
+    if !compiled {
+        if !args.keep {
+            let _ = fs::remove_dir_all(&batch_dir);
+        }
+        for (_, mode_index, mode, descriptor, _) in survivors {
+            results.push((mode_index, run_case(args, context, mode, descriptor)));
+        }
+        return results;
+    }
+
+    let binary = crate_binary_path(args, &batch_dir, "Batch");
+    let mut had_failure = false;
+    for (slot, mode_index, mode, descriptor, case_dir) in survivors {
+        let slot_arg = slot.to_string();
+        let outcome = execute_case(args, mode, &case_dir, &binary, Some(&slot_arg), descriptor)
+            .map_err(|mut failure| {
+                let _ = write!(
+                    failure.detail,
+                    "\nbatch: _batches/batch_{batch_index} (slot c{slot})"
+                );
+                failure
+            });
+        let outcome = finish_case_result(args, mode, descriptor, outcome);
+        if outcome.is_err() {
+            had_failure = true;
+        }
+        results.push((mode_index, outcome));
+    }
+
+    if !args.keep && !had_failure {
+        let _ = fs::remove_dir_all(&batch_dir);
+    }
+    results
+}
+
+fn render_batch_main_rs(slots: &[usize]) -> String {
+    let mut out = String::new();
+    for &slot in slots {
+        let _ = writeln!(out, "mod c{slot};");
+    }
+    out.push_str(
+        "\nfn main() {\n    let mut args = std::env::args().skip(1);\n    let slot = args.next().expect(\"missing batch slot\");\n    let input = args.next().expect(\"missing input path\");\n    match slot.as_str() {\n",
+    );
+    for &slot in slots {
+        let _ = writeln!(out, "        \"{slot}\" => c{slot}::run(&input),");
+    }
+    out.push_str("        other => panic!(\"unknown batch slot {other}\"),\n    }\n}\n");
+    out
+}
+
+fn run_case(
+    args: &Args,
+    context: &SweepContext<'_>,
+    mode: SweepMode,
+    descriptor: &Descriptor,
+) -> Result<RunOutcome, Category> {
+    finish_case_result(
+        args,
+        mode,
+        descriptor,
+        run_descriptor(args, context, mode, descriptor),
+    )
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -1665,6 +1851,22 @@ fn run_descriptor(
     mode: SweepMode,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Failure> {
+    let case_dir = descriptor_work_dir(args, mode, descriptor);
+    let src_dir = case_dir.join("src");
+    prepare_case_sources(args, context, mode, descriptor, &src_dir, true)?;
+    compile_crate(context, &case_dir, "Rust")?;
+    let binary = crate_binary_path(args, &case_dir, "Rust");
+    execute_case(args, mode, &case_dir, &binary, None, descriptor)
+}
+
+fn prepare_case_sources(
+    args: &Args,
+    context: &SweepContext<'_>,
+    mode: SweepMode,
+    descriptor: &Descriptor,
+    src_dir: &Path,
+    standalone: bool,
+) -> Result<PathBuf, Failure> {
     if !args.bless {
         ensure_baselines_present(descriptor, mode)?;
     }
@@ -1683,10 +1885,9 @@ fn run_descriptor(
         fs::write(&slave_path, slave).map_err(harness_io("slave grammar write"))?;
     }
 
-    generate_case(context, mode, &case_dir, &grammar_path, descriptor)?;
-    write_main_rs(&case_dir, descriptor)?;
-    compile_case(context, &case_dir)?;
-    execute_case(args, mode, &case_dir, descriptor)
+    generate_case(context, mode, &case_dir, src_dir, &grammar_path, descriptor)?;
+    write_case_driver(src_dir, descriptor, standalone)?;
+    Ok(case_dir)
 }
 
 fn descriptor_work_dir(args: &Args, mode: SweepMode, descriptor: &Descriptor) -> PathBuf {
@@ -1716,6 +1917,7 @@ fn generate_case(
     context: &SweepContext<'_>,
     mode: SweepMode,
     case_dir: &Path,
+    out_dir: &Path,
     grammar_path: &Path,
     descriptor: &Descriptor,
 ) -> Result<(), Failure> {
@@ -1723,7 +1925,7 @@ fn generate_case(
     command
         .arg(grammar_path)
         .arg("-o")
-        .arg(case_dir.join("src"))
+        .arg(out_dir)
         .arg("-lib")
         .arg(case_dir);
     if descriptor.is_parser() {
@@ -1747,23 +1949,36 @@ fn generate_case(
     ))
 }
 
-/// Writes the harness `src/main.rs` for the case (see [`render_main_rs`]).
-fn write_main_rs(case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure> {
-    let src_dir = case_dir.join("src");
-    fs::create_dir_all(&src_dir).map_err(harness_io("src dir create"))?;
-    fs::write(src_dir.join("main.rs"), render_main_rs(descriptor)?)
-        .map_err(harness_io("main.rs write"))
+/// Writes the per-case driver (`main.rs` when standalone, `mod.rs` inside a
+/// compile batch).
+fn write_case_driver(
+    src_dir: &Path,
+    descriptor: &Descriptor,
+    standalone: bool,
+) -> Result<(), Failure> {
+    fs::create_dir_all(src_dir).map_err(harness_io("src dir create"))?;
+    let filename = if standalone { "main.rs" } else { "mod.rs" };
+    fs::write(
+        src_dir.join(filename),
+        render_case_driver(descriptor, standalone)?,
+    )
+    .map_err(harness_io("driver write"))
 }
 
 /// Per-case `src/main.rs` driver. The template documents the attributes it
 /// consumes.
 const MAIN_RS_TEMPLATE: &str = include_str!("../templates/main.rs.jinja");
 
-/// Renders the per-case `src/main.rs` through [`MAIN_RS_TEMPLATE`].
+#[cfg(test)]
+fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
+    render_case_driver(descriptor, true)
+}
+
+/// Renders the per-case driver through [`MAIN_RS_TEMPLATE`].
 ///
 /// The template is re-parsed on every call. The template is small, so the
 /// parse cost is negligible next to the `rustc` invocation that follows.
-fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
+fn render_case_driver(descriptor: &Descriptor, standalone: bool) -> Result<String, Failure> {
     let grammar_name = descriptor.grammar_name.as_str();
     let is_parser = descriptor.is_parser();
     let lexer_name = if is_parser || !is_lexer_grammar(&descriptor.grammar) {
@@ -1800,6 +2015,7 @@ fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
             show_diagnostic_errors => descriptor.show_diagnostic_errors(),
             show_dfa => descriptor.show_dfa(),
             print_tree => descriptor.print_tree(),
+            standalone,
         })
         .map_err(|error| {
             Failure::new(
@@ -1809,11 +2025,26 @@ fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
         })
 }
 
-fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failure> {
+fn crate_binary_path(args: &Args, crate_dir: &Path, crate_name: &str) -> PathBuf {
+    if args.wasm32_wasip1 {
+        crate_dir.join(format!("target/debug/{crate_name}.wasm"))
+    } else {
+        crate_dir.join(format!(
+            "target/debug/{crate_name}{}",
+            env::consts::EXE_SUFFIX
+        ))
+    }
+}
+
+fn compile_crate(
+    context: &SweepContext<'_>,
+    crate_dir: &Path,
+    crate_name: &str,
+) -> Result<(), Failure> {
     let mut command = Command::new("rustc");
     command
         .arg("--crate-name")
-        .arg("Rust")
+        .arg(crate_name)
         .arg("--edition=2024")
         .arg("-C")
         .arg("codegen-units=1")
@@ -1835,7 +2066,7 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
             "dbt_antlr_runtime={}",
             context.runtime.rlib.display()
         ))
-        .current_dir(case_dir)
+        .current_dir(crate_dir)
         .output()
         .map_err(|error| Failure::new(Category::CompileFail, format!("rustc spawn: {error}")))?;
     if output.status.success() {
@@ -1911,13 +2142,10 @@ fn execute_case(
     args: &Args,
     mode: SweepMode,
     case_dir: &Path,
+    binary: &Path,
+    slot: Option<&str>,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Failure> {
-    let binary = if args.wasm32_wasip1 {
-        case_dir.join("target/debug/Rust.wasm")
-    } else {
-        case_dir.join(format!("target/debug/Rust{}", env::consts::EXE_SUFFIX))
-    };
     let total_runs = descriptor.runs.len();
     let multi = total_runs > 1;
     let mut actual_runs = Vec::with_capacity(total_runs);
@@ -1948,7 +2176,7 @@ fn execute_case(
             .map_err(harness_io("input write"))
             .map_err(tag_input)?;
         let (status, stdout, stderr) =
-            run_binary(args, &binary, &input_path, &stdout_path, &stderr_path)
+            run_binary(args, binary, slot, &input_path, &stdout_path, &stderr_path)
                 .map_err(tag_input)?;
         let output = String::from_utf8_lossy(&stdout).into_owned();
         let errors = String::from_utf8_lossy(&stderr).into_owned();
@@ -2341,6 +2569,7 @@ type RunOutput = (Option<std::process::ExitStatus>, Vec<u8>, Vec<u8>);
 fn run_binary(
     args: &Args,
     binary: &Path,
+    slot: Option<&str>,
     input: &Path,
     stdout_path: &Path,
     stderr_path: &Path,
@@ -2356,12 +2585,13 @@ fn run_binary(
         command
             .args(&runner[1..])
             .arg(binary)
+            .args(slot.iter())
             .arg(input.file_name().unwrap_or(input.as_os_str()))
             .current_dir(case_dir);
         command
     } else {
         let mut command = Command::new(binary);
-        command.arg(input);
+        command.args(slot.iter()).arg(input);
         command
     };
     let mut child = command
@@ -2379,10 +2609,15 @@ fn run_binary(
             )
         })?;
     let deadline = Instant::now() + RUN_TIMEOUT;
+    let mut poll = Duration::from_micros(500);
+    let max_poll = Duration::from_millis(50);
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
-            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(poll);
+                poll = (poll * 2).min(max_poll);
+            }
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -2424,12 +2659,13 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Args, Category, Descriptor, ModeBaseline, ParseOutcome, RunCase, Summary, SweepMode,
-        bless_descriptor_text, check_run_result, ensure_baselines_present,
-        ensure_descriptors_loaded, expected_baseline, extract_module_doc, format_output_lines,
-        grammar_name, json_array_strings, json_string_value, load_descriptors_from_roots,
-        normalize_output_value, parse_descriptor, parse_runtime_artifact, render_main_rs,
-        resolve_wasi_runner, skip_reason, sorted_children, usage,
+        Args, Category, Descriptor, HUGE_GRAMMAR_BYTES, MAX_COMPILE_BATCH, ModeBaseline,
+        ParseOutcome, RunCase, Summary, SweepMode, bless_descriptor_text, check_run_result,
+        ensure_baselines_present, ensure_descriptors_loaded, expected_baseline, extract_module_doc,
+        format_output_lines, grammar_name, json_array_strings, json_string_value,
+        load_descriptors_from_roots, normalize_output_value, parse_descriptor,
+        parse_runtime_artifact, plan_batches, render_batch_main_rs, render_case_driver,
+        render_main_rs, resolve_wasi_runner, skip_reason, sorted_children, usage,
     };
 
     #[test]
@@ -3709,5 +3945,71 @@ mod tests {
         let main_rs = render_main_rs(&descriptor).expect("renders");
         assert!(main_rs.contains("mod csvlexer;"), "{main_rs}");
         assert!(main_rs.contains("use csvlexer::CSVLexer;"), "{main_rs}");
+    }
+
+    #[test]
+    fn plan_batches_isolates_huge_grammars_separates_modes_and_sorts_heaviest_first() {
+        let small = parse(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar S;\nA:'a';\n\n[input]\na\n\n[output]\n",
+        );
+        let mut huge = small.clone();
+        huge.name = "Huge".to_owned();
+        huge.grammar = format!(
+            "lexer grammar H;\n{}",
+            "A:'a';\n".repeat(HUGE_GRAMMAR_BYTES / 6 + 10)
+        );
+        assert!(huge.grammar.len() > HUGE_GRAMMAR_BYTES);
+
+        let mut runnable = Vec::new();
+        for _ in 0..30 {
+            runnable.push((0, SweepMode::Adaptive, &small));
+        }
+        runnable.push((0, SweepMode::Adaptive, &huge));
+        for _ in 0..10 {
+            runnable.push((1, SweepMode::StaticDfaOnly, &small));
+        }
+
+        let batches = plan_batches(&runnable, 1);
+        assert_eq!(batches[0].len(), 1, "huge grammar runs standalone first");
+        assert_eq!(batches[0][0].2.name, "Huge");
+        assert!(
+            batches.iter().all(|batch| batch.len() <= MAX_COMPILE_BATCH),
+            "no batch exceeds MAX_COMPILE_BATCH"
+        );
+        for batch in &batches {
+            let mode = batch[0].1;
+            assert!(
+                batch.iter().all(|&(_, candidate, _)| candidate == mode),
+                "each batch contains only one sweep mode"
+            );
+        }
+        let total: usize = batches.iter().map(Vec::len).sum();
+        assert_eq!(total, runnable.len());
+
+        let small_jobs_batches = plan_batches(&runnable, 64);
+        assert!(
+            small_jobs_batches.iter().all(|batch| batch.len() == 1),
+            "high worker count keeps small runs unbatched for parallelism"
+        );
+    }
+
+    #[test]
+    fn batch_driver_and_dispatcher_render_cleanly() {
+        let descriptor = parse(
+            "[type]\nParser\n\n[grammar]\ngrammar T;\ns:'a';\n\n[start]\ns\n\n[input]\na\n\n[output]\n",
+        );
+        let module_src = render_case_driver(&descriptor, false).expect("module renders");
+        assert!(!module_src.contains("fn main()"));
+        assert!(module_src.contains("pub fn run(input_path: &str)"));
+
+        let standalone_src = render_case_driver(&descriptor, true).expect("standalone renders");
+        assert!(standalone_src.contains("fn main()"));
+        assert!(standalone_src.contains("pub fn run(input_path: &str)"));
+
+        let dispatch = render_batch_main_rs(&[0, 3]);
+        assert!(dispatch.contains("mod c0;"));
+        assert!(dispatch.contains("mod c3;"));
+        assert!(dispatch.contains("\"0\" => c0::run(&input),"));
+        assert!(dispatch.contains("\"3\" => c3::run(&input),"));
     }
 }
