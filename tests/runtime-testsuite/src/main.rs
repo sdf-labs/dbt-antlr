@@ -1381,6 +1381,10 @@ fn grammar_name(grammar: &str) -> io::Result<String> {
     Ok(name.to_owned())
 }
 
+fn is_lexer_grammar(grammar: &str) -> bool {
+    take_ident(skip_ws_and_comments(grammar)).0 == "lexer"
+}
+
 fn skip_ws_and_comments(mut text: &str) -> &str {
     loop {
         text = text.trim_start();
@@ -1568,7 +1572,7 @@ const MAIN_RS_TEMPLATE: &str = include_str!("../templates/main.rs.jinja");
 fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
     let grammar_name = descriptor.grammar_name.as_str();
     let is_parser = descriptor.is_parser();
-    let lexer_name = if is_parser {
+    let lexer_name = if is_parser || !is_lexer_grammar(&descriptor.grammar) {
         format!("{grammar_name}Lexer")
     } else {
         grammar_name.to_owned()
@@ -3365,5 +3369,15 @@ mod tests {
         assert_eq!(sp.sweep_mode(), SweepMode::StaticParserDfa);
         assert!(!sp.uses_static_lexer());
         assert!(sp.uses_static_parser());
+    }
+
+    #[test]
+    fn combined_grammar_lexer_descriptor_uses_lexer_suffix() {
+        let descriptor = parse(
+            "[type]\nLexer\n\n[grammar]\ngrammar CSV;\nr : A ;\nA : 'a' ;\n\n[input]\na\n\n[output]\n",
+        );
+        let main_rs = render_main_rs(&descriptor).expect("renders");
+        assert!(main_rs.contains("mod csvlexer;"), "{main_rs}");
+        assert!(main_rs.contains("use csvlexer::CSVLexer;"), "{main_rs}");
     }
 }

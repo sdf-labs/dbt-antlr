@@ -554,3 +554,74 @@ where
         self.token_start_char_index = index;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atn::LexerATNSimulatorManager;
+    use crate::dfa::static_lexer_dfa::{
+        StaticLexerTables, STATIC_DFA_FORMAT_VERSION, STATIC_DFA_MAGIC,
+    };
+    use crate::input_stream::InputStream;
+    use crate::token_factory::CommonTokenFactory;
+    use crate::Arena;
+
+    struct DummyExt;
+
+    impl<'input, 'arena, Input, TF>
+        Actions<'input, 'arena, BaseLexer<'input, 'arena, Self, Input, TF>, TF::Tok> for DummyExt
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+        Input: CharStream<'input>,
+    {
+    }
+
+    impl<'input, 'arena, Input, TF>
+        LexerRecog<'input, 'arena, TF, BaseLexer<'input, 'arena, Self, Input, TF>> for DummyExt
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+        Input: CharStream<'input>,
+    {
+        fn get_rule_names(&self) -> &'static [&'static str] {
+            &[]
+        }
+
+        fn get_literal_names(&self) -> &'static [Option<&'static str>] {
+            &[]
+        }
+
+        fn get_symbolic_names(&self) -> &'static [Option<&'static str>] {
+            &[]
+        }
+
+        fn get_grammar_file_name(&self) -> &'static str {
+            "Dummy.g4"
+        }
+
+        fn get_atn_simulator_man(&self) -> &'static LexerATNSimulatorManager {
+            static TABLES: std::sync::OnceLock<StaticLexerTables> = std::sync::OnceLock::new();
+            static MANAGER: std::sync::OnceLock<LexerATNSimulatorManager> =
+                std::sync::OnceLock::new();
+            static IMAGE: [u32; 4] = [STATIC_DFA_MAGIC, STATIC_DFA_FORMAT_VERSION, 4, 0];
+            MANAGER.get_or_init(|| {
+                let tables = TABLES
+                    .get_or_init(|| StaticLexerTables::from_image(&IMAGE).expect("empty image"));
+                LexerATNSimulatorManager::new_static_lexer(tables)
+            })
+        }
+    }
+
+    #[test]
+    fn atn_elided_static_lexer_get_dfa_string_is_empty() {
+        Arena::with(|arena| {
+            let lexer = BaseLexer::<DummyExt, _, CommonTokenFactory>::new_base_lexer(
+                InputStream::new("a"),
+                DummyExt,
+                arena,
+            );
+            assert_eq!(lexer.get_dfa_string(), "");
+        });
+    }
+}

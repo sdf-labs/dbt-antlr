@@ -15,7 +15,6 @@ declare -a GRAMMARS=(
     "CSV"
     "ReferenceToATN"
     "XMLLexer"
-    "lexer/Spike"
     "SimpleLR"
     "Labels"
 #    "FHIRPath"
@@ -25,7 +24,6 @@ declare -a ADDITIONAL_ARGS=(
     "-visitor"
     "-visitor"
     "-visitor"
-    ""
     ""
     ""
     ""
@@ -46,35 +44,8 @@ for i in "${!GRAMMARS[@]}"; do
     "${cmd[@]}"
 done
 
-# `--static-lexer-dfa` lexer twins. Spike.g4 is generated plain above; CSV and
-# XMLLexer get a static variant next to their plain golden. The CLI writes
-# every recognizer of the grammar into the output directory, so the static
-# runs go to a scratch dir and only the lexer file is kept, renamed with the
-# `_static` suffix. The warnings of the escape-edge witness (Spike) go
-# to stderr as usual.
-declare -a STATIC_GRAMMARS=(
-    "CSV"
-    "XMLLexer"
-    "lexer/Spike"
-)
-# Emitted lexer file stem per grammar: the implicit lexer of a combined
-# grammar is `<name>Lexer`, a lexer grammar emits under its own name.
-declare -a STATIC_LEXER_NAMES=(
-    "csvlexer"
-    "xmllexer"
-    "spike"
-)
-
 STATIC_TMP="$(mktemp -d)"
 trap 'rm -rf "$STATIC_TMP"' EXIT
-
-for i in "${!STATIC_GRAMMARS[@]}"; do
-    grammar="${STATIC_GRAMMARS[$i]}"
-    lexer="${STATIC_LEXER_NAMES[$i]}"
-    echo "Generating: ${lexer}_static"
-    "$GEN_BIN" --static-lexer-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/$grammar.g4"
-    mv "$STATIC_TMP/${lexer}.rs" "$SCRIPT_DIR/tests/gen/${lexer}_static.rs"
-done
 
 # `--static-parser-dfa` differential fuzzing witness: FuzzExpr is generated
 # both adaptive and with `--static-parser-dfa` (`fuzzexprparser_static.rs`).
