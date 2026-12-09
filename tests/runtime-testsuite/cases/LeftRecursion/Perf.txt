@@ -1,0 +1,89 @@
+[notes]
+End-to-end tests for Perf.g4: simple expressions, precedence, ternary, and a 15-line between/and chain.
+--static-dfa-only: SLL conflict on 'and' in expr loop (G4S192) resolves to MinAlt (repeat), so inner expr consumes 'and' instead of exiting 'between' on chained between/and inputs.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/Perf.g4
+
+[start]
+stat
+
+[flags]
+printTree
+
+[input]
+a;
+
+[output]
+(stat (expr a) ;)
+
+[output.static-dfa-only]
+(stat (expr a) ;)
+
+[input]
+a and b or c;
+
+[output]
+(stat (expr (expr (expr a) and (expr b)) or (expr c)) ;)
+
+[output.static-dfa-only]
+(stat (expr (expr (expr a) and (expr b)) or (expr c)) ;)
+
+[input]
+not a ? b : c;
+
+[output]
+(stat (expr (expr not (expr a)) ? (expr b) : (expr c)) ;)
+
+[output.static-dfa-only]
+(stat (expr (expr not (expr a)) ? (expr b) : (expr c)) ;)
+
+[input]
+(a) b;
+
+[output]
+(stat (expr ( a ) (expr b)) ;)
+
+[output.static-dfa-only]
+(stat (expr ( a ) (expr b)) ;)
+
+[input]
+between a and b and not c;
+
+[output]
+(stat (expr between (expr (expr a) and (expr b)) and (expr not (expr c))) ;)
+
+[output.static-dfa-only]
+(stat (expr between (expr (expr (expr a) and (expr b)) and (expr not (expr c)))) ;)
+
+[errors.static-dfa-only]
+line 1:25 mismatched input ';' expecting 'and'
+
+[input]
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4 and
+between X1 and X2 or between X3 and X4;
+
+[output]
+(stat (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr X3) and (expr X4)) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4)))))) and (expr between (expr X1) and (expr (expr X2) or (expr between (expr X3) and (expr X4))))) ;)
+
+[output.static-dfa-only]
+(stat (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr X3) and (expr X4)))) ;)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>) <missing ';'>)
+
+[errors.static-dfa-only]
+line 15:38 mismatched input ';' expecting 'and'
