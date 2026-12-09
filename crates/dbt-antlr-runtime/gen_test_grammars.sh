@@ -66,7 +66,6 @@ for grammar in "LoopSibling" "PostfixSibling"; do
     mv "$STATIC_TMP/${lower}parser.rs" "$SCRIPT_DIR/tests/gen/${lower}parser_static.rs"
 done
 
-
 # The thread stack check witness for rule functions with arguments
 # (tests/deep_recursion.rs).
 echo "Generating: parser/DeepArgs"

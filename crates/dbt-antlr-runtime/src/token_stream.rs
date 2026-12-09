@@ -506,4 +506,17 @@ mod tests {
             stream.release(mark);
         });
     }
+
+    #[test]
+    fn buffered_token_iter_yields_tokens_through_eof_then_none() {
+        Arena::with(|arena| {
+            let mut stream =
+                UnbufferedTokenStream::new_buffered(VecTokenSource::new(arena, vec![1, 2]));
+            let mut iter = stream.token_iter();
+            assert_eq!(iter.next().unwrap().get_token_type(), 1);
+            assert_eq!(iter.next().unwrap().get_token_type(), 2);
+            assert_eq!(iter.next().unwrap().get_token_type(), TOKEN_EOF);
+            assert!(iter.next().is_none());
+        });
+    }
 }

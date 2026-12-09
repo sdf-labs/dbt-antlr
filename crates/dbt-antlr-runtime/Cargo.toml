@@ -57,7 +57,6 @@ dbt-antlr-codegen = { path = "../dbt-antlr-codegen", default-features = false, f
 name = "static_lexer_build"
 path = "tests/static_lexer/build.rs"
 
-
 [[test]]
 name = "static_lexer_stress"
 path = "tests/static_lexer/stress.rs"
