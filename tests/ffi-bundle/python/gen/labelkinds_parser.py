@@ -34,9 +34,10 @@ T__10 = 11
 T__11 = 12
 T__12 = 13
 T__13 = 14
-ID = 15
-INT = 16
-WS = 17
+T__14 = 15
+ID = 16
+INT = 17
+WS = 18
 
 RULE_file = 0
 RULE_item = 1
@@ -45,6 +46,7 @@ RULE_atom = 3
 RULE_typeRef = 4
 RULE_call = 5
 RULE_property = 6
+RULE_wildcards = 7
 
 
 class FileContext(_Tree):
@@ -91,7 +93,7 @@ class AssignContext(ItemContext):
     __slots__ = ()
 
     def ID(self) -> _Token | None:
-        return self.token_by_type(15)
+        return self.token_by_type(16)
 
     def expr(self) -> ExprContext | None:
         return self._rule_child(2, ExprContext)
@@ -122,8 +124,8 @@ class DeclareContext(ItemContext):
         self, i: int | None = None
     ) -> tuple[_Token, ...] | _Token | None:
         if i is None:
-            return self._tokens(15)
-        return self.token_by_type(15, i)
+            return self._tokens(16)
+        return self.token_by_type(16, i)
 
     def typeRef(self) -> TypeRefContext | None:
         return self._rule_child(4, TypeRefContext)
@@ -199,10 +201,10 @@ class OptionalContext(ItemContext):
     __slots__ = ()
 
     def ID(self) -> _Token | None:
-        return self.token_by_type(15)
+        return self.token_by_type(16)
 
     def INT(self) -> _Token | None:
-        return self.token_by_type(16)
+        return self.token_by_type(17)
 
     @_property
     def first(self) -> _Token | None:
@@ -224,6 +226,20 @@ class MarkedContext(ItemContext):
     def marks(self) -> tuple[_Token, ...]:
         """The label ``marks``."""
         return self._label_token_list(0)
+
+
+class WildcardContext(ItemContext):
+    """Alternative context ``# wildcard`` of ``item``."""
+
+    __slots__ = ()
+
+    def wildcards(self) -> WildcardsContext | None:
+        return self._rule_child(7, WildcardsContext)
+
+    @_property
+    def wild(self) -> WildcardsContext | None:
+        """The label ``wild``."""
+        return self._label_rule(0, WildcardsContext)
 
 
 class ExprContext(_Tree):
@@ -279,10 +295,10 @@ class AtomContext(_Tree):
     __slots__ = ()
 
     def INT(self) -> _Token | None:
-        return self.token_by_type(16)
+        return self.token_by_type(17)
 
     def ID(self) -> _Token | None:
-        return self.token_by_type(15)
+        return self.token_by_type(16)
 
     def expr(self) -> ExprContext | None:
         return self._rule_child(2, ExprContext)
@@ -299,7 +315,7 @@ class TypeRefContext(_Tree):
     __slots__ = ()
 
     def ID(self) -> _Token | None:
-        return self.token_by_type(15)
+        return self.token_by_type(16)
 
 
 class CallContext(_Tree):
@@ -308,7 +324,7 @@ class CallContext(_Tree):
     __slots__ = ()
 
     def ID(self) -> _Token | None:
-        return self.token_by_type(15)
+        return self.token_by_type(16)
 
     def property(self) -> PropertyContext | None:
         return self._rule_child(6, PropertyContext)
@@ -325,6 +341,22 @@ class PropertyContext(_Tree):
     __slots__ = ()
 
 
+class WildcardsContext(_Tree):
+    """Rule context for ``wildcards``."""
+
+    __slots__ = ()
+
+    @_property
+    def head(self) -> _Token | None:
+        """The label ``head``."""
+        return self._label_token(0)
+
+    @_property
+    def tail(self) -> tuple[_Token, ...]:
+        """The label ``tail``."""
+        return self._label_token_list(1)
+
+
 _grammar = _GrammarBundle.load(_native).grammar(
     "labelkinds",
     rule_names=(
@@ -335,6 +367,7 @@ _grammar = _GrammarBundle.load(_native).grammar(
         "typeRef",
         "call",
         "property",
+        "wildcards",
     ),
     alt_labels=(
         (),
@@ -346,7 +379,9 @@ _grammar = _GrammarBundle.load(_native).grammar(
             "invoke",
             "optional",
             "marked",
+            "wildcard",
         ),
+        (),
         (),
         (),
         (),
@@ -365,6 +400,7 @@ _grammar = _GrammarBundle.load(_native).grammar(
                 InvokeContext,
                 OptionalContext,
                 MarkedContext,
+                WildcardContext,
             ),
         ),
         (ExprContext, ()),
@@ -372,6 +408,7 @@ _grammar = _GrammarBundle.load(_native).grammar(
         (TypeRefContext, ()),
         (CallContext, ()),
         (PropertyContext, ()),
+        (WildcardsContext, ()),
     ),
     labels=(
         (
@@ -408,6 +445,9 @@ _grammar = _GrammarBundle.load(_native).grammar(
             (
                 ("marks", "token_list", None),
             ),
+            (
+                ("wild", "rule", "wildcards"),
+            ),
             (),
         ),
         (
@@ -431,6 +471,12 @@ _grammar = _GrammarBundle.load(_native).grammar(
             ),
         ),
         ((),),
+        (
+            (
+                ("head", "token", None),
+                ("tail", "token_list", None),
+            ),
+        ),
     ),
 )
 
@@ -463,3 +509,8 @@ def typeRef(input: _Input, *, recovery: bool = False) -> _ParseContext[TypeRefCo
 def property(input: _Input, *, recovery: bool = False) -> _ParseContext[PropertyContext]:
     """Parses ``input`` from the rule ``property``."""
     return _grammar._parse_typed(6, input, PropertyContext, recovery=recovery)
+
+
+def wildcards(input: _Input, *, recovery: bool = False) -> _ParseContext[WildcardsContext]:
+    """Parses ``input`` from the rule ``wildcards``."""
+    return _grammar._parse_typed(7, input, WildcardsContext, recovery=recovery)

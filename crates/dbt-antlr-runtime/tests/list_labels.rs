@@ -67,7 +67,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 const INPUT: &str = "a = 1 * 2 | 3 + 4 * 5 | 6, b = 7, - + - 8 ^ 9 ^ 10, \
-                     c = 11 | 12 | 13 | 14 | 15 ; x y z w v";
+                     c = 11 | 12 | 13 | 14 | 15, @ q , ; ; x y z w v";
 
 #[test]
 fn list_labels_hold_the_labeled_elements() {
@@ -76,7 +76,7 @@ fn list_labels_hold_the_labeled_elements() {
         let mut parser = ListLabelsParser::new(arena, CommonTokenStream::new(lexer));
         let file = parser.file().expect("parse");
 
-        assert_eq!(file.items.len(), 4);
+        assert_eq!(file.items.len(), 5);
         for (i, &item) in file.items.iter().enumerate() {
             assert!(ptr::eq(item, file.item(i).unwrap()));
         }
@@ -126,6 +126,13 @@ fn list_labels_hold_the_labeled_elements() {
         };
         let values: Vec<_> = c.values.iter().map(|value| value.get_text()).collect();
         assert_eq!(values, ["11", "12", "13", "14", "15"]);
+
+        let ItemContextAll::WildContext(wild) = file.items[4] else {
+            panic!("item 4 is not wild");
+        };
+        assert_eq!(wild.any.unwrap().get_text(), "q");
+        let picks: Vec<_> = wild.picks.iter().map(|pick| pick.get_text()).collect();
+        assert_eq!(picks, [",", ";"]);
     });
 }
 
@@ -149,7 +156,7 @@ fn a_parse_with_list_labels_frees_all_heap_memory() {
     }
     let before = live_bytes();
     for _ in 0..100 {
-        assert_eq!(parse_once(), 9);
+        assert_eq!(parse_once(), 10);
     }
     assert_eq!(live_bytes() - before, 0);
 }

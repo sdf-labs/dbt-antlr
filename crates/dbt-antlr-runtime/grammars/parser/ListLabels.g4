@@ -1,7 +1,8 @@
 // Witness for list labels (`+=`) and token labels (tests/list_labels.rs).
-// The lists hold rule contexts, tokens, and matched token sets. They are in
-// plain rules, in labeled alternatives, and in left-recursive alternatives.
-// The predicate and the action read list labels while their rule runs.
+// The lists hold rule contexts, tokens, matched token sets, and tokens that
+// a wildcard matches. They are in plain rules, in labeled alternatives, and
+// in left-recursive alternatives. The predicate and the actions read labels
+// while their rule runs.
 grammar ListLabels;
 
 file : items+=item (',' items+=item)* ';' tags+=ID* {$tags.len() < 1000}? EOF ;
@@ -9,6 +10,8 @@ file : items+=item (',' items+=item)* ';' tags+=ID* {$tags.len() < 1000}? EOF ;
 item
     : key=ID '=' values+=sum ('|' values+=sum)*   # pair
     | signs+=('+' | '-')+ power                    # signed
+    | '@' any=. {assert_ne!($any.text, "null");}
+      picks+=. picks+=. {assert_eq!($picks.len(), 2);} # wild
     ;
 
 sum

@@ -10,9 +10,11 @@ item#negated: not (token) rest (token list)
 item#invoke: callee (rule call)
 item#optional: first (token) second (token)
 item#marked: marks (token list)
+item#wildcard: wild (rule wildcards)
 item:
 expr: left (rule expr) operands (rule list expr) value (rule atom) op (token) right (rule expr)
 atom: inner (rule expr)
 typeRef:
 call: name (token)
 property:
+wildcards: head (token) tail (token list)

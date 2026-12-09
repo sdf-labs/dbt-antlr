@@ -16,9 +16,10 @@ pub const LabelKinds_T__10:i32=11;
 pub const LabelKinds_T__11:i32=12; 
 pub const LabelKinds_T__12:i32=13; 
 pub const LabelKinds_T__13:i32=14; 
-pub const LabelKinds_ID:i32=15; 
-pub const LabelKinds_INT:i32=16; 
-pub const LabelKinds_WS:i32=17;
+pub const LabelKinds_T__14:i32=15; 
+pub const LabelKinds_ID:i32=16; 
+pub const LabelKinds_INT:i32=17; 
+pub const LabelKinds_WS:i32=18;
 pub const LabelKinds_EOF:i32=EOF;
 pub const RULE_file:usize = 0; 
 pub const RULE_item:usize = 1; 
@@ -26,19 +27,20 @@ pub const RULE_expr:usize = 2;
 pub const RULE_atom:usize = 3; 
 pub const RULE_typeRef:usize = 4; 
 pub const RULE_call:usize = 5; 
-pub const RULE_property:usize = 6;
-pub const ruleNames: [&'static str; 7] = [
-    "file", "item", "expr", "atom", "typeRef", "call", "property"
+pub const RULE_property:usize = 6; 
+pub const RULE_wildcards:usize = 7;
+pub const ruleNames: [&'static str; 8] = [
+    "file", "item", "expr", "atom", "typeRef", "call", "property", "wildcards"
 ];
 
-pub const _LITERAL_NAMES: [Option<&'static str>;15] = [
+pub const _LITERAL_NAMES: [Option<&'static str>;16] = [
 	None, Some("';'"), Some("'='"), Some("','"), Some("':'"), Some("'+'"), 
-	Some("'-'"), Some("'!'"), Some("'call'"), Some("'opt'"), Some("'?'"), Some("'*'"), 
-	Some("'('"), Some("')'"), Some("'@'")
+	Some("'-'"), Some("'!'"), Some("'call'"), Some("'opt'"), Some("'?'"), Some("'%'"), 
+	Some("'*'"), Some("'('"), Some("')'"), Some("'@'")
 ];
-pub const _SYMBOLIC_NAMES: [Option<&'static str>;18]  = [
+pub const _SYMBOLIC_NAMES: [Option<&'static str>;19]  = [
 	None, None, None, None, None, None, None, None, None, None, None, None, 
-	None, None, None, Some("ID"), Some("INT"), Some("WS")
+	None, None, None, None, Some("ID"), Some("INT"), Some("WS")
 ];
 
 static VOCABULARY: LazyLock<Box<dyn Vocabulary>> = LazyLock::new(|| Box::new(VocabularyImpl::new(_LITERAL_NAMES.iter(), _SYMBOLIC_NAMES.iter(), None)));
@@ -135,12 +137,13 @@ pub enum LabelKindsParserNodeKind {
     TypeRefContext = 6,
     CallContext = 7,
     PropertyContext = 8,
+    WildcardsContext = 9,
 }
 pub type LabelKindsParserNode<'input, 'arena, Tok = CommonToken<'input>> = TreeNode<'input, 'arena, LabelKindsParserNodeKind, Tok>;
 
 dbt_antlr_runtime::impl_deref! { parser => LabelKindsParser }
 dbt_antlr_runtime::impl_node_kind! { LabelKindsParserNodeKind {
-    ItemContext(ItemContextAll), ; FileContext(), ExprContext(), AtomContext(), TypeRefContext(), CallContext(), PropertyContext(), 
+    ItemContext(ItemContextAll), ; FileContext(), ExprContext(), AtomContext(), TypeRefContext(), CallContext(), PropertyContext(), WildcardsContext(), 
     }; 
 }
 
@@ -239,21 +242,21 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(14);
+		recog.base.set_state(16);
 		let tmp = recog.item()?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item = Some(tmp); } 
 		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item.clone().unwrap() };
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().items.push(temp, recog.get_arena()); } 
-		recog.base.set_state(19);
+		recog.base.set_state(21);
 		recog.err_handler.sync(&mut recog.base)?;
 		_alt = recog.get_interpreter().adaptive_predict(0,&mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				{
 				{
-				recog.base.set_state(15);
+				recog.base.set_state(17);
 				recog.base.match_token(LabelKinds_T__0,&mut recog.err_handler)?;
-				recog.base.set_state(16);
+				recog.base.set_state(18);
 				let tmp = recog.item()?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item = Some(tmp); } 
 				let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().item.clone().unwrap() };
@@ -261,13 +264,13 @@ where
 				}
 				} 
 			}
-			recog.base.set_state(21);
+			recog.base.set_state(23);
 			recog.err_handler.sync(&mut recog.base)?;
 			_alt = recog.get_interpreter().adaptive_predict(0,&mut recog.base)?;
 		}
-		recog.base.set_state(22);
+		recog.base.set_state(24);
 		recog.base.match_token(LabelKinds_T__0,&mut recog.err_handler)?;
-		recog.base.set_state(23);
+		recog.base.set_state(25);
 		let tmp = recog.base.match_token(LabelKinds_EOF,&mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<FileContext<TF::Tok>>().unwrap().end = Some(tmp); } 
 		}
@@ -289,12 +292,13 @@ where
 	InvokeContext(InvokeContext<'input, 'arena, Tok>),
 	OptionalContext(OptionalContext<'input, 'arena, Tok>),
 	MarkedContext(MarkedContext<'input, 'arena, Tok>),
+	WildcardContext(WildcardContext<'input, 'arena, Tok>),
     Error(ItemContext<'input, 'arena, Tok>)
 }
 
-dbt_antlr_runtime::impl_rule_context! { ItemContextAll { } { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, Error, } }
-dbt_antlr_runtime::impl_parser_rule_context! { ItemContextAll { } { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, Error, } }
-dbt_antlr_runtime::impl_node_inner! { LabelKindsParserNodeKind::ItemContext::ItemContextAll { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, Error, } }
+dbt_antlr_runtime::impl_rule_context! { ItemContextAll { } { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, WildcardContext, Error, } }
+dbt_antlr_runtime::impl_parser_rule_context! { ItemContextAll { } { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, WildcardContext, Error, } }
+dbt_antlr_runtime::impl_node_inner! { LabelKindsParserNodeKind::ItemContext::ItemContextAll { AssignContext, DeclareContext, SignedContext, NegatedContext, InvokeContext, OptionalContext, MarkedContext, WildcardContext, Error, } }
 
 impl<'input, 'arena, Tok> Deref for ItemContextAll<'input, 'arena, Tok>
 where
@@ -312,6 +316,7 @@ where
 			InvokeContext(inner) => inner,
 			OptionalContext(inner) => inner,
 			MarkedContext(inner) => inner,
+			WildcardContext(inner) => inner,
             Error(inner) => inner
 		}
 	}
@@ -791,6 +796,63 @@ let _old = std::mem::replace(dbt_antlr_runtime::cast_unchecked!(src => mut ItemC
 	}
 }
 
+pub type WildcardContext<'input, 'arena, Tok = CommonToken<'input>> = BaseParserRuleContext<'input, 'arena, WildcardContextExt<'input, 'arena, Tok>, LabelKindsParserNodeKind, Tok>;
+
+pub trait WildcardContextAttrs<'input, 'arena, Tok>: ParserRuleContext<'input, 'arena>
+where
+    'input: 'arena,
+    Tok: Token + 'input,
+{
+	fn wildcards(&self) -> Option<&'arena WildcardsContextAll<'input, 'arena, Tok>>;
+}
+
+impl<'input: 'arena, 'arena, Tok: Token + 'input> WildcardContextAttrs<'input, 'arena, Tok> for WildcardContext<'input, 'arena, Tok>
+{
+    fn wildcards(&self) -> Option<&'arena WildcardsContextAll<'input, 'arena, Tok>> {
+        self.child_of_type(0)
+    }
+}
+#[derive(Debug)]
+pub struct WildcardContextExt<'input: 'arena, 'arena, Tok: Token + 'input = CommonToken<'input>> {
+	base: ItemContextExt<'input, 'arena, Tok>,
+	pub wild: Option<&'arena WildcardsContextAll<'input, 'arena, Tok>>,
+    pd: PhantomData<(&'arena (), &'input Tok)>
+}
+
+dbt_antlr_runtime::impl_ctx! { @alt LabelKindsParserNodeKind::ItemContext, ItemContextAll::WildcardContext, WildcardContextExt, RULE_item }
+
+impl<'input, 'arena, Tok> ItemContextAttrs<'input, 'arena, Tok> for WildcardContext<'input, 'arena, Tok>
+where
+    'input: 'arena,
+    Tok: Token + 'input,
+{
+}
+
+impl<'input: 'arena, 'arena, Tok: Token + 'input> WildcardContextExt<'input, 'arena, Tok> {
+	fn new(base: ItemContextExt<'input, 'arena, Tok>) -> Self {
+        Self {
+            base,
+            wild:None, 
+            pd: PhantomData
+        }
+    }
+
+	fn copy_from(src: &mut LabelKindsParserNode<'input, 'arena, Tok>) {
+        let invoking_state = src.get_invoking_state();
+        let ctx = {
+            let Some(base_ctx): Option<&mut ItemContext<'input, 'arena, Tok>> = src.as_rule_context_mut() else {
+                panic!("invalid node type for copy_from!");
+            };
+            let tmp = unsafe { std::ptr::read(base_ctx) };
+            ItemContextAll::WildcardContext(tmp.morph(|ext_src| Self::new(ext_src)))
+        };
+let _old = std::mem::replace(dbt_antlr_runtime::cast_unchecked!(src => mut ItemContextAll<'input, 'arena, Tok>), ctx);
+        std::mem::forget(_old);
+        src.set_invoking_state(invoking_state);
+        src.node_tag = <Self as CustomRuleContext<'input, 'arena, Tok>>::node_tag();
+	}
+}
+
 impl<'input, 'arena, Input, TF> LabelKindsParser<'input, 'arena, Input, TF>
 where
     'input: 'arena,
@@ -802,7 +864,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, 2, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(68);
+		recog.base.set_state(72);
 		recog.err_handler.sync(&mut recog.base)?;
 		match recog.get_interpreter().adaptive_predict(7,&mut recog.base)? {
 			1 =>{
@@ -812,12 +874,12 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena AssignContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(25);
+				recog.base.set_state(27);
 				let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AssignContext<TF::Tok>>().unwrap().key = Some(tmp); } 
-				recog.base.set_state(26);
+				recog.base.set_state(28);
 				recog.base.match_token(LabelKinds_T__1,&mut recog.err_handler)?;
-				recog.base.set_state(27);
+				recog.base.set_state(29);
 				let tmp = recog.expr_rec(0)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AssignContext<TF::Tok>>().unwrap().value = Some(tmp); } 
 				}
@@ -830,33 +892,33 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena DeclareContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(28);
+				recog.base.set_state(30);
 				let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 				let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID.clone().unwrap() };
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().names.push(temp, recog.get_arena()); } 
-				recog.base.set_state(33);
+				recog.base.set_state(35);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
 				while _la==LabelKinds_T__2 {
 					{
 					{
-					recog.base.set_state(29);
+					recog.base.set_state(31);
 					recog.base.match_token(LabelKinds_T__2,&mut recog.err_handler)?;
-					recog.base.set_state(30);
+					recog.base.set_state(32);
 					let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 					let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().ID.clone().unwrap() };
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().names.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(35);
+					recog.base.set_state(37);
 					recog.err_handler.sync(&mut recog.base)?;
 					_la = recog.base.input.la(1);
 				}
-				recog.base.set_state(36);
+				recog.base.set_state(38);
 				recog.base.match_token(LabelKinds_T__3,&mut recog.err_handler)?;
-				recog.base.set_state(37);
+				recog.base.set_state(39);
 				let tmp = recog.typeRef()?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DeclareContext<TF::Tok>>().unwrap().type_ = Some(tmp); } 
 				}
@@ -869,7 +931,7 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena SignedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(38);
+				recog.base.set_state(40);
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().sign = recog.base.input.lt(1); }
 				_la = recog.base.input.la(1);
 				if { !(_la==LabelKinds_T__4 || _la==LabelKinds_T__5) } {
@@ -881,13 +943,13 @@ where
 					recog.err_handler.report_match(&mut recog.base);
 					recog.base.consume(&mut recog.err_handler)?;
 				}
-				recog.base.set_state(42);
+				recog.base.set_state(44);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
 				while _la==LabelKinds_T__4 || _la==LabelKinds_T__5 {
 					{
 					{
-					recog.base.set_state(39);
+					recog.base.set_state(41);
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap()._tset101 = recog.base.input.lt(1); }
 					_la = recog.base.input.la(1);
 					if { !(_la==LabelKinds_T__4 || _la==LabelKinds_T__5) } {
@@ -903,11 +965,11 @@ where
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().signs.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(44);
+					recog.base.set_state(46);
 					recog.err_handler.sync(&mut recog.base)?;
 					_la = recog.base.input.la(1);
 				}
-				recog.base.set_state(45);
+				recog.base.set_state(47);
 				let tmp = recog.atom()?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<SignedContext<TF::Tok>>().unwrap().start = Some(tmp); } 
 				}
@@ -920,9 +982,9 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena NegatedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(46);
+				recog.base.set_state(48);
 				recog.base.match_token(LabelKinds_T__6,&mut recog.err_handler)?;
-				recog.base.set_state(47);
+				recog.base.set_state(49);
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap().not = recog.base.input.lt(1); }
 				_la = recog.base.input.la(1);
 				if { _la <= 0 || (_la==LabelKinds_T__0 || _la==LabelKinds_T__6) } {
@@ -934,13 +996,13 @@ where
 					recog.err_handler.report_match(&mut recog.base);
 					recog.base.consume(&mut recog.err_handler)?;
 				}
-				recog.base.set_state(51);
+				recog.base.set_state(53);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
-				while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 262140) != 0) {
+				while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 524284) != 0) {
 					{
 					{
-					recog.base.set_state(48);
+					recog.base.set_state(50);
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap()._tset136 = recog.base.input.lt(1); }
 					_la = recog.base.input.la(1);
 					if { _la <= 0 || (_la==LabelKinds_T__0) } {
@@ -956,7 +1018,7 @@ where
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<NegatedContext<TF::Tok>>().unwrap().rest.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(53);
+					recog.base.set_state(55);
 					recog.err_handler.sync(&mut recog.base)?;
 					_la = recog.base.input.la(1);
 				}
@@ -970,9 +1032,9 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena InvokeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(54);
+				recog.base.set_state(56);
 				recog.base.match_token(LabelKinds_T__7,&mut recog.err_handler)?;
-				recog.base.set_state(55);
+				recog.base.set_state(57);
 				let tmp = recog.call(2)?;
 				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<InvokeContext<TF::Tok>>().unwrap().callee = Some(tmp); } 
 				}
@@ -985,25 +1047,25 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena OptionalContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(56);
-				recog.base.match_token(LabelKinds_T__8,&mut recog.err_handler)?;
 				recog.base.set_state(58);
+				recog.base.match_token(LabelKinds_T__8,&mut recog.err_handler)?;
+				recog.base.set_state(60);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
 				if _la==LabelKinds_ID {
 					{
-					recog.base.set_state(57);
+					recog.base.set_state(59);
 					let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<OptionalContext<TF::Tok>>().unwrap().first = Some(tmp); } 
 					}
 				}
 
-				recog.base.set_state(61);
+				recog.base.set_state(63);
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
 				if _la==LabelKinds_INT {
 					{
-					recog.base.set_state(60);
+					recog.base.set_state(62);
 					let tmp = recog.base.match_token(LabelKinds_INT,&mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<OptionalContext<TF::Tok>>().unwrap().second = Some(tmp); } 
 					}
@@ -1019,24 +1081,39 @@ where
 				});
 				let _local_ctx_fn = |recog: &Self| -> &'arena MarkedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				{
-				recog.base.set_state(64); 
+				recog.base.set_state(66); 
 				recog.err_handler.sync(&mut recog.base)?;
 				_la = recog.base.input.la(1);
 				loop {
 					{
 					{
-					recog.base.set_state(63);
+					recog.base.set_state(65);
 					let tmp = recog.base.match_token(LabelKinds_T__9,&mut recog.err_handler)?;
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().s10 = Some(tmp); } 
 					let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().s10.clone().unwrap() };
 					unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MarkedContext<TF::Tok>>().unwrap().marks.push(temp, recog.get_arena()); } 
 					}
 					}
-					recog.base.set_state(66); 
+					recog.base.set_state(68); 
 					recog.err_handler.sync(&mut recog.base)?;
 					_la = recog.base.input.la(1);
 					if !(_la==LabelKinds_T__9) {break}
 				}
+				}
+			}
+		,
+			8 =>{
+				/*------- Outer Most Alt 8 -------*/
+				recog.base.with_mut_ctx(|ctx| {
+				    WildcardContextExt::copy_from(ctx);
+				});
+				let _local_ctx_fn = |recog: &Self| -> &'arena WildcardContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
+				{
+				recog.base.set_state(70);
+				recog.base.match_token(LabelKinds_T__10,&mut recog.err_handler)?;
+				recog.base.set_state(71);
+				let tmp = recog.wildcards()?;
+				unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardContext<TF::Tok>>().unwrap().wild = Some(tmp); } 
 				}
 			}
 
@@ -1119,20 +1196,20 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		{
-		recog.base.set_state(71);
+		recog.base.set_state(75);
 		let tmp = recog.atom()?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().value = Some(tmp); } 
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.base.set_state(81);
+		recog.base.set_state(85);
 		recog.err_handler.sync(&mut recog.base)?;
 		_alt = recog.get_interpreter().adaptive_predict(9,&mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.base.set_state(79);
+				recog.base.set_state(83);
 				recog.err_handler.sync(&mut recog.base)?;
 				match recog.get_interpreter().adaptive_predict(8,&mut recog.base)? {
 					1 =>{
@@ -1144,14 +1221,14 @@ where
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().left = Some(_prevctx.as_rule_context().unwrap());
 						});
 
-						recog.base.set_state(73);
+						recog.base.set_state(77);
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.set_state(74);
-						let tmp = recog.base.match_token(LabelKinds_T__10,&mut recog.err_handler)?;
+						recog.base.set_state(78);
+						let tmp = recog.base.match_token(LabelKinds_T__11,&mut recog.err_handler)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().op = Some(tmp); } 
-						recog.base.set_state(75);
+						recog.base.set_state(79);
 						let tmp = recog.expr_rec(4)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().right = Some(tmp); } 
 						}
@@ -1167,13 +1244,13 @@ where
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().operands.push(_prevctx.as_rule_context().unwrap(), arena);
 						});
 
-						recog.base.set_state(76);
+						recog.base.set_state(80);
 						if !({recog.precpred(None, 2)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, Some("recog.precpred(None, 2)".to_owned()), None))?;
 						}
-						recog.base.set_state(77);
+						recog.base.set_state(81);
 						recog.base.match_token(LabelKinds_T__4,&mut recog.err_handler)?;
-						recog.base.set_state(78);
+						recog.base.set_state(82);
 						let tmp = recog.expr_rec(3)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().expr = Some(tmp); } 
 						let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().expr.clone().unwrap() };
@@ -1185,7 +1262,7 @@ where
 				}
 				} 
 			}
-			recog.base.set_state(83);
+			recog.base.set_state(87);
 			recog.err_handler.sync(&mut recog.base)?;
 			_alt = recog.get_interpreter().adaptive_predict(9,&mut recog.base)?;
 		}
@@ -1257,31 +1334,31 @@ where
 	pub fn atom(&mut self,) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, 6, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(90);
+		recog.base.set_state(94);
 		recog.err_handler.sync(&mut recog.base)?;
 		match recog.base.input.la(1) {
 		    LabelKinds_INT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(84);
+		        recog.base.set_state(88);
 		        recog.base.match_token(LabelKinds_INT,&mut recog.err_handler)?;
 		        }}
 		    LabelKinds_ID  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(85);
+		        recog.base.set_state(89);
 		        recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 		        }}
-		    LabelKinds_T__11  => {
+		    LabelKinds_T__12  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(86);
-		        recog.base.match_token(LabelKinds_T__11,&mut recog.err_handler)?;
-		        recog.base.set_state(87);
+		        recog.base.set_state(90);
+		        recog.base.match_token(LabelKinds_T__12,&mut recog.err_handler)?;
+		        recog.base.set_state(91);
 		        let tmp = recog.expr_rec(0)?;
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AtomContext<TF::Tok>>().unwrap().inner = Some(tmp); } 
-		        recog.base.set_state(88);
-		        recog.base.match_token(LabelKinds_T__12,&mut recog.err_handler)?;
+		        recog.base.set_state(92);
+		        recog.base.match_token(LabelKinds_T__13,&mut recog.err_handler)?;
 		        }}
 			_ => Err(ANTLRError::no_alt(&mut recog.base))?
 		}
@@ -1343,7 +1420,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena TypeRefContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(92);
+		recog.base.set_state(96);
 		let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<TypeRefContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 		 let _ = recog.ctx().unwrap().as_rule_context::<TypeRefContext<TF::Tok>>().unwrap().ID.as_ref(); 
@@ -1420,15 +1497,15 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(95);
+		recog.base.set_state(99);
 		let tmp = recog.base.match_token(LabelKinds_ID,&mut recog.err_handler)?;
 		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<CallContext<TF::Tok>>().unwrap().name = Some(tmp); } 
-		recog.base.set_state(97);
+		recog.base.set_state(101);
 		recog.err_handler.sync(&mut recog.base)?;
 		_la = recog.base.input.la(1);
-		if _la==LabelKinds_T__13 {
+		if _la==LabelKinds_T__14 {
 			{
-			recog.base.set_state(96);
+			recog.base.set_state(100);
 			recog.property()?;
 			}
 		}
@@ -1466,8 +1543,75 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena PropertyContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(99);
-		recog.base.match_token(LabelKinds_T__13,&mut recog.err_handler)?;
+		recog.base.set_state(103);
+		recog.base.match_token(LabelKinds_T__14,&mut recog.err_handler)?;
+		}
+		})
+	}
+}
+//------------------- wildcards ----------------
+pub type WildcardsContextAll<'input, 'arena, Tok = CommonToken<'input>> = WildcardsContext<'input, 'arena, Tok>;
+
+pub type WildcardsContext<'input, 'arena, Tok = CommonToken<'input>> = BaseParserRuleContext<'input, 'arena, WildcardsContextExt<'input, 'arena, Tok>, LabelKindsParserNodeKind, Tok>;
+#[derive(Debug)]
+pub struct WildcardsContextExt<'input: 'arena, 'arena, Tok: Token + 'input = CommonToken<'input>> {
+	pub head: Option<&'arena Tok>,
+	pub _wild106: Option<&'arena Tok>,
+	pub tail: ArenaList<'arena, &'arena Tok>,
+	pub _wild107: Option<&'arena Tok>,
+    ph: PhantomData<(&'arena (), &'input Tok)>,
+}
+
+dbt_antlr_runtime::impl_ctx! { @plain LabelKindsParserNodeKind::WildcardsContext, WildcardsContextExt, RULE_wildcards }
+
+impl<'input: 'arena, 'arena, Tok: Token + 'input> WildcardsContextExt<'input, 'arena, Tok>{
+	fn create(arena: &'arena Arena, parent: Option<&'arena LabelKindsParserNode<'input, 'arena, Tok>>, invoking_state: i32) -> Result<&'arena mut LabelKindsParserNode<'input, 'arena, Tok>, ANTLRError>
+    {
+        BaseParserRuleContext::create(arena, parent, invoking_state, WildcardsContextExt {
+				head: None, _wild106: None, _wild107: None, 
+				tail: ArenaList::new(), 
+				ph: PhantomData
+			}
+		)
+	}
+}
+pub trait WildcardsContextAttrs<'input, 'arena, Tok>: ParserRuleContext<'input, 'arena>
+where
+    'input: 'arena,
+    Tok: Token + 'input,
+{
+}
+
+impl<'input, 'arena, Tok: Token + 'input> WildcardsContextAttrs<'input, 'arena, Tok> for WildcardsContext<'input, 'arena, Tok>
+where
+    'input: 'arena,
+{
+}
+
+impl<'input, 'arena, Input, TF> LabelKindsParser<'input, 'arena, Input, TF>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
+{
+	pub fn wildcards(&mut self,) -> Result<&'arena WildcardsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildcardsContext<TF::Tok>, RULE_wildcards, 14, |_parentctx| WildcardsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+        let _local_ctx_fn = |recog: &Self| -> &'arena WildcardsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
+		/*------- Outer Most Alt 1 -------*/
+		{
+		recog.base.set_state(105);
+		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().head = Some(tmp); } 
+		recog.base.set_state(106);
+		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild106 = Some(tmp); } 
+		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild106.clone().unwrap() };
+		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().tail.push(temp, recog.get_arena()); } 
+		recog.base.set_state(107);
+		let tmp = recog.base.match_wildcard(&mut recog.err_handler)?;
+		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild107 = Some(tmp); } 
+		let temp = unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap()._wild107.clone().unwrap() };
+		unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<WildcardsContext<TF::Tok>>().unwrap().tail.push(temp, recog.get_arena()); } 
 		}
 		})
 	}
@@ -1479,9 +1623,9 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(&_serializedATN)
         .expect("invalid packed parser ATN")
 });
-static _serializedATN: [u32; 1364] = [
-    1346458702, 3, 16909060, 29, 17, 102, 112, 3, 4, 12, 7, 29, 714, 743, 
-    560, 1303, 15, 1318, 8, 1338, 12, 1350, 7, 1357, 7, 1364, 6, 1326, 12, 
+static _serializedATN: [u32; 1462] = [
+    1346458702, 3, 16909060, 29, 18, 110, 120, 3, 4, 12, 8, 29, 770, 799, 
+    600, 1399, 15, 1414, 8, 1434, 12, 1446, 8, 1454, 8, 1462, 6, 1422, 12, 
     2, 0, 8, 0, 1, 4294967295, 4294967295, 7, 0, 16, 1, 0, 4294967295, 4294967295, 
     2, 1, 8, 1, 1, 4294967295, 4294967295, 7, 1, 16, 2, 0, 4294967295, 4294967295, 
     2, 2, 12, 2, 1, 4294967295, 4294967295, 7, 2, 16, 3, 0, 4294967295, 
@@ -1489,83 +1633,89 @@ static _serializedATN: [u32; 1364] = [
     4294967295, 2, 4, 8, 4, 1, 4294967295, 4294967295, 7, 4, 16, 5, 0, 4294967295, 
     4294967295, 2, 5, 8, 5, 1, 4294967295, 4294967295, 7, 5, 16, 6, 0, 4294967295, 
     4294967295, 2, 6, 8, 6, 1, 4294967295, 4294967295, 7, 6, 16, 7, 0, 4294967295, 
-    4294967295, 1, 0, 8, 7, 1, 4294967295, 4294967295, 1, 0, 32, 8, 1, 4294967295, 
-    4294967295, 1, 0, 8, 9, 1, 4294967295, 4294967295, 5, 0, 8, 10, 1, 18, 
-    4294967295, 8, 0, 8, 11, 1, 4294967295, 4294967295, 10, 0, 8, 12, 2, 
-    4294967295, 4294967295, 12, 0, 8, 14, 1, 4294967295, 21, 9, 0, 8, 15, 
-    1, 4294967295, 4294967295, 1, 0, 32, 16, 1, 4294967295, 4294967295, 
-    1, 0, 32, 17, 1, 4294967295, 4294967295, 1, 0, 8, 18, 1, 4294967295, 
-    4294967295, 1, 1, 32, 19, 1, 4294967295, 4294967295, 1, 1, 32, 20, 1, 
-    4294967295, 4294967295, 1, 1, 8, 21, 1, 4294967295, 4294967295, 1, 1, 
-    32, 22, 1, 4294967295, 4294967295, 1, 1, 32, 23, 1, 4294967295, 4294967295, 
-    1, 1, 32, 24, 1, 4294967295, 4294967295, 5, 1, 8, 25, 1, 32, 4294967295, 
-    8, 1, 8, 26, 1, 4294967295, 4294967295, 10, 1, 8, 27, 2, 4294967295, 
-    4294967295, 12, 1, 8, 29, 1, 4294967295, 35, 9, 1, 8, 30, 1, 4294967295, 
-    4294967295, 1, 1, 32, 31, 1, 4294967295, 4294967295, 1, 1, 8, 32, 1, 
-    4294967295, 4294967295, 1, 1, 32, 33, 1, 4294967295, 4294967295, 1, 
-    1, 32, 34, 1, 4294967295, 4294967295, 5, 1, 8, 35, 1, 41, 4294967295, 
-    8, 1, 8, 36, 1, 4294967295, 4294967295, 10, 1, 8, 37, 2, 4294967295, 
-    4294967295, 12, 1, 8, 39, 1, 4294967295, 44, 9, 1, 8, 40, 1, 4294967295, 
-    4294967295, 1, 1, 8, 41, 1, 4294967295, 4294967295, 1, 1, 32, 42, 1, 
-    4294967295, 4294967295, 1, 1, 32, 43, 1, 4294967295, 4294967295, 1, 
-    1, 32, 44, 1, 4294967295, 4294967295, 5, 1, 8, 45, 1, 50, 4294967295, 
-    8, 1, 8, 46, 1, 4294967295, 4294967295, 10, 1, 8, 47, 2, 4294967295, 
-    4294967295, 12, 1, 8, 49, 1, 4294967295, 53, 9, 1, 8, 50, 1, 4294967295, 
-    4294967295, 1, 1, 32, 51, 1, 4294967295, 4294967295, 1, 1, 8, 52, 1, 
-    4294967295, 4294967295, 1, 1, 32, 53, 1, 4294967295, 4294967295, 1, 
-    1, 32, 54, 1, 4294967295, 4294967295, 3, 1, 8, 55, 2, 59, 4294967295, 
-    8, 1, 8, 57, 1, 4294967295, 4294967295, 1, 1, 32, 58, 1, 4294967295, 
-    4294967295, 3, 1, 8, 59, 2, 62, 4294967295, 8, 1, 8, 61, 1, 4294967295, 
-    4294967295, 1, 1, 32, 62, 1, 4294967295, 4294967295, 4, 1, 8, 63, 1, 
-    65, 4294967295, 8, 1, 8, 64, 1, 4294967295, 4294967295, 11, 1, 8, 65, 
-    2, 4294967295, 4294967295, 12, 1, 8, 67, 1, 4294967295, 66, 3, 1, 8, 
-    68, 7, 69, 4294967295, 8, 1, 8, 75, 1, 4294967295, 4294967295, 1, 2, 
-    72, 76, 1, 4294967295, 4294967295, 1, 2, 8, 77, 1, 4294967295, 4294967295, 
-    1, 2, 8, 78, 1, 4294967295, 4294967295, 1, 2, 72, 79, 1, 4294967295, 
-    4294967295, 1, 2, 32, 80, 1, 4294967295, 4294967295, 1, 2, 8, 81, 1, 
-    4294967295, 4294967295, 1, 2, 72, 82, 1, 4294967295, 4294967295, 1, 
-    2, 32, 83, 1, 4294967295, 4294967295, 1, 2, 8, 84, 1, 4294967295, 4294967295, 
-    5, 2, 8, 85, 2, 80, 4294967295, 8, 2, 8, 87, 1, 4294967295, 4294967295, 
-    10, 2, 10, 88, 2, 4294967295, 4294967295, 12, 2, 8, 90, 1, 4294967295, 
-    83, 9, 2, 8, 91, 1, 4294967295, 4294967295, 1, 3, 32, 92, 1, 4294967295, 
-    4294967295, 1, 3, 32, 93, 1, 4294967295, 4294967295, 1, 3, 32, 94, 1, 
-    4294967295, 4294967295, 1, 3, 8, 95, 1, 4294967295, 4294967295, 1, 3, 
-    32, 96, 1, 4294967295, 4294967295, 1, 3, 8, 97, 1, 4294967295, 4294967295, 
-    3, 3, 8, 98, 3, 91, 4294967295, 8, 3, 8, 101, 1, 4294967295, 4294967295, 
-    1, 4, 32, 102, 1, 4294967295, 4294967295, 1, 4, 72, 103, 1, 4294967295, 
-    4294967295, 1, 4, 8, 104, 1, 4294967295, 4294967295, 1, 5, 32, 105, 
-    1, 4294967295, 4294967295, 1, 5, 8, 106, 1, 4294967295, 4294967295, 
-    3, 5, 8, 107, 2, 98, 4294967295, 8, 5, 8, 109, 1, 4294967295, 4294967295, 
-    1, 6, 32, 110, 1, 4294967295, 4294967295, 1, 6, 8, 111, 1, 4294967295, 
-    4294967295, 1, 6, 0, 112, 0, 4294967295, 4294967295, 1, 14, 0, 0, 0, 
-    1, 68, 0, 0, 0, 1, 70, 0, 0, 0, 1, 90, 0, 0, 0, 1, 92, 0, 0, 0, 1, 95, 
-    0, 0, 0, 1, 99, 0, 0, 0, 3, 2, 1, 19, 0, 5, 16, 1, 0, 0, 3, 2, 1, 18, 
-    0, 1, 15, 0, 0, 0, 1, 21, 0, 0, 0, 1, 17, 0, 0, 0, 1, 20, 0, 0, 0, 1, 
-    22, 0, 0, 0, 1, 19, 0, 0, 0, 5, 23, 1, 0, 0, 5, 24, 4294967295, 0, 0, 
-    1, 1, 0, 0, 0, 5, 26, 15, 0, 0, 5, 27, 2, 0, 0, 3, 4, 2, 69, 0, 5, 33, 
-    15, 0, 0, 5, 30, 3, 0, 0, 5, 32, 15, 0, 0, 1, 29, 0, 0, 0, 1, 35, 0, 
-    0, 0, 1, 31, 0, 0, 0, 1, 34, 0, 0, 0, 1, 36, 0, 0, 0, 1, 33, 0, 0, 0, 
-    5, 37, 4, 0, 0, 3, 8, 4, 69, 0, 7, 42, 0, 0, 0, 7, 41, 0, 0, 0, 1, 39, 
-    0, 0, 0, 1, 44, 0, 0, 0, 1, 40, 0, 0, 0, 1, 43, 0, 0, 0, 1, 45, 0, 0, 
-    0, 1, 42, 0, 0, 0, 3, 6, 3, 69, 0, 5, 47, 7, 0, 0, 8, 51, 1, 0, 0, 8, 
-    50, 2, 0, 0, 1, 48, 0, 0, 0, 1, 53, 0, 0, 0, 1, 49, 0, 0, 0, 1, 52, 
-    0, 0, 0, 1, 69, 0, 0, 0, 1, 51, 0, 0, 0, 5, 55, 8, 0, 0, 3, 10, 5, 69, 
-    0, 5, 58, 9, 0, 0, 5, 59, 15, 0, 0, 1, 57, 0, 0, 0, 1, 59, 0, 0, 0, 
-    1, 61, 0, 0, 0, 5, 62, 16, 0, 0, 1, 60, 0, 0, 0, 1, 62, 0, 0, 0, 1, 
-    69, 0, 0, 0, 5, 65, 10, 0, 0, 1, 63, 0, 0, 0, 1, 66, 0, 0, 0, 1, 64, 
-    0, 0, 0, 1, 67, 0, 0, 0, 1, 69, 0, 0, 0, 1, 25, 0, 0, 0, 1, 28, 0, 0, 
-    0, 1, 38, 0, 0, 0, 1, 46, 0, 0, 0, 1, 54, 0, 0, 0, 1, 56, 0, 0, 0, 1, 
-    64, 0, 0, 0, 1, 3, 0, 0, 0, 6, 71, 2, 4294967295, 0, 3, 6, 3, 72, 0, 
-    1, 81, 0, 0, 0, 10, 74, 3, 0, 0, 5, 75, 11, 0, 0, 3, 4, 2, 80, 4, 10, 
-    77, 2, 0, 0, 5, 78, 5, 0, 0, 3, 4, 2, 80, 3, 1, 73, 0, 0, 0, 1, 76, 
-    0, 0, 0, 1, 83, 0, 0, 0, 1, 79, 0, 0, 0, 1, 82, 0, 0, 0, 1, 5, 0, 0, 
-    0, 1, 81, 0, 0, 0, 5, 91, 16, 0, 0, 5, 91, 15, 0, 0, 5, 87, 12, 0, 0, 
-    3, 4, 2, 88, 0, 5, 89, 13, 0, 0, 1, 91, 0, 0, 0, 1, 84, 0, 0, 0, 1, 
-    85, 0, 0, 0, 1, 86, 0, 0, 0, 1, 7, 0, 0, 0, 5, 93, 15, 0, 0, 6, 94, 
-    4, 4294967295, 0, 1, 9, 0, 0, 0, 5, 97, 15, 0, 0, 3, 12, 6, 98, 0, 1, 
-    96, 0, 0, 0, 1, 98, 0, 0, 0, 1, 11, 0, 0, 0, 5, 100, 14, 0, 0, 1, 13, 
-    0, 0, 0, 0, 1, 1, 0, 2, 1, 2, 1, 2, 2, 3, 1, 1, 4, 2, 5, 6, 1, 1, 7, 
-    7, 1, 1, 96, 0, 0, 0, 130, 0, 0, 0, 2, 0, 0, 0, 19, 33, 42, 51, 58, 
-    61, 66, 68, 79, 81, 90, 97, 0, 2, 4, 6, 8, 10, 12, 1, 3, 5, 7, 9, 11, 
-    13
+    4294967295, 2, 7, 8, 7, 1, 4294967295, 4294967295, 7, 7, 16, 8, 0, 4294967295, 
+    4294967295, 1, 0, 8, 8, 1, 4294967295, 4294967295, 1, 0, 32, 9, 1, 4294967295, 
+    4294967295, 1, 0, 8, 10, 1, 4294967295, 4294967295, 5, 0, 8, 11, 1, 
+    20, 4294967295, 8, 0, 8, 12, 1, 4294967295, 4294967295, 10, 0, 8, 13, 
+    2, 4294967295, 4294967295, 12, 0, 8, 15, 1, 4294967295, 23, 9, 0, 8, 
+    16, 1, 4294967295, 4294967295, 1, 0, 32, 17, 1, 4294967295, 4294967295, 
+    1, 0, 32, 18, 1, 4294967295, 4294967295, 1, 0, 8, 19, 1, 4294967295, 
+    4294967295, 1, 1, 32, 20, 1, 4294967295, 4294967295, 1, 1, 32, 21, 1, 
+    4294967295, 4294967295, 1, 1, 8, 22, 1, 4294967295, 4294967295, 1, 1, 
+    32, 23, 1, 4294967295, 4294967295, 1, 1, 32, 24, 1, 4294967295, 4294967295, 
+    1, 1, 32, 25, 1, 4294967295, 4294967295, 5, 1, 8, 26, 1, 34, 4294967295, 
+    8, 1, 8, 27, 1, 4294967295, 4294967295, 10, 1, 8, 28, 2, 4294967295, 
+    4294967295, 12, 1, 8, 30, 1, 4294967295, 37, 9, 1, 8, 31, 1, 4294967295, 
+    4294967295, 1, 1, 32, 32, 1, 4294967295, 4294967295, 1, 1, 8, 33, 1, 
+    4294967295, 4294967295, 1, 1, 32, 34, 1, 4294967295, 4294967295, 1, 
+    1, 32, 35, 1, 4294967295, 4294967295, 5, 1, 8, 36, 1, 43, 4294967295, 
+    8, 1, 8, 37, 1, 4294967295, 4294967295, 10, 1, 8, 38, 2, 4294967295, 
+    4294967295, 12, 1, 8, 40, 1, 4294967295, 46, 9, 1, 8, 41, 1, 4294967295, 
+    4294967295, 1, 1, 8, 42, 1, 4294967295, 4294967295, 1, 1, 32, 43, 1, 
+    4294967295, 4294967295, 1, 1, 32, 44, 1, 4294967295, 4294967295, 1, 
+    1, 32, 45, 1, 4294967295, 4294967295, 5, 1, 8, 46, 1, 52, 4294967295, 
+    8, 1, 8, 47, 1, 4294967295, 4294967295, 10, 1, 8, 48, 2, 4294967295, 
+    4294967295, 12, 1, 8, 50, 1, 4294967295, 55, 9, 1, 8, 51, 1, 4294967295, 
+    4294967295, 1, 1, 32, 52, 1, 4294967295, 4294967295, 1, 1, 8, 53, 1, 
+    4294967295, 4294967295, 1, 1, 32, 54, 1, 4294967295, 4294967295, 1, 
+    1, 32, 55, 1, 4294967295, 4294967295, 3, 1, 8, 56, 2, 61, 4294967295, 
+    8, 1, 8, 58, 1, 4294967295, 4294967295, 1, 1, 32, 59, 1, 4294967295, 
+    4294967295, 3, 1, 8, 60, 2, 64, 4294967295, 8, 1, 8, 62, 1, 4294967295, 
+    4294967295, 1, 1, 32, 63, 1, 4294967295, 4294967295, 4, 1, 8, 64, 1, 
+    67, 4294967295, 8, 1, 8, 65, 1, 4294967295, 4294967295, 11, 1, 8, 66, 
+    2, 4294967295, 4294967295, 12, 1, 8, 68, 1, 4294967295, 68, 1, 1, 32, 
+    69, 1, 4294967295, 4294967295, 1, 1, 8, 70, 1, 4294967295, 4294967295, 
+    3, 1, 8, 71, 8, 73, 4294967295, 8, 1, 8, 79, 1, 4294967295, 4294967295, 
+    1, 2, 72, 80, 1, 4294967295, 4294967295, 1, 2, 8, 81, 1, 4294967295, 
+    4294967295, 1, 2, 8, 82, 1, 4294967295, 4294967295, 1, 2, 72, 83, 1, 
+    4294967295, 4294967295, 1, 2, 32, 84, 1, 4294967295, 4294967295, 1, 
+    2, 8, 85, 1, 4294967295, 4294967295, 1, 2, 72, 86, 1, 4294967295, 4294967295, 
+    1, 2, 32, 87, 1, 4294967295, 4294967295, 1, 2, 8, 88, 1, 4294967295, 
+    4294967295, 5, 2, 8, 89, 2, 84, 4294967295, 8, 2, 8, 91, 1, 4294967295, 
+    4294967295, 10, 2, 10, 92, 2, 4294967295, 4294967295, 12, 2, 8, 94, 
+    1, 4294967295, 87, 9, 2, 8, 95, 1, 4294967295, 4294967295, 1, 3, 32, 
+    96, 1, 4294967295, 4294967295, 1, 3, 32, 97, 1, 4294967295, 4294967295, 
+    1, 3, 32, 98, 1, 4294967295, 4294967295, 1, 3, 8, 99, 1, 4294967295, 
+    4294967295, 1, 3, 32, 100, 1, 4294967295, 4294967295, 1, 3, 8, 101, 
+    1, 4294967295, 4294967295, 3, 3, 8, 102, 3, 95, 4294967295, 8, 3, 8, 
+    105, 1, 4294967295, 4294967295, 1, 4, 32, 106, 1, 4294967295, 4294967295, 
+    1, 4, 72, 107, 1, 4294967295, 4294967295, 1, 4, 8, 108, 1, 4294967295, 
+    4294967295, 1, 5, 32, 109, 1, 4294967295, 4294967295, 1, 5, 8, 110, 
+    1, 4294967295, 4294967295, 3, 5, 8, 111, 2, 102, 4294967295, 8, 5, 8, 
+    113, 1, 4294967295, 4294967295, 1, 6, 32, 114, 1, 4294967295, 4294967295, 
+    1, 6, 8, 115, 1, 4294967295, 4294967295, 1, 7, 32, 116, 1, 4294967295, 
+    4294967295, 1, 7, 32, 117, 1, 4294967295, 4294967295, 1, 7, 32, 118, 
+    1, 4294967295, 4294967295, 1, 7, 8, 119, 1, 4294967295, 4294967295, 
+    1, 7, 0, 120, 0, 4294967295, 4294967295, 1, 16, 0, 0, 0, 1, 72, 0, 0, 
+    0, 1, 74, 0, 0, 0, 1, 94, 0, 0, 0, 1, 96, 0, 0, 0, 1, 99, 0, 0, 0, 1, 
+    103, 0, 0, 0, 1, 105, 0, 0, 0, 3, 2, 1, 21, 0, 5, 18, 1, 0, 0, 3, 2, 
+    1, 20, 0, 1, 17, 0, 0, 0, 1, 23, 0, 0, 0, 1, 19, 0, 0, 0, 1, 22, 0, 
+    0, 0, 1, 24, 0, 0, 0, 1, 21, 0, 0, 0, 5, 25, 1, 0, 0, 5, 26, 4294967295, 
+    0, 0, 1, 1, 0, 0, 0, 5, 28, 16, 0, 0, 5, 29, 2, 0, 0, 3, 4, 2, 73, 0, 
+    5, 35, 16, 0, 0, 5, 32, 3, 0, 0, 5, 34, 16, 0, 0, 1, 31, 0, 0, 0, 1, 
+    37, 0, 0, 0, 1, 33, 0, 0, 0, 1, 36, 0, 0, 0, 1, 38, 0, 0, 0, 1, 35, 
+    0, 0, 0, 5, 39, 4, 0, 0, 3, 8, 4, 73, 0, 7, 44, 0, 0, 0, 7, 43, 0, 0, 
+    0, 1, 41, 0, 0, 0, 1, 46, 0, 0, 0, 1, 42, 0, 0, 0, 1, 45, 0, 0, 0, 1, 
+    47, 0, 0, 0, 1, 44, 0, 0, 0, 3, 6, 3, 73, 0, 5, 49, 7, 0, 0, 8, 53, 
+    1, 0, 0, 8, 52, 2, 0, 0, 1, 50, 0, 0, 0, 1, 55, 0, 0, 0, 1, 51, 0, 0, 
+    0, 1, 54, 0, 0, 0, 1, 73, 0, 0, 0, 1, 53, 0, 0, 0, 5, 57, 8, 0, 0, 3, 
+    10, 5, 73, 0, 5, 60, 9, 0, 0, 5, 61, 16, 0, 0, 1, 59, 0, 0, 0, 1, 61, 
+    0, 0, 0, 1, 63, 0, 0, 0, 5, 64, 17, 0, 0, 1, 62, 0, 0, 0, 1, 64, 0, 
+    0, 0, 1, 73, 0, 0, 0, 5, 67, 10, 0, 0, 1, 65, 0, 0, 0, 1, 68, 0, 0, 
+    0, 1, 66, 0, 0, 0, 1, 69, 0, 0, 0, 1, 73, 0, 0, 0, 5, 71, 11, 0, 0, 
+    3, 14, 7, 73, 0, 1, 27, 0, 0, 0, 1, 30, 0, 0, 0, 1, 40, 0, 0, 0, 1, 
+    48, 0, 0, 0, 1, 56, 0, 0, 0, 1, 58, 0, 0, 0, 1, 66, 0, 0, 0, 1, 70, 
+    0, 0, 0, 1, 3, 0, 0, 0, 6, 75, 2, 4294967295, 0, 3, 6, 3, 76, 0, 1, 
+    85, 0, 0, 0, 10, 78, 3, 0, 0, 5, 79, 12, 0, 0, 3, 4, 2, 84, 4, 10, 81, 
+    2, 0, 0, 5, 82, 5, 0, 0, 3, 4, 2, 84, 3, 1, 77, 0, 0, 0, 1, 80, 0, 0, 
+    0, 1, 87, 0, 0, 0, 1, 83, 0, 0, 0, 1, 86, 0, 0, 0, 1, 5, 0, 0, 0, 1, 
+    85, 0, 0, 0, 5, 95, 17, 0, 0, 5, 95, 16, 0, 0, 5, 91, 13, 0, 0, 3, 4, 
+    2, 92, 0, 5, 93, 14, 0, 0, 1, 95, 0, 0, 0, 1, 88, 0, 0, 0, 1, 89, 0, 
+    0, 0, 1, 90, 0, 0, 0, 1, 7, 0, 0, 0, 5, 97, 16, 0, 0, 6, 98, 4, 4294967295, 
+    0, 1, 9, 0, 0, 0, 5, 101, 16, 0, 0, 3, 12, 6, 102, 0, 1, 100, 0, 0, 
+    0, 1, 102, 0, 0, 0, 1, 11, 0, 0, 0, 5, 104, 15, 0, 0, 1, 13, 0, 0, 0, 
+    9, 106, 0, 0, 0, 9, 107, 0, 0, 0, 9, 108, 0, 0, 0, 1, 15, 0, 0, 0, 0, 
+    1, 1, 0, 2, 1, 2, 1, 2, 2, 3, 1, 1, 4, 2, 5, 6, 1, 1, 7, 7, 1, 1, 96, 
+    0, 0, 0, 130, 0, 0, 0, 2, 0, 0, 0, 21, 35, 44, 53, 60, 63, 68, 72, 83, 
+    85, 94, 101, 0, 2, 4, 6, 8, 10, 12, 14, 1, 3, 5, 7, 9, 11, 13, 15
 ];

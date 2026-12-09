@@ -222,6 +222,12 @@ def consume_element_labels(data: str) -> list[str]:
                     negated: Token | None = item.not_
                     rest: tuple[Token, ...] = item.rest
                     out += [str(negated), str(len(rest))]
+                case labelkinds_parser.WildcardContext():
+                    wild: labelkinds_parser.WildcardsContext | None = item.wild
+                    if wild is not None:
+                        head: Token | None = wild.head
+                        tail: tuple[Token, ...] = wild.tail
+                        out += [str(head), str(len(tail))]
                 case _:
                     pass
         return out

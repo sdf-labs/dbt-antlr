@@ -354,7 +354,8 @@ fn labels_read_the_values_of_the_parse() {
                  call f;\n\
                  opt;\n\
                  opt g 5;\n\
-                 ? ? ? ?;\n";
+                 ? ? ? ?;\n\
+                 % a ; 7;\n";
     let session = Session::parse("labelkinds", 0, input);
     assert_eq!(session.info().syntax_error_count, 0);
     insta::assert_snapshot!("labelkinds_parse", session.label_dump("labelkinds"));

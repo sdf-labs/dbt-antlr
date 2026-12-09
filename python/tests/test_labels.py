@@ -17,6 +17,7 @@ ALL_ALTERNATIVES = (
     "opt;\n"
     "opt g 5;\n"
     "? ? ? ?;\n"
+    "% a ; 7;\n"
 )
 
 
@@ -39,9 +40,10 @@ def test_rule_and_token_labels(labelkinds_parser) -> None:
             p.OptionalContext,
             p.OptionalContext,
             p.MarkedContext,
+            p.WildcardContext,
         ]
         assert file.end == file.EOF()
-        assign, declare, signed, negated, invoke, empty, optional, marked = items
+        assign, declare, signed, negated, invoke, empty, optional, marked, wildcard = items
 
         assert assign.key == assign.ID()
         assert assign.key.text == "a"
@@ -69,6 +71,12 @@ def test_rule_and_token_labels(labelkinds_parser) -> None:
         assert empty.first is None and empty.second is None
         assert optional.first.text == "g" and optional.second.text == "5"
         assert texts(marked.marks) == ["?", "?", "?", "?"]
+
+        wild = wildcard.wild
+        assert type(wild) is p.WildcardsContext
+        assert wild == wildcard.wildcards()
+        assert wild.head.text == "a"
+        assert texts(wild.tail) == [";", "7"]
 
 
 def test_labels_of_a_left_recursive_rule(labelkinds_parser) -> None:
