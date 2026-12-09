@@ -1,0 +1,69 @@
+[notes]
+Uniform-trust widened-build witness (issue #84): after `c b b b b a`, only the nested `a` of `B B B B a E` can continue with `d e`.
+--static-dfa-only: conflict/budget escape states in rule `a` (G4S192) resolve via MinAlt/MinViableAlt, so nested `... e d` and padded `c z ... w n` inputs diverge.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/WidenedTrust.g4
+
+[start]
+top
+
+[flags]
+printTree
+
+[input]
+c b b b b a d e d x
+
+[output]
+(top (a c b b b b (a a d) e d) x)
+
+[output.static-dfa-only]
+(top (a c b b b b a d) e d x)
+
+[errors.static-dfa-only]
+line 1:14 mismatched input 'e' expecting 'x'
+
+[input]
+c b b b b a d y
+
+[output]
+(top (a c b b b b a d) y)
+
+[output.static-dfa-only]
+(top (a c b b b b a d) y)
+
+[input]
+c b b b b c b b b b a d e d e d x
+
+[output]
+(top (a c b b b b (a c b b b b (a a d) e d) e d) x)
+
+[output.static-dfa-only]
+(top (a c b b b b (a c b b b b a d) e d) e d x)
+
+[errors.static-dfa-only]
+line 1:28 mismatched input 'e' expecting 'x'
+
+[input]
+a d x
+
+[output]
+(top (a a d) x)
+
+[output.static-dfa-only]
+(top (a a d) x)
+
+[input]
+c z q q p q q q q p q q w n d y
+
+[output]
+(top (a c z q q p q q q q p q q w n d) y)
+
+[output.static-dfa-only]
+(top (a c z (r0 q (r1 q (r2 p (r3 q (r4 q (r5 q (r6 q (r7 p (r8 q (r9 q (r10 w) n d y))))))))))) <missing 'x'>)
+
+[errors.static-dfa-only]
+line 1:26 mismatched input 'n' expecting 'v9'
