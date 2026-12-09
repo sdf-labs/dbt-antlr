@@ -1,0 +1,90 @@
+[notes]
+Precedence-filter widened-build witness (issue #87): in `x*x+qr`, the right operand of `*` exits and the outer loop reads `+ q r` through `e op`.
+--static-dfa-only: conflict/budget escape states in `e` loop (G4S192) resolve via MinAlt/MinViableAlt, changing attachment of `+qr a` / `c0` after `x*x`.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/WidenedPrecedence.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+x*x+qr
+
+[output]
+(s (e (e (e x) * (e x)) (op + q r)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e x) * (e x)) (op + q r)) <EOF>)
+
+[input]
+x*x+qra
+
+[output]
+(s (e (e x) * (e (e x) (op + q r) a)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e x) * (e x)) (op + q r) a) <EOF>)
+
+[input]
+x*x+qr+qr
+
+[output]
+(s (e (e (e (e x) * (e x)) (op + q r)) (op + q r)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e (e x) * (e x)) (op + q r)) (op + q r)) <EOF>)
+
+[input]
+x*x+qra*x+qr
+
+[output]
+(s (e (e (e (e x) * (e (e x) (op + q r) a)) * (e x)) (op + q r)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e (e (e x) * (e x)) (op + q r) a) * (e x)) (op + q r)) <EOF>)
+
+[input]
+x+qr*x+qr
+
+[output]
+(s (e (e (e (e x) (op + q r)) * (e x)) (op + q r)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e (e x) (op + q r)) * (e x)) (op + q r)) <EOF>)
+
+[input]
+x u u u u u u u u u u u end t10a t9a t8a t7a t6a t5a t4a t3a t2a t1a t0a m1
+
+[output]
+(s (e (e x) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a) m1) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e x) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a) m1) <EOF>)
+
+[input]
+x*x u u u u u u u u u u u end t10a t9a t8a t7a t6a t5a t4a t3a t2a t1a t0a
+
+[output]
+(s (e (e (e x) * (e x)) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e x) * (e x)) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a) <missing 'm1'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:74 missing 'm1' at '<EOF>'
+
+[input]
+x*x u u u u u u u u u u u end t10a t9a t8a t7a t6a t5a t4a t3a t2a t1a t0a m1
+
+[output]
+(s (e (e x) * (e (e x) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a) m1)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e x) * (e x)) (c0 u (c1 u (c2 u (c3 u (c4 u (c5 u (c6 u (c7 u (c8 u (c9 u (c10 u end t10a) t9a) t8a) t7a) t6a) t5a) t4a) t3a) t2a) t1a) t0a) m1) <EOF>)
