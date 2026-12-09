@@ -13,8 +13,6 @@ declare -a GRAMMARS=(
     "VisitorBasic"
     "VisitorCalc"
     "CSV"
-    "ReferenceToATN"
-    "XMLLexer"
     "SimpleLR"
     "Labels"
 #    "FHIRPath"
@@ -24,8 +22,6 @@ declare -a ADDITIONAL_ARGS=(
     "-visitor"
     "-visitor"
     "-visitor"
-    ""
-    ""
     ""
     ""
 )

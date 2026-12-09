@@ -1,0 +1,25 @@
+[notes]
+ReferenceToATN.g4 adaptive predict and parse tree test (migrated from general_tests.rs::test_adaptive_predict_and_tree).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/ReferenceToATN.g4
+
+[start]
+a
+
+[flags]
+printTree
+
+[input]
+a 34 b
+
+[output]
+a34b
+(a a 34 b)
+
+[output.static-dfa-only]
+a34b
+(a a 34 b)
