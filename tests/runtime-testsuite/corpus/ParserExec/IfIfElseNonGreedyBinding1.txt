@@ -24,3 +24,5 @@ if y if y x else x
 if y x
 if y if y x else x
 
+[skip.static-dfa-only]
+parser decision is a non-greedy subrule (G4S190)

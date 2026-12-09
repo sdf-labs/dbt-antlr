@@ -34,3 +34,4 @@ prog
 """b = 6
 """
 
+[output.static-dfa-only]

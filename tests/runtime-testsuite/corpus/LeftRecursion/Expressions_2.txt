@@ -29,3 +29,5 @@ s
 """(s (e 1) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e 1) <EOF>)

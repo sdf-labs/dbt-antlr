@@ -18,3 +18,5 @@ b
 """b
 """
 
+[output.static-dfa-only]
+b

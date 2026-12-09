@@ -25,3 +25,5 @@ b
 """S.a1000
 """
 
+[output.static-dfa-only]
+S.a1000

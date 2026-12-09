@@ -30,3 +30,5 @@ a+b
 """(s (e (e a) + (e b)) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e a) + (e b)) <EOF>)

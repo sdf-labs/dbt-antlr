@@ -30,3 +30,5 @@ s
 """3
 """
 
+[output.static-dfa-only]
+3

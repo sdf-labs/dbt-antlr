@@ -24,3 +24,5 @@ xy
 """(a x y)
 """
 
+[output.static-dfa-only]
+(a x y)

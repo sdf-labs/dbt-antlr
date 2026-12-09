@@ -20,3 +20,5 @@ break;continue;return;
 """break;continue;return;
 """
 
+[output.static-dfa-only]
+break;continue;return;

@@ -26,3 +26,5 @@ x 34 9
 """S.x
 """
 
+[output.static-dfa-only]
+S.x

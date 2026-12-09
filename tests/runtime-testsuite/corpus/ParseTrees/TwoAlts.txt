@@ -24,3 +24,5 @@ y
 """(a y)
 """
 
+[output.static-dfa-only]
+(a y)

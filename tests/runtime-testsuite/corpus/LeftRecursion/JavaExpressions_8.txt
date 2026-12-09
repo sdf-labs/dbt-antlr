@@ -73,3 +73,5 @@ new A().b
 """(s (e (e new (typespec A) ( )) . b) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e new (typespec A) ( )) . b) <EOF>)

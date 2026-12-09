@@ -18,3 +18,5 @@ ac
 """line 1:1 missing 'b' at 'c'
 """
 
+[errors.static-dfa-only]
+line 1:1 missing 'b' at 'c'

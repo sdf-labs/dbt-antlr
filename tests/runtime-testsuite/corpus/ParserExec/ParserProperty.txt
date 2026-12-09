@@ -30,3 +30,5 @@ abc
 """valid
 """
 
+[output.static-dfa-only]
+valid

@@ -29,3 +29,6 @@ mode EndStringMode;
 [@0,0:4=''xxx'',<1>,1:0]
 [@1,5:4='<EOF>',<-1>,1:5]
 
+[output.static-dfa-only]
+[@0,0:4=''xxx'',<1>,1:0]
+[@1,5:4='<EOF>',<-1>,1:5]

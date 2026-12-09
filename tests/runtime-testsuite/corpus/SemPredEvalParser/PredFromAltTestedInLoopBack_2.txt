@@ -33,3 +33,5 @@ x
 """(file_ (para (paraContent s) \n \n) (para (paraContent \n x) \n \n) <EOF>)
 """
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

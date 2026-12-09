@@ -20,3 +20,5 @@ I
 [@1,4:5='34',<1>,2:1]
 [@2,6:5='<EOF>',<-1>,2:3]
 
+[skip.static-dfa-only]
+lexer rule runs a position-dependent action (G4S188)

@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/ParserErrors/ExtraneousInput.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: omits err_handler.sync before member* loop, so the loop exits on 'b' and match(EOF) reports expecting <EOF>.
+
 [type]
 Parser
 
@@ -23,3 +26,6 @@ baa
 [errors]
 """line 1:0 mismatched input 'b' expecting {<EOF>, 'a'}
 """
+
+[errors.static-dfa-only]
+line 1:0 mismatched input 'b' expecting <EOF>

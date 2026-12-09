@@ -16,3 +16,6 @@ ACTION_WITH_DOLLAR: '$ACTION';
 [output]
 """[@0,0:-1='<EOF>',<-1>,1:0]
 """
+
+[output.static-dfa-only]
+[@0,0:-1='<EOF>',<-1>,1:0]

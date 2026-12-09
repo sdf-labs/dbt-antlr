@@ -19,3 +19,5 @@ bc
 """bc
 """
 
+[output.static-dfa-only]
+bc

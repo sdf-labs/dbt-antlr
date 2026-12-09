@@ -22,3 +22,5 @@ start
 [input]
 a+b+a
 
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

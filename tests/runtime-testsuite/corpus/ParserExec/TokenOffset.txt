@@ -30,3 +30,5 @@ a
 """12345666
 """
 
+[output.static-dfa-only]
+12345666

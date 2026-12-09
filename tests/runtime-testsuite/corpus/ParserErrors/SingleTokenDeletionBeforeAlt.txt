@@ -21,3 +21,5 @@ ac
 """line 1:0 extraneous input 'a' expecting {'b', 'c'}
 """
 
+[errors.static-dfa-only]
+line 1:0 extraneous input 'a' expecting {'b', 'c'}

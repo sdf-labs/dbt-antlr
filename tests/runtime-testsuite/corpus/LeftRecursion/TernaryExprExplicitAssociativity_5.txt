@@ -30,3 +30,5 @@ a=b=c
 """(s (e (e a) = (e (e b) = (e c))) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e (e a) = (e (e b) = (e c))) <EOF>)

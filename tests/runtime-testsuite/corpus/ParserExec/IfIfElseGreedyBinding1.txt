@@ -24,3 +24,6 @@ if y if y x else x
 if y x else x
 if y if y x else x
 
+[output.static-dfa-only]
+if y x else x
+if y if y x else x

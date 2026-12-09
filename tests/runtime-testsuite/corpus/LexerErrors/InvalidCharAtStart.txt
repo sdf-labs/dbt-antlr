@@ -19,3 +19,8 @@ x
 """line 1:0 token recognition error at: 'x'
 """
 
+[output.static-dfa-only]
+[@0,1:0='<EOF>',<-1>,1:1]
+
+[errors.static-dfa-only]
+line 1:0 token recognition error at: 'x'

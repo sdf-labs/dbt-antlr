@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/ParseTrees/Sync.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: omits err_handler.sync before 'y'* loop, so the loop exits on 'z' and match('!') reports mismatched input.
+
 [type]
 Parser
 
@@ -30,3 +33,8 @@ xzyy!
 """line 1:1 extraneous input 'z' expecting {'y', '!'}
 """
 
+[output.static-dfa-only]
+(a x z y y !)
+
+[errors.static-dfa-only]
+line 1:1 mismatched input 'z' expecting '!'

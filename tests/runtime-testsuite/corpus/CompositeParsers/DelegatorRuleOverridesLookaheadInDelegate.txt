@@ -30,3 +30,5 @@ float x = 3;
 """JavaDecl: floatx=3;
 """
 
+[output.static-dfa-only]
+JavaDecl: floatx=3;

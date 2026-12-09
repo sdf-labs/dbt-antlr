@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/LeftRecursion/SemPredFailOption.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: predicated escape state in rule 'a' becomes a syntax-error dead end (G4S192), reporting no viable alternative.
+
 [type]
 Parser
 
@@ -27,3 +30,8 @@ x y z
 """line 1:4 rule a custom message
 """
 
+[output.static-dfa-only]
+(s (a x y z))
+
+[errors.static-dfa-only]
+line 1:4 no viable alternative at input 'yz'

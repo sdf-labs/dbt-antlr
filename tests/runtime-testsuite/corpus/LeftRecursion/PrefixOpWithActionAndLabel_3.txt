@@ -26,3 +26,5 @@ a=b+c
 """((a=b)+c)
 """
 
+[output.static-dfa-only]
+((a=b)+c)

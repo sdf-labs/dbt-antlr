@@ -30,3 +30,5 @@ expression
 
 [input]
 a and b
+
+[output.static-dfa-only]

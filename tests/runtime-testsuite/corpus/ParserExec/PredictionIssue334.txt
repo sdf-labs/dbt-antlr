@@ -34,3 +34,5 @@ a
 """(file_ (item a) <EOF>)
 """
 
+[output.static-dfa-only]
+(file_ (item a) <EOF>)

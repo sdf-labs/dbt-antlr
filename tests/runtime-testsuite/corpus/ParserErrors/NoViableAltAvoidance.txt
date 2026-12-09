@@ -23,3 +23,5 @@ a.
 """line 1:1 mismatched input '.' expecting '!'
 """
 
+[errors.static-dfa-only]
+line 1:1 mismatched input '.' expecting '!'

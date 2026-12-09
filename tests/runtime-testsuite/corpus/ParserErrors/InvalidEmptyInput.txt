@@ -4,6 +4,7 @@
 [notes]
 This is a regression test for #6 "NullPointerException in getMissingSymbol".
 https://github.com/antlr/antlr4/issues/6
+--static-dfa-only: omits err_handler.sync before ID+ loop, so match(ID) performs single-token insertion and reports missing ID.
 
 [type]
 Parser
@@ -23,3 +24,5 @@ start
 """line 1:0 mismatched input '<EOF>' expecting ID
 """
 
+[errors.static-dfa-only]
+line 1:0 missing ID at '<EOF>'

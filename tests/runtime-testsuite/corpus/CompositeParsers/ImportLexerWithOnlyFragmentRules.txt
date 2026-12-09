@@ -31,3 +31,4 @@ program
 [input]
 test test
 
+[output.static-dfa-only]

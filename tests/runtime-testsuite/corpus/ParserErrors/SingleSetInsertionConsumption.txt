@@ -23,3 +23,8 @@ ad
 """line 1:1 missing {'b', 'c'} at 'd'
 """
 
+[output.static-dfa-only]
+[@0,0:0='a',<3>,1:0]
+
+[errors.static-dfa-only]
+line 1:1 missing {'b', 'c'} at 'd'

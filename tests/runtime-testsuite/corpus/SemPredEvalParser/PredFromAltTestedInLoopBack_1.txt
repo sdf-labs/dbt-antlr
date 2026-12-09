@@ -35,3 +35,6 @@ x
 [errors]
 """line 5:0 mismatched input '<EOF>' expecting {'s', '\n', 'x'}
 """
+
+[skip.static-dfa-only]
+parser decision depends on a semantic predicate (G4S190)

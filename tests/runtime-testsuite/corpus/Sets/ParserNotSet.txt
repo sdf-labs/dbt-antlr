@@ -18,3 +18,5 @@ zz
 """z
 """
 
+[output.static-dfa-only]
+z

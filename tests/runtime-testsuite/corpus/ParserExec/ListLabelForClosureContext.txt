@@ -34,3 +34,5 @@ expression
 
 [input]
 a
+
+[output.static-dfa-only]

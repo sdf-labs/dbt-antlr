@@ -21,3 +21,5 @@ a
 """34
 """
 
+[output.static-dfa-only]
+34

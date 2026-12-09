@@ -29,3 +29,5 @@ b
 """foo
 """
 
+[output.static-dfa-only]
+foo

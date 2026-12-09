@@ -19,3 +19,8 @@ abx
 """line 1:0 token recognition error at: 'abx'
 """
 
+[output.static-dfa-only]
+[@0,3:2='<EOF>',<-1>,1:3]
+
+[errors.static-dfa-only]
+line 1:0 token recognition error at: 'abx'

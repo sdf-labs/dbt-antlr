@@ -23,3 +23,6 @@ c
 
 [output]
 """S.a"""
+
+[output.static-dfa-only]
+"""S.a"""

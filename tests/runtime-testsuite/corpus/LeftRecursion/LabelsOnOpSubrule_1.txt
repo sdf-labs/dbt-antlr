@@ -24,3 +24,5 @@ s
 """(s (e 4))
 """
 
+[output.static-dfa-only]
+(s (e 4))

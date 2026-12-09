@@ -51,3 +51,6 @@ abc
 (a abc)
 [@0,0:2='abc',<4>,1:0]
 
+[output.static-dfa-only]
+(a abc)
+[@0,0:2='abc',<4>,1:0]

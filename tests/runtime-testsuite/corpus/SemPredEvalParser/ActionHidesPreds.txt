@@ -1,6 +1,9 @@
 # Vendored conformance corpus file; see corpus/README.md.
 # Source: dbt-antlr4-2.0.0 descriptors/SemPredEvalParser/ActionHidesPreds.txt
 # Grammar sections are rendered Rust: edit them here.
+[notes]
+--static-dfa-only: predicated escape state in rule 'a' becomes a syntax-error dead end (G4S192), reporting no viable alternative.
+
 [type]
 Parser
 
@@ -28,3 +31,5 @@ alt 1
 alt 1
 alt 1
 
+[errors.static-dfa-only]
+line 1:2 no viable alternative at input 'xx'

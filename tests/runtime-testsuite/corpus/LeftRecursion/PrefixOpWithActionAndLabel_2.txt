@@ -26,3 +26,5 @@ a+b
 """(a+b)
 """
 
+[output.static-dfa-only]
+(a+b)

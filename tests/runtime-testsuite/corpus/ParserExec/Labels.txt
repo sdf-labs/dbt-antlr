@@ -18,3 +18,4 @@ a
 [input]
 abc 34;
 
+[output.static-dfa-only]

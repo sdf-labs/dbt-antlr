@@ -45,3 +45,6 @@ aa
 S.x
 T.y
 
+[output.static-dfa-only]
+S.x
+T.y

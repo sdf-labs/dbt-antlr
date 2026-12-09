@@ -34,3 +34,4 @@ expr
 [input]
 POINT AT X
 
+[output.static-dfa-only]

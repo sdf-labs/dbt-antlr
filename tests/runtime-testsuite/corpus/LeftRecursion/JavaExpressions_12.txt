@@ -73,3 +73,5 @@ new T[((n-1) * x) + 1]
 """(s (e new (typespec T) [ (e (e ( (e (e ( (e (e n) - (e 1)) )) * (e x)) )) + (e 1)) ]) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (e new (typespec T) [ (e (e ( (e (e ( (e (e n) - (e 1)) )) * (e x)) )) + (e 1)) ]) <EOF>)

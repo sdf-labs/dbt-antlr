@@ -6,6 +6,7 @@ This is a regression test for antlr/antlr4#677 "labels not working in grammar
 file".  https://github.com/antlr/antlr4/issues/677
 This test treats `,` and `>>` as part of a single compound operator (similar
 to a ternary operator).
+--static-dfa-only: SLL conflict in expr loop (G4S192) resolves to MinAlt (repeat), so inner expr consumes ',' and '>>' instead of exiting.
 
 [type]
 Parser
@@ -35,3 +36,8 @@ a*b,c,x*y>>r
 """(s (expr (expr (expr a) * (expr b)) , (expr c) , (expr (expr x) * (expr y)) >> (expr r)) <EOF>)
 """
 
+[output.static-dfa-only]
+(s (expr (expr (expr a) * (expr b)) , (expr (expr c) , (expr (expr (expr x) * (expr y)) >> (expr r))) <EOF>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:12 mismatched input '<EOF>' expecting '>>'

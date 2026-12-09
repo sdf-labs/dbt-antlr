@@ -18,3 +18,5 @@ ad
 """line 1:1 missing {'b', 'c'} at 'd'
 """
 
+[errors.static-dfa-only]
+line 1:1 missing {'b', 'c'} at 'd'

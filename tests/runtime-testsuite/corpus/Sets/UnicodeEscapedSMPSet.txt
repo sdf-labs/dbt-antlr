@@ -21,3 +21,5 @@ a𝗂𝗎𝖺c
 """a𝗂𝗎𝖺c
 """
 
+[output.static-dfa-only]
+a𝗂𝗎𝖺c

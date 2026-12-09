@@ -42,3 +42,4 @@ not X1 and not X2 and not X3 and not X4 and not X5 and not X6 and not X7 and not
 not X1 and not X2 and not X3 and not X4 and not X5 and not X6 and not X7 and not X8 and not X9 and not X10 and     X11 and not X12 or
 not X1 and not X2 and not X3 and not X4 and not X5 and not X6 and not X7 and not X8 and not X9 and not X10 and not X11 and     X12
 
+[output.static-dfa-only]

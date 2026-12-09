@@ -21,3 +21,5 @@ a😉🥂🜀d
 """a😉🥂🜀d
 """
 
+[output.static-dfa-only]
+a😉🥂🜀d

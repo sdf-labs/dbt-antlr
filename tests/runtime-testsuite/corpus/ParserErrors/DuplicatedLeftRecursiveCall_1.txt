@@ -17,3 +17,4 @@ start
 [input]
 x
 
+[output.static-dfa-only]

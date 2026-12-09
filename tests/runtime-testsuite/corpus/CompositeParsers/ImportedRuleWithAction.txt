@@ -20,3 +20,5 @@ s
 
 [input]
 b
+
+[output.static-dfa-only]

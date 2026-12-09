@@ -18,3 +18,5 @@ abaac
 """abaac
 """
 
+[output.static-dfa-only]
+abaac

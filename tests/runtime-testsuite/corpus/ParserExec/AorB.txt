@@ -25,3 +25,5 @@ a
 """alt 2
 """
 
+[output.static-dfa-only]
+alt 2
