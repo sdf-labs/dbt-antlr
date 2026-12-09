@@ -19,14 +19,12 @@ declare -a GRAMMARS=(
     "SimpleLR"
     "Labels"
 #    "FHIRPath"
-    "Perf"
 )
 
 declare -a ADDITIONAL_ARGS=(
     "-visitor"
     "-visitor"
     "-visitor"
-    ""
     ""
     ""
     ""
