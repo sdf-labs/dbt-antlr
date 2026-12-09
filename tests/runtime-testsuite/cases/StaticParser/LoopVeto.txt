@@ -1,0 +1,51 @@
+[notes]
+Full-context prediction with `send` as the parse entry (empty outer context).
+--static-dfa-only: SLL conflict in send loop (G4S192) resolves to MinAlt (repeat), so inner send consumes '>>' instead of exiting.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LoopVeto.g4
+
+[start]
+send
+
+[flags]
+printTree
+
+[input]
+1 , 1 , 1 >> 1 >> 1
+
+[output]
+(send (send 1) , (send (send 1) , (send 1) >> (send 1)) >> (send 1))
+
+[output.static-dfa-only]
+(send (send 1) , (send (send 1) , (send (send (send 1) >> (send 1)) >> (send 1))) <EOF>)
+
+[errors.static-dfa-only]
+line 1:19 mismatched input '<EOF>' expecting '>>'
+
+[input]
+1 , 1 >> 1 , 1 >> 1 >> 1
+
+[output]
+(send (send 1) , (send (send (send 1) >> (send 1)) , (send 1) >> (send 1)) >> (send 1))
+
+[output.static-dfa-only]
+(send (send 1) , (send (send (send 1) >> (send 1)) , (send (send (send 1) >> (send 1)) >> (send 1))) <EOF>)
+
+[errors.static-dfa-only]
+line 1:24 mismatched input '<EOF>' expecting '>>'
+
+[input]
+1 , 1 , 1 , 1 >> 1 >> 1 >> 1
+
+[output]
+(send (send 1) , (send (send 1) , (send (send 1) , (send 1) >> (send 1)) >> (send 1)) >> (send 1))
+
+[output.static-dfa-only]
+(send (send 1) , (send (send 1) , (send (send 1) , (send (send (send (send 1) >> (send 1)) >> (send 1)) >> (send 1))) <EOF>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:28 mismatched input '<EOF>' expecting '>>'
