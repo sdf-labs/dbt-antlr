@@ -33,5 +33,5 @@ A B
 [flags]
 notBuildParseTree
 
-[skip]
+[unsupported]
 notBuildParseTree flag is not supported by the Rust harness

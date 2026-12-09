@@ -212,7 +212,7 @@ jobs:
           key: testsuite
 
       - name: Run runtime conformance suite
-        run: cargo run -p runtime-testsuite --color never -- --quiet
+        run: cargo run --release -p runtime-testsuite --color never -- --quiet
 
   wasm32:
     name: wasm32 runtime check + test

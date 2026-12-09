@@ -7,7 +7,7 @@ Lexer
 [grammarFile]
 crates/dbt-antlr-runtime/grammars/lexer/Spike.g4
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rule crosses a semantic predicate and uses recursive comments (G4S188)
 
 [input]

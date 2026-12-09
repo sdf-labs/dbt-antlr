@@ -18,5 +18,5 @@ ab
 [@0,0:1='ab',<1>,1:0]
 [@1,2:1='<EOF>',<-1>,1:2]
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rule runs a position-dependent action (G4S188)

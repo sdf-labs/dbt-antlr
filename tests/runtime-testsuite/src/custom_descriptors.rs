@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use crate::{Descriptor, ModeBaseline, RunCase};
+use crate::{Descriptor, ModeBaseline, RunCase, SkipReason};
 
 /// Returns the programmatic descriptors as a flat list, in addition to the
 /// descriptors directory.
@@ -141,7 +141,9 @@ fn atn_states_size_more_than_65535() -> Descriptor {
     .unwrap();
 
     Descriptor {
-        skip_static_dfa_only: Some("exceeds static lexer DFA state budget (G4S188)".to_owned()),
+        skip_static_dfa_only: Some(SkipReason::unsupported(
+            "exceeds static lexer DFA state budget (G4S188)",
+        )),
         ..lexer_descriptor("AtnStatesSizeMoreThan65535", grammar, input, output)
     }
 }

@@ -25,5 +25,5 @@ abc
 M.A
 M.a: [@0,0:2='abc',<1>,1:0]
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 lexer rule runs a position-dependent action (G4S188)

@@ -34,5 +34,5 @@ s
 [input]
 a b
 
-[skip.static-dfa-only]
+[unsupported.static-dfa-only]
 parser decision depends on a semantic predicate (G4S190)

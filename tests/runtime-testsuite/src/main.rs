@@ -34,6 +34,7 @@
 //! Execution and output:
 //! ```text
 //!   -q, --quiet               Suppress PASS output lines
+//!   -v, --verbose             Print unsupported case lines
 //!   --jobs N                  Set worker thread count (default: available CPU cores)
 //!   --keep                    Keep generated case directories after a pass
 //!   --bless                   Update baseline sections in place (requires one mode)
@@ -140,6 +141,20 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    print!("Building shared artifacts... ");
+    let _ = io::Write::flush(&mut io::stdout());
+    let context = match SweepContext::prepare(args) {
+        Ok(context) => {
+            println!("Done!");
+            context
+        }
+        Err(error) => {
+            println!("Failed!");
+            return Err(error.into());
+        }
+    };
+
+    println!("Running test cases...");
     let mut summary = Summary::new(&args.modes);
     let mut runnable = Vec::new();
     for (mode_index, &mode) in args.modes.iter().enumerate() {
@@ -148,9 +163,19 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
             if args.limit.is_some_and(|limit| mode_runnable >= limit) {
                 break;
             }
-            if let Some(reason) = skip_reason(descriptor, mode) {
-                summary.modes[mode_index].1.skipped += 1;
-                println!("skip [{mode}] {}: {reason}", descriptor.id());
+            if let Some(skip) = skip_reason(descriptor, mode) {
+                match skip.kind {
+                    SkipKind::Skipped => {
+                        summary.modes[mode_index].1.skipped += 1;
+                        println!("skip [{mode}] {}: {}", descriptor.id(), skip.reason);
+                    }
+                    SkipKind::Unsupported => {
+                        summary.modes[mode_index].1.unsupported += 1;
+                        if args.verbose {
+                            println!("unsupported [{mode}] {}: {}", descriptor.id(), skip.reason);
+                        }
+                    }
+                }
                 continue;
             }
             runnable.push((mode_index, mode, descriptor));
@@ -159,9 +184,7 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         summary.modes[mode_index].1.ran = mode_runnable;
     }
 
-    let context = SweepContext::prepare(args)?;
     let failures = run_cases(args, &context, &runnable, &mut summary);
-
     println!("{}", summary.format_line(args.bless));
     if summary.total_failed() > 0 {
         println!("failures: {failures}");
@@ -869,6 +892,7 @@ struct Args {
     limit: Option<usize>,
     keep: bool,
     quiet: bool,
+    verbose: bool,
     bless: bool,
     jobs: usize,
     modes: Vec<SweepMode>,
@@ -905,6 +929,7 @@ impl Args {
         let mut limit = None;
         let mut keep = false;
         let mut quiet = false;
+        let mut verbose = false;
         let mut bless = false;
         let mut jobs = None;
         let mut adaptive = false;
@@ -946,6 +971,7 @@ impl Args {
                 }
                 "--keep" => keep = true,
                 "-q" | "--quiet" => quiet = true,
+                "-v" | "--verbose" => verbose = true,
                 "--bless" => bless = true,
                 "--jobs" => {
                     let value = next_arg(&mut iter, "--jobs")?;
@@ -1053,6 +1079,7 @@ impl Args {
             limit,
             keep,
             quiet,
+            verbose,
             bless,
             jobs,
             modes,
@@ -1159,6 +1186,7 @@ struct ModeSummary {
     blessed: usize,
     failed: usize,
     skipped: usize,
+    unsupported: usize,
 }
 
 #[derive(Debug)]
@@ -1196,6 +1224,13 @@ impl Summary {
         self.modes.iter().map(|(_, counts)| counts.skipped).sum()
     }
 
+    fn total_unsupported(&self) -> usize {
+        self.modes
+            .iter()
+            .map(|(_, counts)| counts.unsupported)
+            .sum()
+    }
+
     fn format_line(&self, bless: bool) -> String {
         let by_mode: Vec<String> = self
             .modes
@@ -1207,19 +1242,21 @@ impl Summary {
         let by_mode = by_mode.join(", ");
         if bless {
             format!(
-                "summary: {} passed, {} blessed, {} failed, {} skipped, {} run ({by_mode})",
+                "summary: {} passed, {} blessed, {} failed, {} skipped, {} unsupported, {} run ({by_mode})",
                 self.total_passed(),
                 self.total_blessed(),
                 self.total_failed(),
                 self.total_skipped(),
+                self.total_unsupported(),
                 self.total_ran(),
             )
         } else {
             format!(
-                "summary: {} passed, {} failed, {} skipped, {} run ({by_mode})",
+                "summary: {} passed, {} failed, {} skipped, {} unsupported, {} run ({by_mode})",
                 self.total_passed(),
                 self.total_failed(),
                 self.total_skipped(),
+                self.total_unsupported(),
                 self.total_ran(),
             )
         }
@@ -1241,6 +1278,34 @@ pub(crate) struct RunCase {
     pub(crate) static_dfa_only: ModeBaseline,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SkipKind {
+    Skipped,
+    Unsupported,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct SkipReason {
+    pub(crate) kind: SkipKind,
+    pub(crate) reason: String,
+}
+
+impl SkipReason {
+    pub(crate) fn skipped(reason: impl Into<String>) -> Self {
+        Self {
+            kind: SkipKind::Skipped,
+            reason: reason.into(),
+        }
+    }
+
+    pub(crate) fn unsupported(reason: impl Into<String>) -> Self {
+        Self {
+            kind: SkipKind::Unsupported,
+            reason: reason.into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Descriptor {
     pub(crate) group: String,
@@ -1253,9 +1318,9 @@ pub(crate) struct Descriptor {
     pub(crate) runs: Vec<RunCase>,
     pub(crate) flags: String,
     pub(crate) has_notes: bool,
-    pub(crate) skip: Option<String>,
-    pub(crate) skip_static_parser_dfa: Option<String>,
-    pub(crate) skip_static_dfa_only: Option<String>,
+    pub(crate) skip: Option<SkipReason>,
+    pub(crate) skip_static_parser_dfa: Option<SkipReason>,
+    pub(crate) skip_static_dfa_only: Option<SkipReason>,
     pub(crate) slave_grammars: Vec<String>,
 }
 
@@ -1570,23 +1635,13 @@ fn parse_descriptor(
             }
             "flags" => descriptor.flags = normalize_section_value(&raw_value),
             "start" => descriptor.start_rule = normalize_section_value(&raw_value),
-            "skip" | "skip.static-parser-dfa" | "skip.static-dfa-only" => {
-                let reason = normalize_section_value(&raw_value);
-                if reason.is_empty() {
-                    return Err(invalid_data(format!(
-                        "[{section}] requires a non-empty reason"
-                    )));
-                }
-                let slot = match section.as_str() {
-                    "skip" => &mut descriptor.skip,
-                    "skip.static-parser-dfa" => &mut descriptor.skip_static_parser_dfa,
-                    "skip.static-dfa-only" => &mut descriptor.skip_static_dfa_only,
-                    _ => unreachable!(),
-                };
-                if slot.is_some() {
-                    return Err(invalid_data(format!("duplicate [{section}] section")));
-                }
-                *slot = Some(reason);
+            "skip"
+            | "skip.static-parser-dfa"
+            | "skip.static-dfa-only"
+            | "unsupported"
+            | "unsupported.static-parser-dfa"
+            | "unsupported.static-dfa-only" => {
+                apply_skip_section(&mut descriptor, &section, &raw_value)?;
             }
             "notes" => {
                 if !raw_value.trim().is_empty() {
@@ -1624,6 +1679,54 @@ fn parse_descriptor(
     }
 
     Ok(descriptor)
+}
+
+fn apply_skip_section(
+    descriptor: &mut Descriptor,
+    section: &str,
+    raw_value: &str,
+) -> io::Result<()> {
+    let reason = normalize_section_value(raw_value);
+    if reason.is_empty() {
+        return Err(invalid_data(format!(
+            "[{section}] requires a non-empty reason"
+        )));
+    }
+    let (kind, suffix, slot) = match section {
+        "skip" => (SkipKind::Skipped, "", &mut descriptor.skip),
+        "skip.static-parser-dfa" => (
+            SkipKind::Skipped,
+            ".static-parser-dfa",
+            &mut descriptor.skip_static_parser_dfa,
+        ),
+        "skip.static-dfa-only" => (
+            SkipKind::Skipped,
+            ".static-dfa-only",
+            &mut descriptor.skip_static_dfa_only,
+        ),
+        "unsupported" => (SkipKind::Unsupported, "", &mut descriptor.skip),
+        "unsupported.static-parser-dfa" => (
+            SkipKind::Unsupported,
+            ".static-parser-dfa",
+            &mut descriptor.skip_static_parser_dfa,
+        ),
+        "unsupported.static-dfa-only" => (
+            SkipKind::Unsupported,
+            ".static-dfa-only",
+            &mut descriptor.skip_static_dfa_only,
+        ),
+        _ => unreachable!(),
+    };
+    if let Some(existing) = slot {
+        if existing.kind == kind {
+            return Err(invalid_data(format!("duplicate [{section}] section")));
+        }
+        return Err(invalid_data(format!(
+            "descriptor cannot specify both [skip{suffix}] and [unsupported{suffix}]"
+        )));
+    }
+    *slot = Some(SkipReason { kind, reason });
+    Ok(())
 }
 
 fn load_grammar_file(raw_value: &str, workspace_root: &Path) -> io::Result<(String, String)> {
@@ -1689,7 +1792,10 @@ fn section_name(line: &str) -> Option<&str> {
             | "flags"
             | "skip"
             | "skip.static-parser-dfa"
-            | "skip.static-dfa-only" => Some(name),
+            | "skip.static-dfa-only"
+            | "unsupported"
+            | "unsupported.static-parser-dfa"
+            | "unsupported.static-dfa-only" => Some(name),
             _ => None,
         }
     } else {
@@ -1802,45 +1908,42 @@ fn take_ident(text: &str) -> (&str, &str) {
     (&text[..end], &text[end..])
 }
 
-fn skip_reason(descriptor: &Descriptor, mode: SweepMode) -> Option<String> {
-    if let Some(reason) = &descriptor.skip {
-        return Some(reason.clone());
+fn skip_reason(descriptor: &Descriptor, mode: SweepMode) -> Option<SkipReason> {
+    if let Some(entry) = &descriptor.skip {
+        return Some(entry.clone());
     }
     if !(descriptor.is_parser()
         || matches!(descriptor.test_type.as_str(), "Lexer" | "CompositeLexer"))
     {
-        return Some(format!(
+        return Some(SkipReason::skipped(format!(
             "descriptor type {:?} is unknown",
             descriptor.test_type
-        ));
+        )));
     }
     if mode.is_static_dfa_only() {
-        if let Some(reason) = &descriptor.skip_static_dfa_only {
-            return Some(reason.clone());
+        if let Some(entry) = &descriptor.skip_static_dfa_only {
+            return Some(entry.clone());
         }
     } else if mode.uses_static_parser()
-        && let Some(reason) = &descriptor.skip_static_parser_dfa
+        && let Some(entry) = &descriptor.skip_static_parser_dfa
     {
-        return Some(reason.clone());
+        return Some(entry.clone());
     }
     if mode.uses_static_lexer() && descriptor.show_dfa() {
-        return Some(
-            "showDFA prints the adaptive lexer DFA cache, which the static walker does not populate"
-                .to_owned(),
-        );
+        return Some(SkipReason::unsupported(
+            "showDFA prints the adaptive lexer DFA cache, which the static walker does not populate",
+        ));
     }
     if mode.uses_static_parser() && (descriptor.show_diagnostic_errors() || descriptor.trace_atn())
     {
-        return Some(
-            "showDiagnosticErrors/traceATN print the adaptive ATN simulation, which the static parser tables bypass"
-                .to_owned(),
-        );
+        return Some(SkipReason::unsupported(
+            "showDiagnosticErrors/traceATN print the adaptive ATN simulation, which the static parser tables bypass",
+        ));
     }
     if mode.is_static_dfa_only() && descriptor.has_explicit_prediction_mode() {
-        return Some(
-            "predictionMode= configures the adaptive parser simulator, which --static-dfa-only does not use"
-                .to_owned(),
-        );
+        return Some(SkipReason::unsupported(
+            "predictionMode= configures the adaptive parser simulator, which --static-dfa-only does not use",
+        ));
     }
     None
 }
@@ -2484,7 +2587,13 @@ fn bless_descriptor_text(
                     .position(|section| {
                         matches!(
                             section.name.as_str(),
-                            "flags" | "skip" | "skip.static-parser-dfa" | "skip.static-dfa-only"
+                            "flags"
+                                | "skip"
+                                | "skip.static-parser-dfa"
+                                | "skip.static-dfa-only"
+                                | "unsupported"
+                                | "unsupported.static-parser-dfa"
+                                | "unsupported.static-dfa-only"
                         )
                     })
                     .unwrap_or(sections.len())
@@ -2660,10 +2769,10 @@ mod tests {
 
     use super::{
         Args, Category, Descriptor, HUGE_GRAMMAR_BYTES, MAX_COMPILE_BATCH, ModeBaseline,
-        ParseOutcome, RunCase, Summary, SweepMode, bless_descriptor_text, check_run_result,
-        ensure_baselines_present, ensure_descriptors_loaded, expected_baseline, extract_module_doc,
-        format_output_lines, grammar_name, json_array_strings, json_string_value,
-        load_descriptors_from_roots, normalize_output_value, parse_descriptor,
+        ParseOutcome, RunCase, SkipKind, SkipReason, Summary, SweepMode, bless_descriptor_text,
+        check_run_result, ensure_baselines_present, ensure_descriptors_loaded, expected_baseline,
+        extract_module_doc, format_output_lines, grammar_name, json_array_strings,
+        json_string_value, load_descriptors_from_roots, normalize_output_value, parse_descriptor,
         parse_runtime_artifact, plan_batches, render_batch_main_rs, render_case_driver,
         render_main_rs, resolve_wasi_runner, skip_reason, sorted_children, usage,
     };
@@ -2796,7 +2905,10 @@ mod tests {
         let descriptor = parse(
             "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[input]\na\n\n[output]\nx\n\n[skip]\nknown runtime difference\n",
         );
-        assert_eq!(descriptor.skip.as_deref(), Some("known runtime difference"));
+        assert_eq!(
+            descriptor.skip,
+            Some(SkipReason::skipped("known runtime difference"))
+        );
         for mode in [
             SweepMode::Adaptive,
             SweepMode::StaticLexerDfa,
@@ -2805,8 +2917,8 @@ mod tests {
             SweepMode::StaticDfaOnly,
         ] {
             assert_eq!(
-                skip_reason(&descriptor, mode).as_deref(),
-                Some("known runtime difference")
+                skip_reason(&descriptor, mode),
+                Some(SkipReason::skipped("known runtime difference"))
             );
         }
     }
@@ -2840,8 +2952,9 @@ mod tests {
             SweepMode::StaticDfa,
             SweepMode::StaticDfaOnly,
         ] {
-            let reason = skip_reason(&descriptor, mode).expect("showDFA skips in static lexer");
-            assert!(reason.contains("showDFA"));
+            let skip = skip_reason(&descriptor, mode).expect("showDFA skips in static lexer");
+            assert_eq!(skip.kind, SkipKind::Unsupported);
+            assert!(skip.reason.contains("showDFA"));
         }
     }
 
@@ -2857,9 +2970,10 @@ mod tests {
             SweepMode::StaticDfa,
             SweepMode::StaticDfaOnly,
         ] {
-            let reason = skip_reason(&descriptor, mode)
+            let skip = skip_reason(&descriptor, mode)
                 .expect("showDiagnosticErrors skips in static parser");
-            assert!(reason.contains("showDiagnosticErrors"));
+            assert_eq!(skip.kind, SkipKind::Unsupported);
+            assert!(skip.reason.contains("showDiagnosticErrors"));
         }
     }
 
@@ -2872,9 +2986,10 @@ mod tests {
         assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
         assert!(skip_reason(&descriptor, SweepMode::StaticParserDfa).is_none());
         assert!(skip_reason(&descriptor, SweepMode::StaticDfa).is_none());
-        let reason = skip_reason(&descriptor, SweepMode::StaticDfaOnly)
+        let skip = skip_reason(&descriptor, SweepMode::StaticDfaOnly)
             .expect("predictionMode= skips in static-dfa-only");
-        assert!(reason.contains("predictionMode="));
+        assert_eq!(skip.kind, SkipKind::Unsupported);
+        assert!(skip.reason.contains("predictionMode="));
     }
 
     #[test]
@@ -3441,24 +3556,66 @@ mod tests {
         assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
         assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
         assert_eq!(
-            skip_reason(&descriptor, SweepMode::StaticParserDfa).as_deref(),
-            Some("parser table exception")
+            skip_reason(&descriptor, SweepMode::StaticParserDfa),
+            Some(SkipReason::skipped("parser table exception"))
         );
         assert_eq!(
-            skip_reason(&descriptor, SweepMode::StaticDfa).as_deref(),
-            Some("parser table exception")
+            skip_reason(&descriptor, SweepMode::StaticDfa),
+            Some(SkipReason::skipped("parser table exception"))
         );
         assert_eq!(
-            skip_reason(&descriptor, SweepMode::StaticDfaOnly).as_deref(),
-            Some("generator rejects G4S190")
+            skip_reason(&descriptor, SweepMode::StaticDfaOnly),
+            Some(SkipReason::skipped("generator rejects G4S190"))
         );
 
+        let unsupported = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns:'a';\n\n",
+            "[start]\ns\n\n",
+            "[input]\na\n\n",
+            "[unsupported.static-parser-dfa]\nnot supported by static parser\n\n",
+            "[unsupported.static-dfa-only]\ngenerator rejects G4S190\n",
+        ));
+        assert!(skip_reason(&unsupported, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&unsupported, SweepMode::StaticLexerDfa).is_none());
+        assert_eq!(
+            skip_reason(&unsupported, SweepMode::StaticParserDfa),
+            Some(SkipReason::unsupported("not supported by static parser"))
+        );
+        assert_eq!(
+            skip_reason(&unsupported, SweepMode::StaticDfa),
+            Some(SkipReason::unsupported("not supported by static parser"))
+        );
+        assert_eq!(
+            skip_reason(&unsupported, SweepMode::StaticDfaOnly),
+            Some(SkipReason::unsupported("generator rejects G4S190"))
+        );
+
+        let all_unsupported = parse(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[unsupported]\nnot applicable\n",
+        );
+        for mode in [
+            SweepMode::Adaptive,
+            SweepMode::StaticLexerDfa,
+            SweepMode::StaticParserDfa,
+            SweepMode::StaticDfa,
+            SweepMode::StaticDfaOnly,
+        ] {
+            assert_eq!(
+                skip_reason(&all_unsupported, mode),
+                Some(SkipReason::unsupported("not applicable"))
+            );
+        }
+
         let ws = workspace_root();
-        let empty_skip = "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[skip]\n\n";
-        let err = parse_descriptor("G".to_owned(), "C".to_owned(), empty_skip, &ws)
-            .expect_err("empty [skip] must fail");
-        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
-        assert!(err.to_string().contains("non-empty reason"));
+        for section in ["skip", "unsupported", "unsupported.static-dfa-only"] {
+            let empty =
+                format!("[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[{section}]\n\n");
+            let err = parse_descriptor("G".to_owned(), "C".to_owned(), &empty, &ws)
+                .expect_err("empty skip/unsupported section must fail");
+            assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+            assert!(err.to_string().contains("non-empty reason"));
+        }
 
         let dup_skip = concat!(
             "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n",
@@ -3468,6 +3625,33 @@ mod tests {
         let err = parse_descriptor("G".to_owned(), "C".to_owned(), dup_skip, &ws)
             .expect_err("duplicate [skip.static-dfa-only] must fail");
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("duplicate [skip.static-dfa-only]"));
+
+        let dup_unsupported = concat!(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[unsupported.static-dfa-only]\nfirst\n\n",
+            "[unsupported.static-dfa-only]\nsecond\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), dup_unsupported, &ws)
+            .expect_err("duplicate [unsupported.static-dfa-only] must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(
+            err.to_string()
+                .contains("duplicate [unsupported.static-dfa-only]")
+        );
+
+        let conflict = concat!(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[skip.static-dfa-only]\nbug\n\n",
+            "[unsupported.static-dfa-only]\nby design\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), conflict, &ws)
+            .expect_err("[skip] and [unsupported] for the same mode must conflict");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(
+            err.to_string()
+                .contains("both [skip.static-dfa-only] and [unsupported.static-dfa-only]")
+        );
     }
 
     #[test]
@@ -3645,6 +3829,32 @@ mod tests {
             expected_baseline(&reparsed.runs[0], SweepMode::StaticDfaOnly),
             Some(("[@0,0:-1='<EOF>',<-1>,1:0]\n", ""))
         );
+
+        let with_unsupported = concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[unsupported.static-dfa-only]\ngenerator rejects G4S188\n",
+        );
+        let parsed =
+            parse_descriptor("G".to_owned(), "U".to_owned(), with_unsupported, &ws).unwrap();
+        let blessed = bless_descriptor_text(
+            with_unsupported,
+            SweepMode::Adaptive,
+            &parsed.runs,
+            &[("[@0,0:-1='<EOF>',<-1>,1:0]\n".to_owned(), String::new())],
+        )
+        .unwrap()
+        .expect("descriptor with [unsupported*] blesses cleanly");
+        let output_pos = blessed.find("[output]").expect("[output] inserted");
+        let unsupported_pos = blessed
+            .find("[unsupported.static-dfa-only]")
+            .expect("[unsupported.static-dfa-only] preserved");
+        assert!(output_pos < unsupported_pos, "{blessed}");
+        let reparsed = parse_descriptor("G".to_owned(), "U".to_owned(), &blessed, &ws).unwrap();
+        assert_eq!(
+            skip_reason(&reparsed, SweepMode::StaticDfaOnly),
+            Some(SkipReason::unsupported("generator rejects G4S188"))
+        );
     }
 
     #[test]
@@ -3785,9 +3995,18 @@ mod tests {
         );
         assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
         assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
-        assert!(skip_reason(&descriptor, SweepMode::StaticParserDfa).is_some());
-        assert!(skip_reason(&descriptor, SweepMode::StaticDfa).is_some());
-        assert!(skip_reason(&descriptor, SweepMode::StaticDfaOnly).is_some());
+        assert_eq!(
+            skip_reason(&descriptor, SweepMode::StaticParserDfa).map(|skip| skip.kind),
+            Some(SkipKind::Unsupported)
+        );
+        assert_eq!(
+            skip_reason(&descriptor, SweepMode::StaticDfa).map(|skip| skip.kind),
+            Some(SkipKind::Unsupported)
+        );
+        assert_eq!(
+            skip_reason(&descriptor, SweepMode::StaticDfaOnly).map(|skip| skip.kind),
+            Some(SkipKind::Unsupported)
+        );
     }
 
     #[test]
@@ -3807,19 +4026,23 @@ mod tests {
         };
         assert_eq!(default_args.modes, SweepMode::DEFAULT_ALL);
         assert!(!default_args.quiet);
+        assert!(!default_args.verbose);
 
         let ParseOutcome::Run(adaptive) =
-            Args::parse_from(["--adaptive".to_owned(), "-q".to_owned()]).expect("valid flags")
+            Args::parse_from(["--adaptive".to_owned(), "-q".to_owned(), "-v".to_owned()])
+                .expect("valid flags")
         else {
             panic!("expected Run");
         };
         assert_eq!(adaptive.modes, vec![SweepMode::Adaptive]);
         assert!(adaptive.quiet);
+        assert!(adaptive.verbose);
 
         let ParseOutcome::Run(subset) = Args::parse_from([
             "--adaptive".to_owned(),
             "--static-dfa-only".to_owned(),
             "--quiet".to_owned(),
+            "--verbose".to_owned(),
         ])
         .expect("valid flags") else {
             panic!("expected Run");
@@ -3829,6 +4052,7 @@ mod tests {
             vec![SweepMode::Adaptive, SweepMode::StaticDfaOnly]
         );
         assert!(subset.quiet);
+        assert!(subset.verbose);
 
         let ParseOutcome::Run(hybrid) = Args::parse_from([
             "--static-lexer-dfa".to_owned(),
@@ -3891,25 +4115,29 @@ mod tests {
         summary.modes[0].1.ran = 10;
         summary.modes[0].1.passed = 10;
         summary.modes[0].1.skipped = 1;
+        summary.modes[0].1.unsupported = 2;
         summary.modes[1].1.ran = 9;
         summary.modes[1].1.passed = 9;
         summary.modes[1].1.skipped = 2;
+        summary.modes[1].1.unsupported = 10;
         summary.modes[2].1.ran = 8;
         summary.modes[2].1.passed = 7;
         summary.modes[2].1.failed = 1;
         summary.modes[2].1.skipped = 3;
+        summary.modes[2].1.unsupported = 20;
         assert_eq!(
             summary.format_line(false),
-            "summary: 26 passed, 1 failed, 6 skipped, 27 run (adaptive: 10/10, static-dfa: 9/9, static-dfa-only: 7/8)"
+            "summary: 26 passed, 1 failed, 6 skipped, 32 unsupported, 27 run (adaptive: 10/10, static-dfa: 9/9, static-dfa-only: 7/8)"
         );
 
         let mut bless_summary = Summary::new(&[SweepMode::StaticDfaOnly]);
         bless_summary.modes[0].1.ran = 5;
         bless_summary.modes[0].1.passed = 3;
         bless_summary.modes[0].1.blessed = 2;
+        bless_summary.modes[0].1.unsupported = 4;
         assert_eq!(
             bless_summary.format_line(true),
-            "summary: 3 passed, 2 blessed, 0 failed, 0 skipped, 5 run (static-dfa-only: 5/5)"
+            "summary: 3 passed, 2 blessed, 0 failed, 0 skipped, 4 unsupported, 5 run (static-dfa-only: 5/5)"
         );
     }
 
@@ -3925,6 +4153,7 @@ mod tests {
             "--static-parser-dfa",
             "--static-dfa-only",
             "-q, --quiet",
+            "-v, --verbose",
             "--bless",
             "--no-corpus",
             "--wasm32-wasip1",
