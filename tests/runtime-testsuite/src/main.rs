@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Konstantin Vyatkin
 #![allow(clippy::print_stderr, clippy::print_stdout)]
 
+use std::collections::HashSet;
 use std::env;
 use std::ffi::OsStr;
 use std::fs;
@@ -16,6 +17,7 @@ mod custom_descriptors;
 
 /// Vendored case tree (`<Group>/<Name>.txt`) inside the testsuite package.
 const VENDORED_CORPUS: &str = "tests/runtime-testsuite/corpus";
+const CASES_DIR: &str = "tests/runtime-testsuite/cases";
 const RUNTIME_PACKAGE: &str = "dbt-antlr-runtime";
 /// Cargo target name of the runtime lib: hyphens of [`RUNTIME_PACKAGE`] become
 /// underscores, and the build messages report targets, not packages.
@@ -32,8 +34,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     fs::create_dir_all(&args.work_dir)?;
 
-    let descriptors = load_descriptors(&args.corpus, &args)?;
-    ensure_descriptors_loaded(&descriptors, &args.corpus)?;
+    let descriptors = load_descriptors(&args)?;
+    ensure_descriptors_loaded(&descriptors, &args.corpus, &args.cases)?;
     let mut summary = Summary::default();
     if args.static_lexer_dfa {
         println!("mode: static-lexer-dfa (generating every case with --static-lexer-dfa)");
@@ -498,8 +500,8 @@ fn decode_json_string(text: &str) -> Option<String> {
 struct Args {
     workspace_root: PathBuf,
     work_dir: PathBuf,
-    /// Vendored case tree (`<Group>/<Name>.txt`) the sweep reads.
     corpus: PathBuf,
+    cases: PathBuf,
     group: Option<String>,
     case_name: Option<String>,
     limit: Option<usize>,
@@ -526,6 +528,7 @@ impl Args {
             .to_path_buf();
         let mut work_dir = None;
         let mut corpus = None;
+        let mut cases = None;
         let mut group = None;
         let mut case_name = None;
         let mut limit = None;
@@ -546,6 +549,7 @@ impl Args {
                     work_dir = Some(PathBuf::from(next_arg(&mut iter, "--work-dir")?));
                 }
                 "--corpus" => corpus = Some(PathBuf::from(next_arg(&mut iter, "--corpus")?)),
+                "--cases" => cases = Some(PathBuf::from(next_arg(&mut iter, "--cases")?)),
                 "--group" => group = Some(next_arg(&mut iter, "--group")?),
                 "--case" => {
                     let value = next_arg(&mut iter, "--case")?;
@@ -591,6 +595,10 @@ impl Args {
         let corpus = absolutize(
             &current_dir,
             corpus.unwrap_or_else(|| workspace_root.join(VENDORED_CORPUS)),
+        );
+        let cases = absolutize(
+            &current_dir,
+            cases.unwrap_or_else(|| workspace_root.join(CASES_DIR)),
         );
 
         // The default work dir is keyed on the generation mode so a
@@ -639,6 +647,7 @@ impl Args {
             workspace_root,
             work_dir,
             corpus,
+            cases,
             group,
             case_name,
             limit,
@@ -723,11 +732,12 @@ fn program_exists(program: &Path) -> bool {
 
 fn usage() -> String {
     concat!(
-        "usage: runtime-testsuite [--corpus PATH] [--case Group/Name] [--group Group] [--limit N] ",
-        "[--jobs N] [--keep] [--work-dir PATH] [--static-lexer-dfa] [--static-parser-dfa] ",
-        "[--wasm32-wasip1] [--wasi-runner CMD] [--workspace-root PATH]\n\n",
-        "Defaults: corpus tests/runtime-testsuite/corpus (vendored post-rendered cases, see ",
-        "corpus/README.md); work dir $TMPDIR/dbt-antlr-runtime-testsuite, keyed -static-lexer-dfa ",
+        "usage: runtime-testsuite [--corpus PATH] [--cases PATH] [--case Group/Name] [--group Group] ",
+        "[--limit N] [--jobs N] [--keep] [--work-dir PATH] [--static-lexer-dfa] ",
+        "[--static-parser-dfa] [--wasm32-wasip1] [--wasi-runner CMD] [--workspace-root PATH]\n\n",
+        "Defaults: corpus tests/runtime-testsuite/corpus (vendored cases, see corpus/README.md), ",
+        "cases tests/runtime-testsuite/cases (local cases, see cases/README.md); ",
+        "work dir $TMPDIR/dbt-antlr-runtime-testsuite, keyed -static-lexer-dfa ",
         "in --static-lexer-dfa mode; --jobs min(cores, 8)\n\n",
         "--static-lexer-dfa generates every case with --static-lexer-dfa (static lexer DFA ",
         "tables) and runs the same expected outputs, so the whole corpus doubles as a ",
@@ -753,18 +763,22 @@ struct Summary {
     skipped: usize,
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct RunCase {
+    pub(crate) input: String,
+    pub(crate) output: String,
+    pub(crate) errors: String,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Descriptor {
     pub(crate) group: String,
     pub(crate) name: String,
     pub(crate) test_type: String,
     pub(crate) grammar_name: String,
-    /// Final grammar text for generation (`[grammar]` section).
     pub(crate) grammar: String,
     pub(crate) start_rule: String,
-    pub(crate) input: String,
-    pub(crate) output: String,
-    pub(crate) errors: String,
+    pub(crate) runs: Vec<RunCase>,
     pub(crate) flags: String,
     pub(crate) skip_targets: Vec<String>,
     pub(crate) slave_grammars: Vec<String>,
@@ -798,8 +812,10 @@ impl Descriptor {
         self.flag_lines().any(|flag| flag == "traceATN")
     }
 
-    /// The default is `LL` unless a `predictionMode=...` flag says
-    /// otherwise.
+    fn print_tree(&self) -> bool {
+        self.flag_lines().any(|flag| flag == "printTree")
+    }
+
     fn prediction_mode(&self) -> String {
         self.flag_lines()
             .find_map(|flag| flag.strip_prefix("predictionMode="))
@@ -808,15 +824,66 @@ impl Descriptor {
     }
 }
 
-/// Loads descriptor files in stable order and applies the CLI group/case
-/// filters before parsing.
-fn load_descriptors(root: &Path, args: &Args) -> io::Result<Vec<Descriptor>> {
+fn load_descriptors(args: &Args) -> io::Result<Vec<Descriptor>> {
+    load_descriptors_from_roots(
+        &[args.corpus.as_path(), args.cases.as_path()],
+        &args.workspace_root,
+        args.group.as_deref(),
+        args.case_name.as_deref(),
+        true,
+    )
+}
+
+fn load_descriptors_from_roots(
+    roots: &[&Path],
+    workspace_root: &Path,
+    group_filter: Option<&str>,
+    case_filter: Option<&str>,
+    include_custom: bool,
+) -> io::Result<Vec<Descriptor>> {
     let mut descriptors = Vec::new();
+    for root in roots {
+        load_descriptors_from_dir(
+            root,
+            workspace_root,
+            group_filter,
+            case_filter,
+            &mut descriptors,
+        )?;
+    }
+    if include_custom {
+        descriptors.extend(custom_descriptors::custom_descriptors().into_iter().filter(
+            |descriptor| {
+                group_filter.is_none_or(|wanted| wanted == descriptor.group)
+                    && case_filter.is_none_or(|wanted| wanted == descriptor.name)
+            },
+        ));
+    }
+    let mut seen = HashSet::with_capacity(descriptors.len());
+    for descriptor in &descriptors {
+        let id = descriptor.id();
+        if !seen.insert(id.clone()) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("duplicate runtime-testsuite descriptor id {id:?}"),
+            ));
+        }
+    }
+    Ok(descriptors)
+}
+
+fn load_descriptors_from_dir(
+    root: &Path,
+    workspace_root: &Path,
+    group_filter: Option<&str>,
+    case_filter: Option<&str>,
+    descriptors: &mut Vec<Descriptor>,
+) -> io::Result<()> {
     let mut group_dirs = sorted_children(root)?;
     group_dirs.retain(|entry| entry.path.is_dir());
     for group_dir in group_dirs {
         let group = group_dir.name;
-        if args.group.as_ref().is_some_and(|wanted| wanted != &group) {
+        if group_filter.is_some_and(|wanted| wanted != group) {
             continue;
         }
 
@@ -824,41 +891,33 @@ fn load_descriptors(root: &Path, args: &Args) -> io::Result<Vec<Descriptor>> {
         files.retain(|entry| entry.path.extension() == Some(OsStr::new("txt")));
         for file in files {
             let name = file.name.trim_end_matches(".txt").to_owned();
-            if args
-                .case_name
-                .as_ref()
-                .is_some_and(|wanted| wanted != &name)
-            {
+            if case_filter.is_some_and(|wanted| wanted != name) {
                 continue;
             }
             let text = fs::read_to_string(&file.path)?;
-            descriptors.push(parse_descriptor(group.clone(), name, &text)?);
+            let descriptor =
+                parse_descriptor(group.clone(), name, &text, workspace_root).map_err(|error| {
+                    io::Error::new(error.kind(), format!("{}: {error}", file.path.display()))
+                })?;
+            descriptors.push(descriptor);
         }
     }
-    descriptors.extend(
-        custom_descriptors::custom_descriptors()
-            .into_iter()
-            .filter(|descriptor| {
-                args.group
-                    .as_ref()
-                    .is_none_or(|wanted| wanted == &descriptor.group)
-                    && args
-                        .case_name
-                        .as_ref()
-                        .is_none_or(|wanted| wanted == &descriptor.name)
-            }),
-    );
-    Ok(descriptors)
+    Ok(())
 }
 
-fn ensure_descriptors_loaded(descriptors: &[Descriptor], root: &Path) -> io::Result<()> {
+fn ensure_descriptors_loaded(
+    descriptors: &[Descriptor],
+    corpus: &Path,
+    cases: &Path,
+) -> io::Result<()> {
     if descriptors.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!(
-                "no runtime-testsuite descriptors selected under {}; \
+                "no runtime-testsuite descriptors selected under {} and {}; \
                  the checkout may be incomplete or the requested filters matched no cases",
-                root.display()
+                corpus.display(),
+                cases.display()
             ),
         ));
     }
@@ -888,11 +947,12 @@ fn sorted_children(path: &Path) -> io::Result<Vec<DirEntryInfo>> {
     Ok(entries)
 }
 
-/// Parses ANTLR runtime-testsuite descriptor text into the subset this harness
-/// needs for execution and output comparison.
-///
-/// Text before the first `[section]` line is provenance and is ignored.
-fn parse_descriptor(group: String, name: String, text: &str) -> io::Result<Descriptor> {
+fn parse_descriptor(
+    group: String,
+    name: String,
+    text: &str,
+    workspace_root: &Path,
+) -> io::Result<Descriptor> {
     let mut current_section: Option<String> = None;
     let mut current_value = String::new();
     let mut sections = Vec::new();
@@ -919,55 +979,169 @@ fn parse_descriptor(group: String, name: String, text: &str) -> io::Result<Descr
         grammar_name: String::new(),
         grammar: String::new(),
         start_rule: String::new(),
-        input: String::new(),
-        output: String::new(),
-        errors: String::new(),
+        runs: Vec::new(),
         flags: String::new(),
         skip_targets: Vec::new(),
         slave_grammars: Vec::new(),
     };
 
-    for (section, value) in sections {
-        let value = normalize_section_value(&value);
+    let mut has_grammar = false;
+    let mut has_grammar_file = false;
+    let mut implicit_run = false;
+    let mut seen_output = false;
+    let mut seen_errors = false;
+
+    for (section, raw_value) in sections {
         match section.as_str() {
-            "type" => descriptor.test_type = value,
+            "type" => descriptor.test_type = normalize_section_value(&raw_value),
             "grammar" => {
+                if has_grammar {
+                    return Err(invalid_data("duplicate [grammar] section"));
+                }
+                if has_grammar_file {
+                    return Err(invalid_data(
+                        "descriptor cannot specify both [grammar] and [grammarFile]",
+                    ));
+                }
+                let value = normalize_section_value(&raw_value);
                 descriptor.grammar_name = grammar_name(&value)?;
                 descriptor.grammar = value;
+                has_grammar = true;
+            }
+            "grammarFile" => {
+                if has_grammar_file {
+                    return Err(invalid_data("duplicate [grammarFile] section"));
+                }
+                if has_grammar {
+                    return Err(invalid_data(
+                        "descriptor cannot specify both [grammar] and [grammarFile]",
+                    ));
+                }
+                let rel_path = normalize_section_value(&raw_value);
+                if rel_path.is_empty() {
+                    return Err(invalid_data("[grammarFile] path must not be empty"));
+                }
+                if rel_path.contains('\n') {
+                    return Err(invalid_data("[grammarFile] must be a single file path"));
+                }
+                let rel = Path::new(&rel_path);
+                if rel.is_absolute()
+                    || rel
+                        .components()
+                        .any(|component| matches!(component, std::path::Component::ParentDir))
+                {
+                    return Err(invalid_data(
+                        "[grammarFile] path must be workspace-relative",
+                    ));
+                }
+                let full_path = workspace_root.join(rel);
+                let grammar_text = fs::read_to_string(&full_path).map_err(|error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!(
+                            "[grammarFile] `{rel_path}` ({}): {error}",
+                            full_path.display()
+                        ),
+                    )
+                })?;
+                descriptor.grammar_name = grammar_name(&grammar_text)?;
+                descriptor.grammar = grammar_text;
+                has_grammar_file = true;
             }
             "slaveGrammar" => {
+                let value = normalize_section_value(&raw_value);
                 grammar_name(&value)?;
                 descriptor.slave_grammars.push(value);
             }
-            "input" => descriptor.input = value,
-            "output" => descriptor.output = value,
-            "errors" => descriptor.errors = value,
-            "flags" => descriptor.flags = value,
-            "start" => descriptor.start_rule = value,
+            "input" => {
+                if implicit_run {
+                    return Err(invalid_data("[output] or [errors] appeared before [input]"));
+                }
+                descriptor.runs.push(RunCase {
+                    input: normalize_section_value(&raw_value),
+                    output: String::new(),
+                    errors: String::new(),
+                });
+                seen_output = false;
+                seen_errors = false;
+            }
+            "output" => {
+                if descriptor.runs.is_empty() {
+                    descriptor.runs.push(RunCase::default());
+                    implicit_run = true;
+                }
+                if seen_output {
+                    return Err(invalid_data(
+                        "duplicate [output] section for the same [input]",
+                    ));
+                }
+                descriptor
+                    .runs
+                    .last_mut()
+                    .expect("runs is non-empty")
+                    .output = normalize_output_value(&raw_value);
+                seen_output = true;
+            }
+            "errors" => {
+                if descriptor.runs.is_empty() {
+                    descriptor.runs.push(RunCase::default());
+                    implicit_run = true;
+                }
+                if seen_errors {
+                    return Err(invalid_data(
+                        "duplicate [errors] section for the same [input]",
+                    ));
+                }
+                descriptor
+                    .runs
+                    .last_mut()
+                    .expect("runs is non-empty")
+                    .errors = normalize_output_value(&raw_value);
+                seen_errors = true;
+            }
+            "flags" => descriptor.flags = normalize_section_value(&raw_value),
+            "start" => descriptor.start_rule = normalize_section_value(&raw_value),
             "skip" => {
+                let value = normalize_section_value(&raw_value);
                 descriptor.skip_targets = value.split_whitespace().map(str::to_owned).collect();
             }
             "notes" => {}
             other => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("unknown descriptor section {other:?}"),
-                ));
+                return Err(invalid_data(format!(
+                    "unknown descriptor section {other:?}"
+                )));
             }
         }
+    }
+
+    if !has_grammar && !has_grammar_file {
+        return Err(invalid_data(
+            "descriptor must specify [grammar] or [grammarFile]",
+        ));
+    }
+    if descriptor.runs.is_empty() {
+        descriptor.runs.push(RunCase::default());
+    }
+    if descriptor.print_tree() && !descriptor.is_parser() {
+        return Err(invalid_data(
+            "printTree flag requires a Parser or CompositeParser descriptor",
+        ));
     }
 
     Ok(descriptor)
 }
 
-/// Returns a descriptor section name, deliberately excluding token display
-/// output such as `[@0,...]`.
+fn invalid_data(message: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.into())
+}
+
+/// Returns a known section name. Excludes token output lines such as `[@0,...]`.
 fn section_name(line: &str) -> Option<&str> {
     if line.starts_with('[') && line.ends_with(']') && line.len() > 2 {
         let name = &line[1..line.len() - 1];
         match name {
-            "notes" | "type" | "grammar" | "slaveGrammar" | "start" | "input" | "output"
-            | "errors" | "flags" | "skip" => Some(name),
+            "notes" | "type" | "grammar" | "grammarFile" | "slaveGrammar" | "start" | "input"
+            | "output" | "errors" | "flags" | "skip" => Some(name),
             _ => None,
         }
     } else {
@@ -975,8 +1149,6 @@ fn section_name(line: &str) -> Option<&str> {
     }
 }
 
-/// Trims sections and handles triple quotes, so expected stdout/stderr bytes
-/// compare correctly.
 fn normalize_section_value(value: &str) -> String {
     let trimmed = value.trim();
     if trimmed.starts_with("\"\"\"") {
@@ -987,6 +1159,22 @@ fn normalize_section_value(value: &str) -> String {
         out
     } else {
         trimmed.to_owned()
+    }
+}
+
+/// Normalizes `[output]` and `[errors]` values. Appends a trailing newline to
+/// non-empty unquoted values, including single-line values. Triple-quoted
+/// blocks stay exact.
+fn normalize_output_value(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        String::new()
+    } else if trimmed.starts_with("\"\"\"") {
+        remove_marker(trimmed, "\"\"\"")
+    } else {
+        let mut out = trimmed.to_owned();
+        out.push('\n');
+        out
     }
 }
 
@@ -1002,20 +1190,64 @@ fn remove_marker(value: &str, marker: &str) -> String {
 }
 
 fn grammar_name(grammar: &str) -> io::Result<String> {
-    let first_line = grammar.lines().next().unwrap_or_default();
-    let Some(start) = first_line.find("grammar ") else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("missing grammar declaration in {first_line:?}"),
-        ));
+    let rest = skip_ws_and_comments(grammar);
+    let preview = rest.lines().next().unwrap_or_default();
+    let (word, after_word) = take_ident(rest);
+    let after_keyword = match word {
+        "grammar" => after_word,
+        "lexer" | "parser" => {
+            let next = skip_ws_and_comments(after_word);
+            let (keyword, after_kw) = take_ident(next);
+            if keyword != "grammar" {
+                return Err(invalid_data(format!(
+                    "missing grammar declaration in {preview:?}"
+                )));
+            }
+            after_kw
+        }
+        _ => {
+            return Err(invalid_data(format!(
+                "missing grammar declaration in {preview:?}"
+            )));
+        }
     };
-    let Some(stop) = first_line.find(';') else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("missing grammar declaration semicolon in {first_line:?}"),
-        ));
-    };
-    Ok(first_line[start + "grammar ".len()..stop].to_owned())
+    let after_keyword = skip_ws_and_comments(after_keyword);
+    let (name, after_name) = take_ident(after_keyword);
+    if name.is_empty() {
+        return Err(invalid_data(format!("missing grammar name in {preview:?}")));
+    }
+    let after_name = skip_ws_and_comments(after_name);
+    if !after_name.starts_with(';') {
+        return Err(invalid_data(format!(
+            "missing grammar declaration semicolon in {preview:?}"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+fn skip_ws_and_comments(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start();
+        if let Some(rest) = text.strip_prefix("//") {
+            text = rest.find('\n').map_or("", |index| &rest[index + 1..]);
+        } else if let Some(rest) = text.strip_prefix("/*") {
+            text = rest.find("*/").map_or("", |index| &rest[index + 2..]);
+        } else {
+            return text;
+        }
+    }
+}
+
+fn take_ident(text: &str) -> (&str, &str) {
+    let mut chars = text.char_indices();
+    match chars.next() {
+        Some((_, ch)) if ch.is_ascii_alphabetic() || ch == '_' => {}
+        _ => return ("", text),
+    }
+    let end = chars
+        .find(|&(_, ch)| !(ch.is_ascii_alphanumeric() || ch == '_'))
+        .map_or(text.len(), |(index, _)| index);
+    (&text[..end], &text[end..])
 }
 
 /// Returns the reason to skip a descriptor, or `None` when it runs. A
@@ -1207,6 +1439,7 @@ fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
             prediction_mode => descriptor.prediction_mode(),
             show_diagnostic_errors => descriptor.show_diagnostic_errors(),
             show_dfa => descriptor.show_dfa(),
+            print_tree => descriptor.print_tree(),
         })
         .map_err(|error| {
             Failure::new(
@@ -1258,26 +1491,73 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
     ))
 }
 
-/// Writes `[input]` to `input.txt`, runs the case binary with that path as
-/// argv[1], and compares stdout and stderr exactly against `[output]` and
-/// `[errors]`.
 fn execute_case(args: &Args, case_dir: &Path, descriptor: &Descriptor) -> Result<(), Failure> {
-    let input_path = case_dir.join("input.txt");
-    fs::write(&input_path, &descriptor.input).map_err(harness_io("input write"))?;
     let binary = if args.wasm32_wasip1 {
         case_dir.join("target/debug/Rust.wasm")
     } else {
         case_dir.join(format!("target/debug/Rust{}", env::consts::EXE_SUFFIX))
     };
-    let (status, stdout, stderr) = run_binary(args, &binary, &input_path)?;
-    let output = String::from_utf8_lossy(&stdout).into_owned();
-    let errors = String::from_utf8_lossy(&stderr).into_owned();
+    let total_runs = descriptor.runs.len();
+    let multi = total_runs > 1;
+    for (index, run) in descriptor.runs.iter().enumerate() {
+        let input_path = case_dir.join(if multi {
+            format!("input_{index}.txt")
+        } else {
+            "input.txt".to_owned()
+        });
+        let stdout_path = case_dir.join(if multi {
+            format!("stdout_{index}.txt")
+        } else {
+            "stdout.txt".to_owned()
+        });
+        let stderr_path = case_dir.join(if multi {
+            format!("stderr_{index}.txt")
+        } else {
+            "stderr.txt".to_owned()
+        });
+        let tag_input = |mut failure: Failure| {
+            if multi {
+                failure.detail = format!("input {index}: {}", failure.detail);
+            }
+            failure
+        };
+        fs::write(&input_path, &run.input)
+            .map_err(harness_io("input write"))
+            .map_err(tag_input)?;
+        let (status, stdout, stderr) =
+            run_binary(args, &binary, &input_path, &stdout_path, &stderr_path)
+                .map_err(tag_input)?;
+        let output = String::from_utf8_lossy(&stdout).into_owned();
+        let errors = String::from_utf8_lossy(&stderr).into_owned();
+        check_run_result(index, total_runs, run, status, output, errors)?;
+    }
+    Ok(())
+}
+
+fn check_run_result(
+    index: usize,
+    total_runs: usize,
+    run: &RunCase,
+    status: Option<std::process::ExitStatus>,
+    output: String,
+    errors: String,
+) -> Result<(), Failure> {
+    let prefix = if total_runs > 1 {
+        format!("input {index}: ")
+    } else {
+        String::new()
+    };
+    let input_block = if total_runs > 1 {
+        format!("input:\n{}\n", run.input)
+    } else {
+        String::new()
+    };
     match status {
         None => {
             return Err(Failure::new(
                 Category::RunCrash,
                 format!(
-                    "case binary exceeded the {}s run timeout and was killed\nstdout:\n{output}\nstderr:\n{errors}",
+                    "{prefix}case binary exceeded the {}s run timeout and was killed\n{input_block}stdout:\n{output}\nstderr:\n{errors}",
                     RUN_TIMEOUT.as_secs()
                 ),
             ));
@@ -1285,47 +1565,46 @@ fn execute_case(args: &Args, case_dir: &Path, descriptor: &Descriptor) -> Result
         Some(status) if !status.success() => {
             return Err(Failure::new(
                 Category::RunCrash,
-                format!("case binary exited with {status}\nstdout:\n{output}\nstderr:\n{errors}"),
+                format!(
+                    "{prefix}case binary exited with {status}\n{input_block}stdout:\n{output}\nstderr:\n{errors}"
+                ),
             ));
         }
         _ => {}
     }
-    if output != descriptor.output {
+    if output != run.output {
         return Err(Failure::new(
             Category::RunDiffOutput,
             format!(
-                "stdout mismatch\nexpected stdout:\n{}\nactual stdout:\n{output}",
-                descriptor.output
+                "{prefix}stdout mismatch\n{input_block}expected stdout:\n{}\nactual stdout:\n{output}",
+                run.output
             ),
         ));
     }
-    if errors != descriptor.errors {
+    if errors != run.errors {
         return Err(Failure::new(
             Category::RunDiffErrors,
             format!(
-                "stderr mismatch\nexpected stderr:\n{}\nactual stderr:\n{errors}",
-                descriptor.errors
+                "{prefix}stderr mismatch\n{input_block}expected stderr:\n{}\nactual stderr:\n{errors}",
+                run.errors
             ),
         ));
     }
     Ok(())
 }
 
-/// The captured result of a case binary run: exit status (`None` on
-/// timeout), stdout, and stderr.
 type RunOutput = (Option<std::process::ExitStatus>, Vec<u8>, Vec<u8>);
 
-/// Runs the case binary, enforcing a wall-clock timeout so one pathological
-/// case cannot stall the sweep. Returns `None` for the status on timeout.
-///
-/// stdout and stderr stream to files instead of pipes: a child that writes
-/// more than the OS pipe buffer while the parent polls `try_wait` would
-/// block in `write` forever and deadlock until the timeout (the
-/// antlr/antlr4#1863 regression case emits ~100KB of token dump).
-fn run_binary(args: &Args, binary: &Path, input: &Path) -> Result<RunOutput, Failure> {
+/// Runs the case binary with a wall-clock timeout. Streams stdout and stderr
+/// to files so large outputs do not block on OS pipe buffers.
+fn run_binary(
+    args: &Args,
+    binary: &Path,
+    input: &Path,
+    stdout_path: &Path,
+    stderr_path: &Path,
+) -> Result<RunOutput, Failure> {
     let case_dir = input.parent().unwrap_or_else(|| Path::new("."));
-    let stdout_path = case_dir.join("stdout.txt");
-    let stderr_path = case_dir.join("stderr.txt");
     let capture = |path: &Path| {
         fs::File::create(path).map_err(|error| {
             Failure::new(Category::RunCrash, format!("{}: {error}", path.display()))
@@ -1346,8 +1625,8 @@ fn run_binary(args: &Args, binary: &Path, input: &Path) -> Result<RunOutput, Fai
     };
     let mut child = command
         .stdin(Stdio::null())
-        .stdout(Stdio::from(capture(&stdout_path)?))
-        .stderr(Stdio::from(capture(&stderr_path)?))
+        .stdout(Stdio::from(capture(stdout_path)?))
+        .stderr(Stdio::from(capture(stderr_path)?))
         .spawn()
         .map_err(|error| {
             Failure::new(
@@ -1377,7 +1656,7 @@ fn run_binary(args: &Args, binary: &Path, input: &Path) -> Result<RunOutput, Fai
         }
     };
     let drain = |path: &Path| fs::read(path).unwrap_or_default();
-    Ok((status, drain(&stdout_path), drain(&stderr_path)))
+    Ok((status, drain(stdout_path), drain(stderr_path)))
 }
 
 fn run_output(command: &mut Command) -> io::Result<Output> {
@@ -1404,7 +1683,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Descriptor, ensure_descriptors_loaded, json_array_strings, json_string_value,
+        Category, Descriptor, RunCase, check_run_result, ensure_descriptors_loaded, grammar_name,
+        json_array_strings, json_string_value, load_descriptors_from_roots, normalize_output_value,
         parse_descriptor, parse_runtime_artifact, render_main_rs, resolve_wasi_runner, skip_reason,
         sorted_children,
     };
@@ -1503,17 +1783,33 @@ mod tests {
         assert!(resolve_wasi_runner(Some("   "), None).is_err());
     }
 
+    fn workspace_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .expect("testsuite package lives below the workspace root")
+            .to_path_buf()
+    }
+
     #[test]
     fn empty_descriptor_selection_is_rejected() {
-        let error = ensure_descriptors_loaded(&[], Path::new("/tmp/descriptors"))
-            .expect_err("an empty runtime-suite selection must not pass");
+        let error =
+            ensure_descriptors_loaded(&[], Path::new("/tmp/corpus"), Path::new("/tmp/cases"))
+                .expect_err("an empty runtime-suite selection must not pass");
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
-        assert!(error.to_string().contains("/tmp/descriptors"));
+        let message = error.to_string();
+        assert!(message.contains("/tmp/corpus"));
+        assert!(message.contains("/tmp/cases"));
     }
 
     fn parse(text: &str) -> Descriptor {
-        parse_descriptor("Group".to_owned(), "Case".to_owned(), text)
-            .expect("test descriptor parses")
+        parse_descriptor(
+            "Group".to_owned(),
+            "Case".to_owned(),
+            text,
+            &workspace_root(),
+        )
+        .expect("test descriptor parses")
     }
 
     #[test]
@@ -1563,17 +1859,14 @@ mod tests {
 
     #[test]
     fn every_case_renders_a_clean_main_rs() {
-        let corpus = corpus_cases()
-            .into_iter()
-            .map(|(group, name, text)| {
-                parse_descriptor(group.clone(), name.clone(), &text)
-                    .unwrap_or_else(|error| panic!("{group}/{name}: {error}"))
-            })
-            .collect::<Vec<_>>();
-        for descriptor in corpus
-            .iter()
-            .chain(super::custom_descriptors::custom_descriptors().iter())
-        {
+        let ws = workspace_root();
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let corpus = manifest_dir.join("corpus");
+        let cases = manifest_dir.join("cases");
+        let descriptors = load_descriptors_from_roots(&[&corpus, &cases], &ws, None, None, true)
+            .expect("all descriptors load without duplicate ids");
+        assert!(!descriptors.is_empty());
+        for descriptor in &descriptors {
             let main_rs = render_main_rs(descriptor)
                 .unwrap_or_else(|failure| panic!("{}: {}", descriptor.id(), failure.detail));
             assert!(
@@ -1654,24 +1947,27 @@ mod tests {
         assert!(!main_rs.contains("DiagnosticErrorListener::new"));
     }
 
-    /// `(Group, Name, file text)` for every vendored corpus file, in the order
-    /// the sweep reads them.
-    fn corpus_cases() -> Vec<(String, String, String)> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("corpus");
+    fn dir_cases(root: &Path) -> Vec<(String, String, String)> {
         let mut cases = Vec::new();
-        for group_dir in sorted_children(&root).expect("corpus group directories") {
+        for group_dir in sorted_children(root).expect("group directories") {
             if !group_dir.path.is_dir() {
                 continue;
             }
-            for file in sorted_children(&group_dir.path).expect("corpus case files") {
+            for file in sorted_children(&group_dir.path).expect("case files") {
                 if file.path.extension() != Some(OsStr::new("txt")) {
                     continue;
                 }
                 let name = file.name.trim_end_matches(".txt").to_owned();
-                let text = fs::read_to_string(&file.path).expect("corpus file read");
+                let text = fs::read_to_string(&file.path).expect("descriptor file read");
                 cases.push((group_dir.name.clone(), name, text));
             }
         }
+        cases
+    }
+
+    fn corpus_cases() -> Vec<(String, String, String)> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("corpus");
+        let cases = dir_cases(&root);
         assert!(
             !cases.is_empty(),
             "no corpus cases under {}",
@@ -1702,9 +1998,10 @@ mod tests {
 
     #[test]
     fn vendored_corpus_parses_to_the_stored_grammar_text() {
+        let ws = workspace_root();
         let cases = corpus_cases();
         for (group, name, text) in &cases {
-            let descriptor = parse_descriptor(group.clone(), name.clone(), text)
+            let descriptor = parse_descriptor(group.clone(), name.clone(), text, &ws)
                 .unwrap_or_else(|error| panic!("{group}/{name}: {error}"));
             let grammars = stored_grammars(text);
             assert!(
@@ -1716,12 +2013,15 @@ mod tests {
                 descriptor.test_type
             );
             assert!(
-                !descriptor.input.contains("Vendored conformance corpus"),
+                descriptor
+                    .runs
+                    .iter()
+                    .all(|run| !run.input.contains("Vendored conformance corpus")),
                 "{group}/{name} [input] took the provenance preamble"
             );
             for (index, slave) in descriptor.slave_grammars.iter().enumerate() {
                 assert!(
-                    super::grammar_name(slave).is_ok(),
+                    grammar_name(slave).is_ok(),
                     "{group}/{name} slave {index} has no grammar declaration"
                 );
             }
@@ -1739,5 +2039,342 @@ mod tests {
                 "{group}/{name} [slaveGrammar]"
             );
         }
+    }
+
+    #[test]
+    fn multi_input_descriptor_groups_outputs_and_errors_per_run() {
+        let descriptor = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns : 'a' | 'b';\n\n",
+            "[start]\ns\n\n",
+            "[flags]\nprintTree\n\n",
+            "[input]\na\n\n",
+            "[output]\n(s a)\n\n",
+            "[notes]\nEmpty input triggers a syntax error.\n\n",
+            "[input]\n\n",
+            "[errors]\nline 1:0 mismatched input '<EOF>'\n\n",
+            "[input]\nb\n\n",
+            "[output]\n(s b)\n\n",
+            "[errors]\n\n",
+        ));
+        assert_eq!(
+            descriptor.runs,
+            vec![
+                RunCase {
+                    input: "a".to_owned(),
+                    output: "(s a)\n".to_owned(),
+                    errors: String::new(),
+                },
+                RunCase {
+                    input: String::new(),
+                    output: String::new(),
+                    errors: "line 1:0 mismatched input '<EOF>'\n".to_owned(),
+                },
+                RunCase {
+                    input: "b".to_owned(),
+                    output: "(s b)\n".to_owned(),
+                    errors: String::new(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn descriptor_without_input_yields_single_empty_input_run() {
+        let with_output = parse(concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[output]\n[@0,0:-1='<EOF>',<-1>,1:0]\n",
+        ));
+        assert_eq!(
+            with_output.runs,
+            vec![RunCase {
+                input: String::new(),
+                output: "[@0,0:-1='<EOF>',<-1>,1:0]\n".to_owned(),
+                errors: String::new(),
+            }]
+        );
+
+        let bare = parse("[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n");
+        assert_eq!(bare.runs, vec![RunCase::default()]);
+    }
+
+    #[test]
+    fn invalid_run_section_order_and_duplicates_are_rejected() {
+        let ws = workspace_root();
+        let output_before_input = concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[output]\nx\n\n",
+            "[input]\na\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), output_before_input, &ws)
+            .expect_err("output before input must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("before [input]"));
+
+        let dup_output = concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[input]\na\n\n",
+            "[output]\nx\n\n",
+            "[output]\ny\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), dup_output, &ws)
+            .expect_err("duplicate output must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("duplicate [output]"));
+
+        let dup_errors = concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA:'a';\n\n",
+            "[input]\na\n\n",
+            "[errors]\nx\n\n",
+            "[errors]\ny\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), dup_errors, &ws)
+            .expect_err("duplicate errors must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("duplicate [errors]"));
+    }
+
+    #[test]
+    fn normalize_output_value_appends_newline_unless_empty_or_triple_quoted() {
+        assert_eq!(normalize_output_value(""), "");
+        assert_eq!(normalize_output_value("  \n\n  "), "");
+        assert_eq!(normalize_output_value("(top a)\n"), "(top a)\n");
+        assert_eq!(normalize_output_value("a\nb\n"), "a\nb\n");
+        assert_eq!(
+            normalize_output_value("\"\"\"no-newline\"\"\"\n"),
+            "no-newline"
+        );
+        assert_eq!(
+            normalize_output_value("\"\"\"with-newline\n\"\"\"\n"),
+            "with-newline\n"
+        );
+        assert_eq!(
+            normalize_output_value("\"\"\"  padded  \n\"\"\"\n"),
+            "  padded  \n"
+        );
+
+        let descriptor = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns : 'a';\n\n",
+            "[start]\ns\n\n",
+            "[input]\na\n\n",
+            "[output]\n(s a)\n",
+        ));
+        assert_eq!(descriptor.runs[0].input, "a");
+        assert_eq!(descriptor.runs[0].output, "(s a)\n");
+    }
+
+    #[test]
+    fn print_tree_flag_renders_string_tree_for_parser_and_rejects_lexer() {
+        let descriptor = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns : 'a';\n\n",
+            "[start]\ns\n\n",
+            "[flags]\nprintTree\n\n",
+            "[input]\na\n\n",
+            "[output]\n(s a)\n",
+        ));
+        assert!(descriptor.print_tree());
+        let main_rs = render_main_rs(&descriptor).expect("main.rs render");
+        assert!(main_rs.contains("use dbt_antlr_runtime::recognizer::Recognizer;"));
+        assert!(main_rs.contains("println!(\"{}\", string_tree(tree, parser.get_rule_names()))"));
+
+        let without_flag = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns : 'a';\n\n",
+            "[start]\ns\n\n",
+            "[input]\na\n",
+        ));
+        assert!(!without_flag.print_tree());
+        let main_rs = render_main_rs(&without_flag).expect("main.rs render");
+        assert!(!main_rs.contains("string_tree(tree,"));
+
+        let ws = workspace_root();
+        let lexer_with_flag = concat!(
+            "[type]\nLexer\n\n",
+            "[grammar]\nlexer grammar L;\nA : 'a';\n\n",
+            "[flags]\nprintTree\n\n",
+            "[input]\na\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), lexer_with_flag, &ws)
+            .expect_err("printTree on lexer must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("printTree"));
+    }
+
+    #[test]
+    fn grammar_file_loads_shared_grammars_and_validates_conflicts() {
+        let ws = workspace_root();
+
+        let unsound = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammarFile]\ncrates/dbt-antlr-runtime/grammars/parser/UnsoundSimple.g4\n\n",
+            "[start]\ntop\n\n",
+            "[flags]\nprintTree\n",
+        ));
+        assert_eq!(unsound.grammar_name, "UnsoundSimple");
+        assert!(unsound.grammar.contains("grammar UnsoundSimple;"));
+
+        let static_dfa = parse(concat!(
+            "[type]\nParser\n\n",
+            "[grammarFile]\ncrates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4\n\n",
+            "[start]\nstart\n",
+        ));
+        assert_eq!(static_dfa.grammar_name, "StaticDFA");
+
+        let xml_lexer = parse(concat!(
+            "[type]\nLexer\n\n",
+            "[grammarFile]\ncrates/dbt-antlr-runtime/grammars/XMLLexer.g4\n",
+        ));
+        assert_eq!(xml_lexer.grammar_name, "XMLLexer");
+
+        let both = concat!(
+            "[type]\nParser\n\n",
+            "[grammar]\ngrammar T;\ns : 'a';\n\n",
+            "[grammarFile]\ncrates/dbt-antlr-runtime/grammars/CSV.g4\n",
+        );
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), both, &ws)
+            .expect_err("both [grammar] and [grammarFile] must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+
+        let neither = "[type]\nParser\n\n[input]\na\n";
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), neither, &ws)
+            .expect_err("missing grammar must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+
+        let missing =
+            "[type]\nParser\n\n[grammarFile]\ncrates/dbt-antlr-runtime/grammars/DoesNotExist.g4\n";
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), missing, &ws)
+            .expect_err("missing grammarFile must fail");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+
+        let empty_path = "[type]\nParser\n\n[grammarFile]\n\n";
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), empty_path, &ws)
+            .expect_err("empty grammarFile must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+
+        let abs_path = "[type]\nParser\n\n[grammarFile]\n/tmp/Abs.g4\n";
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), abs_path, &ws)
+            .expect_err("absolute grammarFile must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("workspace-relative"));
+
+        let parent_path = "[type]\nParser\n\n[grammarFile]\n../outside/Escape.g4\n";
+        let err = parse_descriptor("G".to_owned(), "C".to_owned(), parent_path, &ws)
+            .expect_err("parent-dir grammarFile must fail");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("workspace-relative"));
+    }
+
+    #[test]
+    fn grammar_name_skips_comments_and_rejects_invalid_headers() {
+        assert_eq!(grammar_name("grammar Foo;\ns:'a';").unwrap(), "Foo");
+        assert_eq!(grammar_name("lexer grammar Bar;\nA:'a';").unwrap(), "Bar");
+        assert_eq!(grammar_name("parser grammar Baz ;\ns:'a';").unwrap(), "Baz");
+        assert_eq!(
+            grammar_name("// mentions grammar Fake;\n/* block grammar Fake2; */\ngrammar Real;\n")
+                .unwrap(),
+            "Real"
+        );
+        assert!(grammar_name("/* unterminated").is_err());
+        assert!(grammar_name("grammar ;").is_err());
+        assert!(grammar_name("grammar MissingSemi\ns:'a';").is_err());
+        assert!(grammar_name("grammar 123;").is_err());
+        assert!(grammar_name("lexer_grammar Wrong;").is_err());
+    }
+
+    #[test]
+    fn load_descriptors_from_roots_merges_trees_applies_filters_and_rejects_duplicates() {
+        let base = std::env::temp_dir().join(format!(
+            "dbt-antlr-runtime-testsuite-unit-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let corpus = base.join("corpus");
+        let cases = base.join("cases");
+        fs::create_dir_all(corpus.join("GroupA")).unwrap();
+        fs::create_dir_all(cases.join("GroupA")).unwrap();
+        fs::create_dir_all(cases.join("GroupB")).unwrap();
+        fs::write(cases.join("README.md"), "# docs\n").unwrap();
+
+        let desc = "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[input]\na\n";
+        fs::write(corpus.join("GroupA/FromCorpus.txt"), desc).unwrap();
+        fs::write(cases.join("GroupA/FromCases.txt"), desc).unwrap();
+        fs::write(cases.join("GroupB/Other.txt"), desc).unwrap();
+
+        let ws = workspace_root();
+        let all = load_descriptors_from_roots(&[&corpus, &cases], &ws, None, None, false)
+            .expect("load both trees");
+        let ids: Vec<String> = all.iter().map(Descriptor::id).collect();
+        assert_eq!(
+            ids,
+            vec!["GroupA/FromCorpus", "GroupA/FromCases", "GroupB/Other"]
+        );
+
+        let group_a =
+            load_descriptors_from_roots(&[&corpus, &cases], &ws, Some("GroupA"), None, false)
+                .expect("filter by group");
+        let ids: Vec<String> = group_a.iter().map(Descriptor::id).collect();
+        assert_eq!(ids, vec!["GroupA/FromCorpus", "GroupA/FromCases"]);
+
+        let single = load_descriptors_from_roots(
+            &[&corpus, &cases],
+            &ws,
+            Some("GroupA"),
+            Some("FromCases"),
+            false,
+        )
+        .expect("filter by case");
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].id(), "GroupA/FromCases");
+
+        fs::write(cases.join("GroupA/FromCorpus.txt"), desc).unwrap();
+        let dup_err = load_descriptors_from_roots(&[&corpus, &cases], &ws, None, None, false)
+            .expect_err("duplicate id across trees must fail");
+        assert_eq!(dup_err.kind(), io::ErrorKind::InvalidData);
+        assert!(dup_err.to_string().contains("GroupA/FromCorpus"));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn check_run_result_names_input_index_for_multi_input_failures() {
+        let run = RunCase {
+            input: "c b p a d x".to_owned(),
+            output: "(top a)\n".to_owned(),
+            errors: String::new(),
+        };
+        let timeout_err = check_run_result(2, 4, &run, None, String::new(), String::new())
+            .expect_err("timeout fails");
+        assert_eq!(timeout_err.category, Category::RunCrash);
+        assert!(timeout_err.headline().starts_with("input 2: "));
+        assert!(timeout_err.detail.contains("input:\nc b p a d x\n"));
+
+        let ok = Some(std::process::ExitStatus::default());
+        let out_err = check_run_result(1, 3, &run, ok, "(top b)\n".to_owned(), String::new())
+            .expect_err("stdout mismatch fails");
+        assert_eq!(out_err.category, Category::RunDiffOutput);
+        assert_eq!(out_err.headline(), "input 1: stdout mismatch");
+        assert!(out_err.detail.contains("input:\nc b p a d x\n"));
+
+        let err_err = check_run_result(
+            0,
+            3,
+            &run,
+            ok,
+            "(top a)\n".to_owned(),
+            "line 1:0 error\n".to_owned(),
+        )
+        .expect_err("stderr mismatch fails");
+        assert_eq!(err_err.category, Category::RunDiffErrors);
+        assert_eq!(err_err.headline(), "input 0: stderr mismatch");
+
+        let single_err = check_run_result(0, 1, &run, ok, "(top b)\n".to_owned(), String::new())
+            .expect_err("single-input stdout mismatch fails");
+        assert_eq!(single_err.headline(), "stdout mismatch");
     }
 }

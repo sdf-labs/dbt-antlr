@@ -8,7 +8,7 @@
 
   Context: `grammar_name`, `lexer_name`, `lexer_mod`, `grammar_mod`,
   `parser_name` and `parser_mod` (parser tests only), `start_rule`,
-  `prediction_mode`, `show_diagnostic_errors`, `show_dfa`.
+  `prediction_mode`, `show_diagnostic_errors`, `show_dfa`, `print_tree`.
 -#}
 #![allow(unused_imports)]
 use std::env;
@@ -19,6 +19,7 @@ use dbt_antlr_runtime::error_listener::DiagnosticErrorListener;
 use dbt_antlr_runtime::int_stream::IntStream;
 use dbt_antlr_runtime::lexer::LEXER_DEFAULT_MODE;
 use dbt_antlr_runtime::PredictionMode;
+use dbt_antlr_runtime::recognizer::Recognizer;
 use dbt_antlr_runtime::token::Token;
 use dbt_antlr_runtime::token_stream::TokenStream;
 use dbt_antlr_runtime::tree::{IsError, NoError, ParseTreeListener, ParseTreeWalker, TerminalNode};
@@ -53,6 +54,12 @@ fn main() {
 {% endif %}
         parser.get_interpreter().set_prediction_mode(PredictionMode::{{ prediction_mode }});
         let tree = parser.{{ start_rule }}();
+{% if print_tree %}
+        match tree {
+            Ok(tree) => println!("{}", string_tree(tree, parser.get_rule_names())),
+            Err(error) => eprintln!("{error}"),
+        }
+{% endif %}
         //ParseTreeWalker::walk(Box::new(TreeShapeListener::new()), &tree);
 {% else %}
         //tokens.fill();

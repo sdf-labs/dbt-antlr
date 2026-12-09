@@ -10,7 +10,7 @@
 
 use std::fmt::Write as _;
 
-use crate::Descriptor;
+use crate::{Descriptor, RunCase};
 
 /// Returns the programmatic descriptors as a flat list, in addition to the
 /// descriptors directory.
@@ -32,9 +32,11 @@ fn lexer_descriptor(name: &str, grammar: String, input: String, output: String) 
         grammar_name: "L".to_owned(),
         grammar,
         start_rule: String::new(),
-        input,
-        output,
-        errors: String::new(),
+        runs: vec![RunCase {
+            input,
+            output,
+            errors: String::new(),
+        }],
         flags: String::new(),
         skip_targets: Vec::new(),
         slave_grammars: Vec::new(),
@@ -186,9 +188,11 @@ fn multi_token_alternative() -> Descriptor {
         grammar_name: "P".to_owned(),
         grammar,
         start_rule: "r".to_owned(),
-        input,
-        output,
-        errors: String::new(),
+        runs: vec![RunCase {
+            input,
+            output,
+            errors: String::new(),
+        }],
         flags: String::new(),
         skip_targets: Vec::new(),
         slave_grammars: Vec::new(),
