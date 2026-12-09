@@ -194,3 +194,8 @@ python/setup_venv.sh
 .venv/bin/python -m mypy --config-file python/pyproject.toml python/dbt_antlr
 .venv/bin/basedpyright
 ```
+
+To use the test bundle in an interactive Python session, run
+`tests/ffi-bundle/python_repl.sh`. The script builds the bundle into
+`target/ffi-bundle-python/` and imports its modules, for example
+`csv_parser` and `labels_lexer`.

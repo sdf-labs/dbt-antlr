@@ -1,0 +1,98 @@
+name: PyPI
+
+# Builds the dbt-antlr Python package (python/) from a release tag and
+# publishes it to PyPI with trusted publishing (OIDC, no API token). The
+# Release-plz workflow starts this workflow after each release. To publish the
+# package of an earlier release, start this workflow by hand with that tag:
+#
+#   gh workflow run pypi.yml -f tag=dbt-antlr-runtime-v0.16.0
+#
+# The trusted publisher on PyPI refers to this file name (pypi.yml) and to the
+# `pypi` environment. If you rename one of them, also change the publisher.
+
+concurrency:
+  group: ${{ github.repository }}-${{ github.workflow }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, for example dbt-antlr-runtime-v0.16.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The version of the Python package must be equal to the version of the
+      # tag and to the Cargo workspace version.
+      - name: Check the version
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import os, tomllib
+          with open("Cargo.toml", "rb") as f:
+              cargo = tomllib.load(f)["workspace"]["package"]["version"]
+          with open("python/pyproject.toml", "rb") as f:
+              python = tomllib.load(f)["project"]["version"]
+          tag = os.environ["TAG"]
+          if not tag.endswith(f"-v{python}") or cargo != python:
+              raise SystemExit(
+                  f"version mismatch: tag {tag}, Cargo.toml {cargo}, pyproject.toml {python}"
+              )
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"version={python}\n")
+          PY
+
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --quiet build
+          python -m build python --outdir dist
+
+      - name: Upload the distribution archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+          if-no-files-found: error
+
+  # Only this job gets an OIDC token. It does not check out or build code.
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/dbt-antlr/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the distribution archives
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

@@ -3,7 +3,8 @@ name: Release-plz
 # Maintains per-crate release PRs on every push to main, and publishes a
 # crate when its release PR is merged. Requires the CARGO_REGISTRY_TOKEN
 # repository secret (a crates.io API token with publish rights to the three
-# workspace crates).
+# workspace crates). After a release, starts pypi.yml, which publishes the
+# Python package.
 
 concurrency:
   group: ${{ github.repository }}-${{ github.workflow }}-${{ github.ref }}
@@ -16,7 +17,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write # dispatch the CI workflow onto release PR branches
+  actions: write # dispatch ci.yml onto release PR branches, and pypi.yml after a release
 
 jobs:
   release-plz:
@@ -34,10 +35,24 @@ jobs:
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
       - name: Run release-plz
+        id: release-plz
         uses: release-plz/action@v0.5
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      # The crates of a release have one shared version, and the Python
+      # package has the same version. Thus each release also publishes the
+      # Python package. GitHub does not start workflows for the tags that
+      # GITHUB_TOKEN pushes, so start the PyPI workflow with workflow_dispatch.
+      - name: Publish the Python package to PyPI
+        if: steps.release-plz.outputs.releases_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASES: ${{ steps.release-plz.outputs.releases }}
+        run: |
+          tag="$(jq -r '.[0].tag' <<<"$RELEASES")"
+          gh workflow run pypi.yml -f tag="$tag"
 
       - name: Find the open release PR
         id: release-pr

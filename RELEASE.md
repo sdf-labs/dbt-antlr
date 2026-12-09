@@ -59,6 +59,17 @@ To build the distribution archives locally, run:
 python -m build python
 ```
 
+Each release also publishes the package to PyPI. After release-plz publishes
+the crates, the Release-plz workflow starts `.github/workflows/pypi.yml` with
+the tag of the release. This workflow builds the archives from the tag and
+uploads them with trusted publishing (OIDC). Thus the repository has no PyPI
+token. The workflow stops if the tag, the Cargo workspace version, and the
+version in `python/pyproject.toml` are not equal.
+
+If the PyPI workflow did not start or did not complete for a release, start it
+by hand with the tag of that release. PyPI does not accept a second upload of a
+version that it already has.
+
 Binary distribution is currently disabled; see below.
 
 ## Binary distribution (currently disabled)
