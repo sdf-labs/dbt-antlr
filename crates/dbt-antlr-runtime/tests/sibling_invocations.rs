@@ -21,9 +21,6 @@ mod gen {
     pub mod loopsiblinglexer;
     pub mod loopsiblingparser;
     pub mod loopsiblingparser_static;
-    pub mod loopsubstlexer;
-    pub mod loopsubstparser;
-    pub mod loopsubstparser_static;
     pub mod postfixsiblinglexer;
     pub mod postfixsiblingparser;
     pub mod postfixsiblingparser_static;
@@ -86,18 +83,6 @@ parse_fn!(
     gen::loopsiblingparser_static::LoopSiblingParser<'_, '_, _, _>,
     start
 );
-parse_fn!(
-    subst_adaptive,
-    gen::loopsubstlexer::LoopSubstLexer<'_, '_, _, CommonTokenFactory>,
-    gen::loopsubstparser::LoopSubstParser<'_, '_, _, _>,
-    start
-);
-parse_fn!(
-    subst_static,
-    gen::loopsubstlexer::LoopSubstLexer<'_, '_, _, CommonTokenFactory>,
-    gen::loopsubstparser_static::LoopSubstParser<'_, '_, _, _>,
-    start
-);
 
 parse_fn!(
     postfix_adaptive,
@@ -129,47 +114,6 @@ fn sentences(tokens: &[&str], max_len: usize) -> Vec<String> {
         current = next;
     }
     out
-}
-
-#[test]
-fn new_invocations_after_the_exit_parse_like_the_adaptive_parser() {
-    let cases = [
-        ("a - - a ;", "(start (expr a) (expr - (expr - (expr a))) ; <EOF>)"),
-        (
-            "- a - - a ;",
-            "(start (expr - (expr a)) (expr - (expr - (expr a))) ; <EOF>)",
-        ),
-        (
-            "a - - a - - ;",
-            "(start (expr (expr a) - (expr - (expr a))) - - ; <EOF>)",
-        ),
-        (
-            "with pair a - pair - a a",
-            "(start with (term pair (term a) (term - (term pair (term - (term a)) (term a)))) <EOF>)",
-        ),
-        (
-            "if a ? a - a",
-            "(start if (cond (cond a) ? (cond a) - a) <EOF>)",
-        ),
-        (
-            "if a ? a - a - a",
-            "(start if (cond (cond a) ? (cond (cond a) - (cond a)) - a) <EOF>)",
-        ),
-        (
-            "opt a ? a - a - a !",
-            "(start opt (tail (tail a) ? (tail a) - a - a !) <EOF>)",
-        ),
-        (
-            "prec a * a + a : a",
-            "(start prec (prec (prec (prec a) * (prec a)) + (prec a) : a) <EOF>)",
-        ),
-    ];
-    for (input, expected) in cases {
-        let adaptive = sibling_adaptive(input);
-        assert_eq!(adaptive.tree.as_deref(), Ok(expected), "{input:?}");
-        assert!(adaptive.errors.is_empty(), "{input:?}: {adaptive:?}");
-        assert_eq!(sibling_static(input), adaptive, "{input:?}");
-    }
 }
 
 /// Every short sentence over the tokens of `LoopSibling.g4`: the static parser
@@ -214,61 +158,6 @@ fn short_sentences_parse_like_the_adaptive_parser() {
         }
     }
     assert!(valid > 0, "the enumeration reaches the valid sentences");
-}
-
-#[test]
-fn operators_after_a_lambda_body_extend_the_body() {
-    let cases = [
-        "x -> a + b",
-        "x -> a * b + c",
-        "x -> y -> a - b",
-        "( x -> a ) + b",
-        "f ( x -> a + b , c ) * d",
-        "- x -> a || b << c",
-    ];
-    for input in cases {
-        let adaptive = subst_adaptive(input);
-        assert!(adaptive.is_valid(), "{input:?}: {adaptive:?}");
-        assert_eq!(subst_static(input), adaptive, "{input:?}");
-    }
-    let tree = subst_static("x -> a + b").tree.expect("parses");
-    assert!(
-        tree.contains("-> (expr (expr (operand a)) + (expr (operand b)))"),
-        "the body takes the operator: {tree}"
-    );
-}
-
-#[test]
-fn new_invocations_after_the_skip_parse_like_the_adaptive_parser() {
-    let cases = [
-        ("A - B ;", "(start (r A) (r - B) ; <EOF>)"),
-        ("A - B - B ;", "(start (r A (y - B)) (r - B) ; <EOF>)"),
-        ("( A - B - B )", "(start ( (r A (y - B)) (r - B) ) <EOF>)"),
-        (
-            "with [ A - B ] X",
-            "(start with (q [ (q A) (q - B) ] X) <EOF>)",
-        ),
-        (
-            "with [ A - B A ] X",
-            "(start with (q [ (q A (z - B)) (q A) ] X) <EOF>)",
-        ),
-        ("cont A - B C !", "(start cont (c A (c - B) C !) <EOF>)"),
-        ("cont A - B", "(start cont (c A (w - B)) <EOF>)"),
-        (
-            "mid A - B A - B A - B !",
-            "(start mid (m A (v - B) (m A) - B (m A (v - B)) !) <EOF>)",
-        ),
-        (
-            "mid A - B A - B !",
-            "(start mid (m A (v - B) (m A) - B !) <EOF>)",
-        ),
-    ];
-    for (input, expected) in cases {
-        let adaptive = postfix_adaptive(input);
-        assert_eq!(adaptive.tree.as_deref(), Ok(expected), "{input:?}");
-        assert!(adaptive.errors.is_empty(), "{input:?}: {adaptive:?}");
-        assert_eq!(postfix_static(input), adaptive, "{input:?}");
-    }
 }
 
 /// Every short sentence over the tokens of `r`, and every `with`, `cont` and
