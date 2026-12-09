@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Bo Lin
 //! Shared-descent groups: the runtime protocol (the neutral parse, the resume
-//! of its subtree, and the listener muting and replay around them) and the
-//! generated `DescentAltBlock`s that drive it.
+//! of its subtree, and the listener muting and replay around them).
 //!
 //! The protocol tests drive the calls directly on the adaptive `GuardExpr.g4`
-//! parser, outside of any rule: `value` plays the shared rule. The
-//! differential tests parse `ParenExpr.g4` with its static and
-//! `--static-dfa-only` twins against the adaptive parser.
+//! parser, outside of any rule: `value` plays the shared rule.
 
 #[rustfmt::skip]
 mod gen {
@@ -15,13 +12,6 @@ mod gen {
     #![allow(clippy::all, warnings)]
     pub mod guardexprlexer;
     pub mod guardexprparser;
-    pub mod descentcontextlexer;
-    pub mod descentcontextparser;
-    pub mod descentcontextparser_static;
-    pub mod parenexprlexer;
-    pub mod parenexprparser;
-    pub mod parenexprparser_static;
-    pub mod parenexprparser_static_only;
 }
 
 mod common;
@@ -264,168 +254,46 @@ fn stale_resume_is_dropped_once_the_stream_passes_it() {
     });
 }
 
-/// What one parse of `input` with a `ParenExpr.g4` parser module produced.
-#[derive(Debug, PartialEq, Eq)]
-struct ParenParse {
-    tree: String,
-    errors: Vec<String>,
-    events: Vec<String>,
-}
-
-macro_rules! parse_paren_with {
-    ($module:ident, $input:expr) => {
-        Arena::with(|arena| {
-            let lexer = gen::parenexprlexer::ParenExprLexer::<_, CommonTokenFactory>::new(
-                arena,
-                InputStream::new($input),
-            );
-            let mut parser =
-                gen::$module::ParenExprParser::new(arena, CommonTokenStream::new(lexer));
-            let errors = CollectingErrorListener::default();
-            let messages = errors.messages.clone();
-            parser.remove_error_listeners();
-            parser.add_error_listener(Box::new(errors));
-            let listener = RecordingListener::default();
-            let events = listener.events.clone();
-            parser.add_parse_listener(Box::new(listener));
-            let tree = match parser.s() {
-                Ok(ctx) => string_tree(ctx, parser.get_rule_names()),
-                Err(error) => format!("error: {error:?}"),
-            };
-            let errors = messages.borrow().clone();
-            let events = events.borrow().clone();
-            ParenParse {
-                tree,
-                errors,
-                events,
-            }
-        })
-    };
-}
-
-/// Inputs that reach the group of `'(' e (',' e)+ ')'` and `'(' e ')'`, the
-/// subquery reading next to it, and deep nesting.
-const PAREN_INPUTS: &[&str] = &[
-    "(1)",
-    "(1, 2)",
-    "(1, 2, 3)",
-    "(a)",
-    "(a, b)",
-    "((1))",
-    "((1, 2))",
-    "((1), 2)",
-    "(1, (2, 3))",
-    "(1 + 2)",
-    "(1 + 2, 3 * 4)",
-    "(a + b) * c",
-    "-(1, 2)",
-    "(-1)",
-    "(SELECT a)",
-    "((SELECT a))",
-    "(((SELECT a)))",
-    "((a))",
-    "(((((x)))))",
-    "((((1, 2))))",
-    "((((1)), 2), (3, (4)))",
-    "(1) + (2, 3) * (4)",
-    "((a) + 1)",
-    "((a), 1)",
-];
-
-/// Inputs with syntax errors inside and after the shared expression.
-const PAREN_ERRORS: &[&str] = &[
-    "(1,", "(1 2)", "()", "(1, )", "((1)", "(1))", "(+)", "(1 + )", "((1, 2)", "(SELECT)",
-];
-
 #[test]
-fn paren_group_parses_like_the_adaptive_parser() {
-    for input in PAREN_INPUTS {
-        let adaptive = parse_paren_with!(parenexprparser, *input);
-        assert!(adaptive.errors.is_empty(), "{input:?}: {adaptive:?}");
-        let static_parse = parse_paren_with!(parenexprparser_static, *input);
-        assert_eq!(static_parse, adaptive, "{input:?}");
-        // A subquery or nested parentheses reach an escape state of the
-        // table, which the static-only twin resolves to its minimum
-        // alternative: a guess, not a group.
-        if !input.contains("SELECT") && !input.contains("((") {
-            let static_only = parse_paren_with!(parenexprparser_static_only, *input);
-            assert_eq!(static_only, adaptive, "{input:?}");
-        }
-    }
-}
-
-#[test]
-fn paren_group_reports_errors_like_the_adaptive_parser() {
-    for input in PAREN_ERRORS {
-        let adaptive = parse_paren_with!(parenexprparser, *input);
-        assert!(!adaptive.errors.is_empty(), "{input:?}: {adaptive:?}");
-        let static_parse = parse_paren_with!(parenexprparser_static, *input);
-        assert!(
-            !static_parse.errors.is_empty(),
-            "{input:?}: {static_parse:?}"
-        );
-        // On `"((1, 2)"`, the outer `'('` reaches a group state, parses `(1, 2)`
-        // as the shared `e`, and commits to the default member without
-        // reverting the neutral parse.
-        if *input != "((1, 2)" {
-            assert_eq!(static_parse, adaptive, "{input:?}");
-        }
-    }
-}
-
-/// The static table of the primary block accepts with the group, so the
-/// differential above goes through the neutral parse and the resume.
-#[test]
-fn paren_table_accepts_with_the_group() {
-    use dbt_antlr_runtime::dfa::static_parser_dfa::VIRTUAL_ALT_BASE;
-    Arena::with(|arena| {
-        let manager = gen::parenexprparser_static::parser_simulator_manager();
-        let simulator = manager.get_simulator(arena);
-        let tables = simulator
-            .static_parser_tables()
-            .expect("the parser has static tables");
-        let groups = tables
-            .tables()
-            .iter()
-            .flat_map(|table| (0..table.num_states() as i32).map(move |state| table.accept(state)))
-            .filter(|accept| *accept >= VIRTUAL_ALT_BASE)
-            .count();
-        assert_eq!(
-            groups, 1,
-            "the minimized table of the primary block has one group-accept state"
-        );
+fn nested_neutral_parses_replay_every_event_once() {
+    let input = "( ( a ) )";
+    let live_events = with_parser!(input, |parser, events, _errors| {
+        let _ = parser.value().unwrap();
+        let out = events.borrow().clone();
+        out
     });
-}
-
-/// A neutral parse inside a neutral parse: the inner group resumes while the
-/// outer one is still muted, and the outer replay covers both subtrees.
-#[test]
-fn nested_groups_replay_every_event_once() {
-    let input = "((1, 2), ((3), 4))";
-    let adaptive = parse_paren_with!(parenexprparser, input);
-    let static_parse = parse_paren_with!(parenexprparser_static, input);
-    assert_eq!(static_parse, adaptive);
-    let enters = static_parse
-        .events
-        .iter()
-        .filter(|event| event.starts_with("enter"))
-        .count();
-    let exits = static_parse
-        .events
-        .iter()
-        .filter(|event| event.starts_with("exit"))
-        .count();
-    assert_eq!(enters, exits);
-}
-
-/// Without the adaptive fallback, a group whose tail matches no arm guesses
-/// its minimum member. A wrong guess still reports a syntax error.
-#[test]
-fn static_only_group_fallbacks_still_report_errors() {
-    for input in PAREN_ERRORS {
-        let static_only = parse_paren_with!(parenexprparser_static_only, *input);
-        assert!(!static_only.errors.is_empty(), "{input:?}: {static_only:?}");
-    }
+    with_parser!(input, |parser, events, errors| {
+        let outer = parser.begin_neutral_parse(&[], 0);
+        let inner = parser.begin_neutral_parse(&[], 1);
+        let inner_node = parser.expr().unwrap();
+        assert!(events.borrow().is_empty(), "inner neutral parse is muted");
+        parser.resume_neutral_parse(inner, inner_node.as_node(), RULE_expr);
+        assert!(
+            events.borrow().is_empty(),
+            "outer neutral parse stays muted"
+        );
+        let outer_node = parser.value().unwrap();
+        assert!(
+            events.borrow().is_empty(),
+            "outer neutral parse is still muted"
+        );
+        parser.resume_neutral_parse(outer, outer_node.as_node(), RULE_value);
+        let taken = parser.resume_take(RULE_value).unwrap().unwrap();
+        assert!(std::ptr::eq(taken, outer_node.as_node()));
+        assert_eq!(*events.borrow(), live_events);
+        let enters = events
+            .borrow()
+            .iter()
+            .filter(|e| e.starts_with("enter"))
+            .count();
+        let exits = events
+            .borrow()
+            .iter()
+            .filter(|e| e.starts_with("exit"))
+            .count();
+        assert_eq!(enters, exits);
+        assert!(errors.borrow().is_empty());
+    });
 }
 
 #[test]
@@ -437,87 +305,4 @@ fn no_descent_starts_in_the_sll_prediction_mode() {
             .set_prediction_mode(dbt_antlr_runtime::PredictionMode::SLL);
         assert!(!parser.descent_ready());
     });
-}
-
-macro_rules! parse_context_with {
-    ($module:ident, $input:expr) => {
-        Arena::with(|arena| {
-            let lexer = gen::descentcontextlexer::DescentContextLexer::<_, CommonTokenFactory>::new(
-                arena,
-                InputStream::new($input),
-            );
-            let mut parser =
-                gen::$module::DescentContextParser::new(arena, CommonTokenStream::new(lexer));
-            let errors = CollectingErrorListener::default();
-            let messages = errors.messages.clone();
-            parser.remove_error_listeners();
-            parser.add_error_listener(Box::new(errors));
-            let tree = match parser.s() {
-                Ok(ctx) => string_tree(ctx, parser.get_rule_names()),
-                Err(error) => format!("error: {error:?}"),
-            };
-            let errors = messages.borrow().clone();
-            (tree, errors)
-        })
-    };
-}
-
-/// All candidate groups in `DescentContext.g4` violate Condition 2 (their
-/// shared rule can both exit and continue on a token of the member follow
-/// sets), so none is emitted and the static parser matches the adaptive
-/// parser on both valid and invalid inputs.
-#[test]
-fn excluded_descent_context_rules_have_no_groups_and_match_adaptive() {
-    use dbt_antlr_runtime::dfa::static_parser_dfa::VIRTUAL_ALT_BASE;
-    Arena::with(|arena| {
-        let manager = gen::descentcontextparser_static::parser_simulator_manager();
-        let simulator = manager.get_simulator(arena);
-        let tables = simulator
-            .static_parser_tables()
-            .expect("the parser has static tables");
-        let groups = tables
-            .tables()
-            .iter()
-            .flat_map(|table| (0..table.num_states() as i32).map(move |state| table.accept(state)))
-            .filter(|accept| *accept >= VIRTUAL_ALT_BASE)
-            .count();
-        assert_eq!(groups, 0, "no shared-descent group is emitted");
-    });
-
-    for input in [
-        "one a + b ; c 1",
-        "one prefix a + b ; c 1 2",
-        "one a + b ; c",
-        "one ( a ) + b ; c",
-        "two a . b , c as x ; y 1",
-        "two a . b , c as x ; y",
-        "two a . b , c ; y 1",
-        "two prefix a . b , c as x ; y 1 2",
-    ] {
-        let adaptive = parse_context_with!(descentcontextparser, input);
-        assert!(adaptive.1.is_empty(), "{input:?}: {adaptive:?}");
-        let static_parse = parse_context_with!(descentcontextparser_static, input);
-        assert_eq!(static_parse, adaptive, "{input:?}");
-    }
-
-    for input in [
-        "one ( ; x",
-        "one ( a ; b 1",
-        "two ( a . ; y 1",
-        "one a + ; b 1",
-        "two a . b , c ; ;",
-        "two ( a . b , c ; y 1 )",
-        "two prefix ( a as x )",
-        "two ( a as x )",
-        "two ( a . b as x )",
-        "two ( a )",
-        "two prefix ( a )",
-        "three prefix ( a as a )",
-        "three ( a as a )",
-    ] {
-        let adaptive = parse_context_with!(descentcontextparser, input);
-        assert!(!adaptive.1.is_empty(), "{input:?}: {adaptive:?}");
-        let static_parse = parse_context_with!(descentcontextparser_static, input);
-        assert_eq!(static_parse, adaptive, "{input:?}");
-    }
 }

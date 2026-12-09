@@ -1961,6 +1961,33 @@ fn shared_descent_excludes_rules_whose_shared_rule_conflicts_with_member_tails()
     );
 }
 
+#[test]
+fn minimized_tables_count_shared_descent_group_accepts() {
+    use dbt_antlr_runtime::dfa::static_parser_dfa::VIRTUAL_ALT_BASE;
+
+    let count_group_accepts = |grammar: &str| {
+        let (_, tables) = build_tables(&grammars_dir().join(grammar));
+        let image = load_image(&tables.words());
+        image
+            .tables()
+            .iter()
+            .flat_map(|table| (0..table.num_states() as i32).map(move |state| table.accept(state)))
+            .filter(|accept| *accept >= VIRTUAL_ALT_BASE)
+            .count()
+    };
+
+    assert_eq!(
+        count_group_accepts("parser/ParenExpr.g4"),
+        1,
+        "the minimized table of ParenExpr has one group-accept state"
+    );
+    assert_eq!(
+        count_group_accepts("parser/DescentContext.g4"),
+        0,
+        "DescentContext emits no shared-descent group-accept states"
+    );
+}
+
 /// The build attempts of one decision, in order.
 fn attempts_of(results: &[DecisionOutcome], decision: usize) -> Vec<AttemptKind> {
     results[decision]
