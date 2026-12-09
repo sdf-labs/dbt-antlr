@@ -64,9 +64,11 @@ The `[flags]` section accepts one flag per line:
 
 The harness supports three sweep modes:
 
-- Adaptive (default, or `--static-lexer-dfa`): Compares against the full-LL `[output]` and `[errors]` baselines.
-- `--static-parser-dfa`: Inherits full-LL `[output]` and `[errors]` when mode sections are absent. An override (`[output.static-parser-dfa]` or `[errors.static-parser-dfa]`) requires a non-empty `[notes]` section that documents the exception.
+- `--adaptive` (or `--static-lexer-dfa`): Compares against the full-LL `[output]` and `[errors]` baselines.
+- `--static-parser-dfa` (or `--static-lexer-dfa --static-parser-dfa` as `static-dfa`): Inherits full-LL `[output]` and `[errors]` when mode sections are absent. An override (`[output.static-parser-dfa]` or `[errors.static-parser-dfa]`) requires a non-empty `[notes]` section that documents the exception.
 - `--static-dfa-only`: Generates static lexer and parser tables with no adaptive fallback. This mode never inherits from full LL. Every run requires `[output.static-dfa-only]`, `[errors.static-dfa-only]`, or both, even when the result matches full LL. An omitted `[errors.static-dfa-only]` means empty stderr, and an empty `[output.static-dfa-only]` records empty stdout and stderr. A missing baseline fails the case with `MISSING-BASELINE`.
+
+When no mode flag is passed, the harness runs all three modes (`adaptive`, `static-dfa`, and `static-dfa-only`).
 
 ## Blessing baselines
 
@@ -128,25 +130,27 @@ c b p a d x
 
 ## Run the suite
 
-Run all cases in adaptive mode:
+Run all cases across all three modes (`adaptive`, `static-dfa`, and `static-dfa-only`):
 
 ```sh
 cargo run -p runtime-testsuite
 ```
 
-Run all cases with static lexer and parser tables:
+Limit the sweep to one or more modes with explicit mode flags:
 
 ```sh
+cargo run -p runtime-testsuite -- --adaptive
 cargo run -p runtime-testsuite -- --static-lexer-dfa --static-parser-dfa
-```
-
-Run cases in `--static-dfa-only` mode:
-
-```sh
 cargo run -p runtime-testsuite -- --static-dfa-only
 ```
 
-To update baselines in place, add `--bless`:
+Suppress `PASS` lines with `-q` or `--quiet`:
+
+```sh
+cargo run -p runtime-testsuite -- -q
+```
+
+To update baselines in place, pass `--bless` with one explicit mode:
 
 ```sh
 cargo run -p runtime-testsuite -- --bless --static-dfa-only

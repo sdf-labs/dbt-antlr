@@ -212,13 +212,7 @@ jobs:
           key: testsuite
 
       - name: Run runtime conformance suite
-        run: cargo run -p runtime-testsuite --color never
-
-      - name: Run static dfa runtime conformance suite
-        run: cargo run -p runtime-testsuite --color never -- --static-lexer-dfa --static-parser-dfa
-
-      - name: Run static-dfa-only runtime conformance suite
-        run: cargo run -p runtime-testsuite --color never -- --static-dfa-only
+        run: cargo run -p runtime-testsuite --color never -- --quiet
 
   wasm32:
     name: wasm32 runtime check + test

@@ -1,5 +1,62 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Copyright (c) 2026 Konstantin Vyatkin
+
+//! Runtime conformance test harness for `dbt-antlr`.
+//!
+//! Usage:
+//! ```text
+//!   runtime-testsuite [OPTIONS]
+//! ```
+//!
+//! By default, the harness runs all three sweep modes (adaptive, static-dfa,
+//! and static-dfa-only). Pass one or more mode flags to limit the sweep to
+//! specific modes.
+//!
+//! Sweep modes:
+//! ```text
+//!   --adaptive                Run adaptive lexer and parser (full LL)
+//!   --static-lexer-dfa        Generate static lexer DFA tables
+//!   --static-parser-dfa       Generate static parser SLL DFA tables
+//!   --static-dfa-only         Generate static lexer and parser tables with no fallback
+//! ```
+//!
+//! Selection:
+//! ```text
+//!   --corpus PATH             Override the vendored corpus directory
+//!                             (default: tests/runtime-testsuite/corpus)
+//!   --no-corpus               Skip the vendored corpus directory
+//!   --cases PATH              Override the local cases directory
+//!                             (default: tests/runtime-testsuite/cases)
+//!   --group GROUP             Run only cases in GROUP
+//!   --case [GROUP/]NAME       Run only one case
+//!   --limit N                 Run at most N runnable cases per mode
+//! ```
+//!
+//! Execution and output:
+//! ```text
+//!   -q, --quiet               Suppress PASS output lines
+//!   --jobs N                  Set worker thread count (default: min(cores, 8))
+//!   --keep                    Keep generated case directories after a pass
+//!   --bless                   Update baseline sections in place (requires one mode)
+//!   --work-dir PATH           Override the temporary work directory
+//!                             (default: $TMPDIR/dbt-antlr-runtime-testsuite)
+//!   --workspace-root PATH     Override the workspace root directory
+//!   --wasm32-wasip1, --wasm   Cross-compile cases for wasm32-wasip1
+//!   --wasi-runner CMD         Override the WASI runner
+//!                             (default: $CARGO_TARGET_WASM32_WASIP1_RUNNER
+//!                             or `wasmtime --dir .`)
+//!   -h, --help                Print this help message
+//! ```
+//!
+//! Mode details:
+//!
+//! - `--static-lexer-dfa` with `--static-parser-dfa` selects one hybrid
+//!   `static-dfa` sweep mode.
+//! - `--static-parser-dfa` inherits full-LL baselines unless a descriptor defines
+//!   a documented `[output.static-parser-dfa]` or `[errors.static-parser-dfa]`
+//!   override.
+//! - `--static-dfa-only` never inherits from full LL. Every run requires an
+//!   explicit `[output.static-dfa-only]` or `[errors.static-dfa-only]` section.
+
 #![allow(clippy::print_stderr, clippy::print_stdout)]
 
 use std::collections::HashSet;
@@ -8,7 +65,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitCode, Output, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -29,27 +86,42 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(300);
 const WASM32_WASIP1_TARGET: &str = "wasm32-wasip1";
 const WASM32_WASIP1_RUNNER_ENV: &str = "CARGO_TARGET_WASM32_WASIP1_RUNNER";
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse()?;
-    if args.work_dir.exists() && !args.keep {
-        fs::remove_dir_all(&args.work_dir)?;
+fn main() -> ExitCode {
+    let args = match Args::parse() {
+        Ok(ParseOutcome::Run(args)) => *args,
+        Ok(ParseOutcome::Help) => {
+            println!("{}", usage());
+            return ExitCode::SUCCESS;
+        }
+        Err(message) => {
+            eprintln!("error: {message}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
     }
-    fs::create_dir_all(&args.work_dir)?;
+}
 
-    let descriptors = load_descriptors(&args)?;
+fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
+    fs::create_dir_all(&args.work_dir)?;
+    for &mode in &args.modes {
+        let mode_dir = args.work_dir.join(mode.as_str());
+        if mode_dir.exists() && !args.keep {
+            fs::remove_dir_all(&mode_dir)?;
+        }
+        fs::create_dir_all(&mode_dir)?;
+    }
+
+    let descriptors = load_descriptors(args)?;
     let roots = args.descriptor_roots();
     ensure_descriptors_loaded(&descriptors, &roots)?;
-    let mut summary = Summary::default();
-    if args.static_dfa_only {
-        println!("mode: static-dfa-only (generating every case with --static-dfa-only)");
-    } else {
-        if args.static_lexer_dfa {
-            println!("mode: static-lexer-dfa (generating every case with --static-lexer-dfa)");
-        }
-        if args.static_parser_dfa {
-            println!("mode: static-parser-dfa (generating every case with --static-parser-dfa)");
-        }
-    }
+    let mode_list: Vec<&str> = args.modes.iter().map(|mode| mode.as_str()).collect();
+    println!("modes: {}", mode_list.join(", "));
     if args.bless {
         println!("mode: bless (updating baselines in place)");
     }
@@ -59,63 +131,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             runner.join(" ")
         );
     }
-    // Skips are classified up front (in descriptor order) so workers only see
-    // runnable cases; `--limit` counts runnable cases and stops classification
-    // there.
+
+    let mut summary = Summary::new(&args.modes);
     let mut runnable = Vec::new();
-    for descriptor in descriptors {
-        if let Some(reason) = skip_reason(
-            &descriptor,
-            args.uses_static_lexer(),
-            args.uses_static_parser(),
-            args.static_dfa_only,
-        ) {
-            summary.skipped += 1;
-            println!("skip {}: {reason}", descriptor.id());
-            continue;
+    for (mode_index, &mode) in args.modes.iter().enumerate() {
+        let mut mode_runnable = 0;
+        for descriptor in &descriptors {
+            if args.limit.is_some_and(|limit| mode_runnable >= limit) {
+                break;
+            }
+            if let Some(reason) = skip_reason(descriptor, mode) {
+                summary.modes[mode_index].1.skipped += 1;
+                println!("skip [{mode}] {}: {reason}", descriptor.id());
+                continue;
+            }
+            runnable.push((mode_index, mode, descriptor));
+            mode_runnable += 1;
         }
-        runnable.push(descriptor);
-        if args.limit.is_some_and(|limit| runnable.len() >= limit) {
-            break;
-        }
+        summary.modes[mode_index].1.ran = mode_runnable;
     }
-    summary.ran = runnable.len();
 
-    let context = SweepContext::prepare(&args)?;
-    let (passed, blessed, failures) = run_cases(&args, &context, &runnable);
-    summary.passed = passed;
-    summary.blessed = blessed;
-    summary.failed = failures.total();
+    let context = SweepContext::prepare(args)?;
+    let failures = run_cases(args, &context, &runnable, &mut summary);
 
-    if args.bless {
-        println!(
-            "summary: {} passed, {} blessed, {} failed, {} skipped, {} run",
-            summary.passed, summary.blessed, summary.failed, summary.skipped, summary.ran
-        );
-    } else {
-        println!(
-            "summary: {} passed, {} failed, {} skipped, {} run",
-            summary.passed, summary.failed, summary.skipped, summary.ran
-        );
-    }
-    if summary.failed > 0 {
+    println!("{}", summary.format_line(args.bless));
+    if summary.total_failed() > 0 {
         println!("failures: {failures}");
     }
 
-    if summary.failed == 0 {
+    if summary.total_failed() == 0 {
         Ok(())
     } else {
         Err(io::Error::other(format!(
             "{} runtime-testsuite case(s) failed",
-            summary.failed
+            summary.total_failed()
         ))
         .into())
     }
 }
 
-/// Runs the runnable descriptors on a worker pool. Cases are fully
-/// independent: each generates, compiles (against the read-only prebuilt
-/// runtime rlib), and executes in its own case directory.
+/// Runs the runnable `(mode, descriptor)` pairs on a worker pool. Cases are
+/// fully independent: each generates, compiles (against the read-only prebuilt
+/// runtime rlib), and executes in its own per-mode case directory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum RunOutcome {
     Passed,
@@ -125,11 +182,15 @@ enum RunOutcome {
 fn run_cases(
     args: &Args,
     context: &SweepContext<'_>,
-    runnable: &[Descriptor],
-) -> (usize, usize, Failures) {
+    runnable: &[(usize, SweepMode, &Descriptor)],
+    summary: &mut Summary,
+) -> Failures {
     let jobs = args.jobs.clamp(1, runnable.len().max(1));
     let next = AtomicUsize::new(0);
-    let tally = Mutex::new((0_usize, 0_usize, Failures::default()));
+    let tally = Mutex::new((
+        vec![(0_usize, 0_usize, 0_usize); summary.modes.len()],
+        Failures::default(),
+    ));
     std::thread::scope(|scope| {
         for _ in 0..jobs {
             let next = &next;
@@ -137,53 +198,79 @@ fn run_cases(
             scope.spawn(move || {
                 loop {
                     let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(descriptor) = runnable.get(index) else {
+                    let Some(&(mode_index, mode, descriptor)) = runnable.get(index) else {
                         break;
                     };
-                    let outcome = run_case(args, context, descriptor);
+                    let outcome = run_case(args, context, mode, descriptor);
                     let mut tally = tally.lock().expect("result tally lock");
                     match outcome {
-                        Ok(RunOutcome::Passed) => tally.0 += 1,
-                        Ok(RunOutcome::Blessed) => tally.1 += 1,
-                        Err(category) => tally.2.add(category),
+                        Ok(RunOutcome::Passed) => tally.0[mode_index].0 += 1,
+                        Ok(RunOutcome::Blessed) => tally.0[mode_index].1 += 1,
+                        Err(category) => {
+                            tally.0[mode_index].2 += 1;
+                            tally.1.add(category);
+                        }
                     }
                 }
             });
         }
     });
     let tally = tally.lock().expect("result tally lock");
-    (tally.0, tally.1, tally.2.clone())
+    for (mode_index, &(passed, blessed, failed)) in tally.0.iter().enumerate() {
+        let mode_summary = &mut summary.modes[mode_index].1;
+        mode_summary.passed = passed;
+        mode_summary.blessed = blessed;
+        mode_summary.failed = failed;
+    }
+    tally.1.clone()
 }
 
 fn run_case(
     args: &Args,
     context: &SweepContext<'_>,
+    mode: SweepMode,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Category> {
-    match run_descriptor(args, context, descriptor) {
+    match run_descriptor(args, context, mode, descriptor) {
         Ok(outcome) => {
             match outcome {
-                RunOutcome::Passed => println!("PASS {}", descriptor.id()),
-                RunOutcome::Blessed => println!("BLESS {}", descriptor.id()),
+                RunOutcome::Passed => {
+                    if !args.quiet {
+                        println!("PASS [{mode}] {}", descriptor.id());
+                    }
+                }
+                RunOutcome::Blessed => println!("BLESS [{mode}] {}", descriptor.id()),
             }
-            if let Err(error) = remove_descriptor_work_dir(args, descriptor) {
-                eprintln!("warning: could not clean {}: {error}", descriptor.id());
+            if let Err(error) = maybe_remove_descriptor_work_dir(args, mode, descriptor) {
+                eprintln!(
+                    "warning: could not clean [{mode}] {}: {error}",
+                    descriptor.id()
+                );
             }
             Ok(outcome)
         }
         Err(failure) => {
-            println!(
-                "{} {}: {}",
-                failure.category,
-                descriptor.id(),
-                failure.headline()
-            );
             let detail = failure.detail_lines(20);
-            if !detail.is_empty() {
-                println!("{detail}");
+            if detail.is_empty() {
+                println!(
+                    "{} [{mode}] {}: {}",
+                    failure.category,
+                    descriptor.id(),
+                    failure.headline()
+                );
+            } else {
+                println!(
+                    "{} [{mode}] {}: {}\n{detail}",
+                    failure.category,
+                    descriptor.id(),
+                    failure.headline()
+                );
             }
-            if let Err(error) = failure.persist(args, descriptor) {
-                eprintln!("warning: could not record {}: {error}", descriptor.id());
+            if let Err(error) = failure.persist(args, mode, descriptor) {
+                eprintln!(
+                    "warning: could not record [{mode}] {}: {error}",
+                    descriptor.id()
+                );
             }
             Err(failure.category)
         }
@@ -264,12 +351,17 @@ impl Failure {
     }
 
     /// Records the failure detail next to the preserved case artifacts.
-    fn persist(&self, args: &Args, descriptor: &Descriptor) -> io::Result<()> {
-        let dir = descriptor_work_dir(args, descriptor);
+    fn persist(&self, args: &Args, mode: SweepMode, descriptor: &Descriptor) -> io::Result<()> {
+        let dir = descriptor_work_dir(args, mode, descriptor);
         fs::create_dir_all(&dir)?;
         fs::write(
             dir.join("failure.txt"),
-            format!("{} {}\n{}", self.category, descriptor.id(), self.detail),
+            format!(
+                "{} [{mode}] {}\n{}",
+                self.category,
+                descriptor.id(),
+                self.detail
+            ),
         )
     }
 }
@@ -288,10 +380,6 @@ impl Failures {
             .expect("every category has a slot");
         self.counts[index] += 1;
     }
-
-    fn total(&self) -> usize {
-        self.counts.iter().sum()
-    }
 }
 
 impl std::fmt::Display for Failures {
@@ -307,8 +395,8 @@ impl std::fmt::Display for Failures {
 }
 
 /// Per-sweep artifacts prepared once so per-case work stays minimal: the
-/// prebuilt `dbt-antlr` executable and the prebuilt `dbt-antlr-runtime` runtime
-/// that every case compiles against.
+/// prebuilt `dbt-antlr-codegen` executable and the prebuilt `dbt-antlr-runtime`
+/// runtime that every case compiles against.
 struct SweepContext<'a> {
     args: &'a Args,
     generator: PathBuf,
@@ -336,6 +424,7 @@ fn prebuild_generator(args: &Args) -> io::Result<PathBuf> {
     let output = run_output(
         Command::new("cargo")
             .arg("build")
+            .arg("--release")
             .arg("--manifest-path")
             .arg(args.workspace_root.join("Cargo.toml"))
             .arg("-p")
@@ -358,7 +447,7 @@ fn prebuild_generator(args: &Args) -> io::Result<PathBuf> {
         .filter_map(|line| json_string_value(line, "executable"))
         .map(PathBuf::from)
         .next_back()
-        .ok_or_else(|| io::Error::other("cargo did not report the dbt-antlr executable"))
+        .ok_or_else(|| io::Error::other("cargo did not report the dbt-antlr-codegen executable"))
 }
 
 /// Builds the `dbt-antlr-runtime` runtime once and locates its rlib from
@@ -370,6 +459,9 @@ fn prebuild_runtime(args: &Args) -> io::Result<RuntimeArtifact> {
     let mut command = Command::new("cargo");
     command
         .arg("build")
+        .arg("--release")
+        .arg("--config")
+        .arg("profile.release.debug-assertions=true")
         .arg("--manifest-path")
         .arg(args.workspace_root.join("Cargo.toml"))
         .arg("-p")
@@ -393,8 +485,6 @@ fn prebuild_runtime(args: &Args) -> io::Result<RuntimeArtifact> {
     })
 }
 
-/// The runtime rlib the cases link, plus every directory holding an artifact
-/// rustc must resolve while linking it.
 struct RuntimeArtifact {
     rlib: PathBuf,
     /// Passed to rustc as `-L dependency=`, one entry per directory cargo
@@ -521,9 +611,65 @@ fn decode_json_string(text: &str) -> Option<String> {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum SweepMode {
-    FullLl,
+    Adaptive,
+    StaticLexerDfa,
     StaticParserDfa,
+    StaticDfa,
     StaticDfaOnly,
+}
+
+impl SweepMode {
+    const DEFAULT_ALL: [Self; 3] = [Self::Adaptive, Self::StaticDfa, Self::StaticDfaOnly];
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Adaptive => "adaptive",
+            Self::StaticLexerDfa => "static-lexer-dfa",
+            Self::StaticParserDfa => "static-parser-dfa",
+            Self::StaticDfa => "static-dfa",
+            Self::StaticDfaOnly => "static-dfa-only",
+        }
+    }
+
+    const fn uses_static_lexer(self) -> bool {
+        matches!(
+            self,
+            Self::StaticLexerDfa | Self::StaticDfa | Self::StaticDfaOnly
+        )
+    }
+
+    const fn uses_static_parser(self) -> bool {
+        matches!(
+            self,
+            Self::StaticParserDfa | Self::StaticDfa | Self::StaticDfaOnly
+        )
+    }
+
+    const fn is_static_dfa_only(self) -> bool {
+        matches!(self, Self::StaticDfaOnly)
+    }
+
+    const fn codegen_args(self) -> &'static [&'static str] {
+        match self {
+            Self::Adaptive => &[],
+            Self::StaticLexerDfa => &["--static-lexer-dfa"],
+            Self::StaticParserDfa => &["--static-parser-dfa"],
+            Self::StaticDfa => &["--static-lexer-dfa", "--static-parser-dfa"],
+            Self::StaticDfaOnly => &["--static-dfa-only"],
+        }
+    }
+}
+
+impl std::fmt::Display for SweepMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Debug)]
+enum ParseOutcome {
+    Run(Box<Args>),
+    Help,
 }
 
 #[derive(Debug)]
@@ -536,34 +682,15 @@ struct Args {
     case_name: Option<String>,
     limit: Option<usize>,
     keep: bool,
+    quiet: bool,
     bless: bool,
     jobs: usize,
-    static_lexer_dfa: bool,
-    static_parser_dfa: bool,
-    static_dfa_only: bool,
+    modes: Vec<SweepMode>,
     wasm32_wasip1: bool,
     wasi_runner: Option<Vec<String>>,
 }
 
 impl Args {
-    const fn sweep_mode(&self) -> SweepMode {
-        if self.static_dfa_only {
-            SweepMode::StaticDfaOnly
-        } else if self.static_parser_dfa {
-            SweepMode::StaticParserDfa
-        } else {
-            SweepMode::FullLl
-        }
-    }
-
-    const fn uses_static_lexer(&self) -> bool {
-        self.static_lexer_dfa || self.static_dfa_only
-    }
-
-    const fn uses_static_parser(&self) -> bool {
-        self.static_parser_dfa || self.static_dfa_only
-    }
-
     fn descriptor_roots(&self) -> Vec<&Path> {
         let mut roots = Vec::with_capacity(2);
         if let Some(corpus) = &self.corpus {
@@ -573,11 +700,11 @@ impl Args {
         roots
     }
 
-    fn parse() -> Result<Self, String> {
+    fn parse() -> Result<ParseOutcome, String> {
         Self::parse_from(env::args().skip(1))
     }
 
-    fn parse_from(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
+    fn parse_from(args: impl IntoIterator<Item = String>) -> Result<ParseOutcome, String> {
         let mut workspace_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
@@ -591,8 +718,10 @@ impl Args {
         let mut case_name = None;
         let mut limit = None;
         let mut keep = false;
+        let mut quiet = false;
         let mut bless = false;
         let mut jobs = None;
+        let mut adaptive = false;
         let mut static_lexer_dfa = false;
         let mut static_parser_dfa = false;
         let mut static_dfa_only = false;
@@ -630,6 +759,7 @@ impl Args {
                     );
                 }
                 "--keep" => keep = true,
+                "-q" | "--quiet" => quiet = true,
                 "--bless" => bless = true,
                 "--jobs" => {
                     let value = next_arg(&mut iter, "--jobs")?;
@@ -641,6 +771,7 @@ impl Args {
                             .ok_or_else(|| format!("invalid --jobs {value:?}"))?,
                     );
                 }
+                "--adaptive" => adaptive = true,
                 "--static-lexer-dfa" => static_lexer_dfa = true,
                 "--static-parser-dfa" => static_parser_dfa = true,
                 "--static-dfa-only" => static_dfa_only = true,
@@ -648,7 +779,7 @@ impl Args {
                 "--wasi-runner" => {
                     wasi_runner = Some(next_arg(&mut iter, "--wasi-runner")?);
                 }
-                "--help" | "-h" => return Err(usage()),
+                "--help" | "-h" => return Ok(ParseOutcome::Help),
                 other => return Err(format!("unknown argument {other}\n\n{}", usage())),
             }
         }
@@ -656,6 +787,30 @@ impl Args {
         if no_corpus && corpus.is_some() {
             return Err(format!(
                 "--corpus and --no-corpus cannot be used together\n\n{}",
+                usage()
+            ));
+        }
+
+        let mut modes = Vec::new();
+        if adaptive {
+            modes.push(SweepMode::Adaptive);
+        }
+        match (static_lexer_dfa, static_parser_dfa) {
+            (true, true) => modes.push(SweepMode::StaticDfa),
+            (true, false) => modes.push(SweepMode::StaticLexerDfa),
+            (false, true) => modes.push(SweepMode::StaticParserDfa),
+            (false, false) => {}
+        }
+        if static_dfa_only {
+            modes.push(SweepMode::StaticDfaOnly);
+        }
+        if modes.is_empty() {
+            modes.extend_from_slice(&SweepMode::DEFAULT_ALL);
+        }
+
+        if bless && modes.len() != 1 {
+            return Err(format!(
+                "--bless requires a single sweep mode (pass one of --adaptive, --static-lexer-dfa, --static-parser-dfa, or --static-dfa-only)\n\n{}",
                 usage()
             ));
         }
@@ -692,17 +847,7 @@ impl Args {
         let work_dir = absolutize(
             &current_dir,
             work_dir.unwrap_or_else(|| {
-                let mut name = if static_dfa_only {
-                    "dbt-antlr-runtime-testsuite-static-dfa-only"
-                } else {
-                    match (static_lexer_dfa, static_parser_dfa) {
-                        (true, true) => "dbt-antlr-runtime-testsuite-static-both-dfa",
-                        (true, false) => "dbt-antlr-runtime-testsuite-static-lexer-dfa",
-                        (false, true) => "dbt-antlr-runtime-testsuite-static-parser-dfa",
-                        (false, false) => "dbt-antlr-runtime-testsuite",
-                    }
-                }
-                .to_owned();
+                let mut name = "dbt-antlr-runtime-testsuite".to_owned();
                 if wasm32_wasip1 {
                     name.push_str("-wasm32-wasip1");
                 }
@@ -712,7 +857,7 @@ impl Args {
         let jobs = jobs.unwrap_or_else(|| {
             std::thread::available_parallelism().map_or(1, |cores| cores.get().min(8))
         });
-        Ok(Self {
+        Ok(ParseOutcome::Run(Box::new(Self {
             workspace_root,
             work_dir,
             corpus,
@@ -721,14 +866,13 @@ impl Args {
             case_name,
             limit,
             keep,
+            quiet,
             bless,
             jobs,
-            static_lexer_dfa,
-            static_parser_dfa,
-            static_dfa_only,
+            modes,
             wasm32_wasip1,
             wasi_runner,
-        })
+        })))
     }
 }
 
@@ -802,36 +946,98 @@ fn program_exists(program: &Path) -> bool {
 }
 
 fn usage() -> String {
-    concat!(
-        "usage: runtime-testsuite [--corpus PATH | --no-corpus] [--cases PATH] ",
-        "[--case Group/Name] [--group Group] [--limit N] [--jobs N] [--keep] [--bless] ",
-        "[--work-dir PATH] [--static-lexer-dfa] [--static-parser-dfa] [--static-dfa-only] ",
-        "[--wasm32-wasip1] [--wasi-runner CMD] [--workspace-root PATH]\n\n",
-        "Defaults: corpus tests/runtime-testsuite/corpus (see corpus/README.md), ",
-        "cases tests/runtime-testsuite/cases (see cases/README.md); ",
-        "work dir $TMPDIR/dbt-antlr-runtime-testsuite, keyed per mode; --jobs min(cores, 8)\n\n",
-        "--static-lexer-dfa generates each case with static lexer DFA tables.\n",
-        "--static-parser-dfa generates each case with static parser SLL DFA tables and inherits ",
-        "full-LL baselines unless a documented [output.static-parser-dfa]/[errors.static-parser-dfa] ",
-        "override is present.\n",
-        "--static-dfa-only generates each case with --static-dfa-only (static lexer and parser tables, ",
-        "no adaptive fallback) and requires explicit [output.static-dfa-only]/[errors.static-dfa-only] ",
-        "baselines.\n",
-        "--bless runs the selected cases and writes or updates baseline sections in place.\n\n",
-        "--wasm32-wasip1 cross-compiles dbt-antlr-runtime and every case binary for wasm32-wasip1 ",
-        "and executes each .wasm module through --wasi-runner (default: ",
-        "CARGO_TARGET_WASM32_WASIP1_RUNNER, or `wasmtime --dir .`).",
-    )
-    .to_owned()
+    extract_module_doc(include_str!("main.rs"))
+}
+
+fn extract_module_doc(source: &str) -> String {
+    let mut lines = Vec::new();
+    let mut started = false;
+    for line in source.lines() {
+        if let Some(rest) = line.strip_prefix("//!") {
+            started = true;
+            let content = rest.strip_prefix(' ').unwrap_or(rest);
+            if !content.trim_start().starts_with("```") {
+                lines.push(content);
+            }
+        } else if started {
+            break;
+        }
+    }
+    lines.join("\n")
 }
 
 #[derive(Debug, Default)]
-struct Summary {
+struct ModeSummary {
     ran: usize,
     passed: usize,
     blessed: usize,
     failed: usize,
     skipped: usize,
+}
+
+#[derive(Debug)]
+struct Summary {
+    modes: Vec<(SweepMode, ModeSummary)>,
+}
+
+impl Summary {
+    fn new(modes: &[SweepMode]) -> Self {
+        Self {
+            modes: modes
+                .iter()
+                .map(|&mode| (mode, ModeSummary::default()))
+                .collect(),
+        }
+    }
+
+    fn total_ran(&self) -> usize {
+        self.modes.iter().map(|(_, counts)| counts.ran).sum()
+    }
+
+    fn total_passed(&self) -> usize {
+        self.modes.iter().map(|(_, counts)| counts.passed).sum()
+    }
+
+    fn total_blessed(&self) -> usize {
+        self.modes.iter().map(|(_, counts)| counts.blessed).sum()
+    }
+
+    fn total_failed(&self) -> usize {
+        self.modes.iter().map(|(_, counts)| counts.failed).sum()
+    }
+
+    fn total_skipped(&self) -> usize {
+        self.modes.iter().map(|(_, counts)| counts.skipped).sum()
+    }
+
+    fn format_line(&self, bless: bool) -> String {
+        let by_mode: Vec<String> = self
+            .modes
+            .iter()
+            .map(|(mode, counts)| {
+                format!("{mode}: {}/{}", counts.passed + counts.blessed, counts.ran)
+            })
+            .collect();
+        let by_mode = by_mode.join(", ");
+        if bless {
+            format!(
+                "summary: {} passed, {} blessed, {} failed, {} skipped, {} run ({by_mode})",
+                self.total_passed(),
+                self.total_blessed(),
+                self.total_failed(),
+                self.total_skipped(),
+                self.total_ran(),
+            )
+        } else {
+            format!(
+                "summary: {} passed, {} failed, {} skipped, {} run ({by_mode})",
+                self.total_passed(),
+                self.total_failed(),
+                self.total_skipped(),
+                self.total_ran(),
+            )
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -1410,12 +1616,7 @@ fn take_ident(text: &str) -> (&str, &str) {
     (&text[..end], &text[end..])
 }
 
-fn skip_reason(
-    descriptor: &Descriptor,
-    static_lexer_dfa: bool,
-    static_parser_dfa: bool,
-    static_dfa_only: bool,
-) -> Option<String> {
+fn skip_reason(descriptor: &Descriptor, mode: SweepMode) -> Option<String> {
     if let Some(reason) = &descriptor.skip {
         return Some(reason.clone());
     }
@@ -1427,28 +1628,29 @@ fn skip_reason(
             descriptor.test_type
         ));
     }
-    if static_dfa_only {
+    if mode.is_static_dfa_only() {
         if let Some(reason) = &descriptor.skip_static_dfa_only {
             return Some(reason.clone());
         }
-    } else if static_parser_dfa && let Some(reason) = &descriptor.skip_static_parser_dfa {
+    } else if mode.uses_static_parser()
+        && let Some(reason) = &descriptor.skip_static_parser_dfa
+    {
         return Some(reason.clone());
     }
-    if (static_lexer_dfa || static_dfa_only) && descriptor.show_dfa() {
+    if mode.uses_static_lexer() && descriptor.show_dfa() {
         return Some(
             "showDFA prints the adaptive lexer DFA cache, which the static walker does not populate"
                 .to_owned(),
         );
     }
-    if (static_parser_dfa || static_dfa_only)
-        && (descriptor.show_diagnostic_errors() || descriptor.trace_atn())
+    if mode.uses_static_parser() && (descriptor.show_diagnostic_errors() || descriptor.trace_atn())
     {
         return Some(
             "showDiagnosticErrors/traceATN print the adaptive ATN simulation, which the static parser tables bypass"
                 .to_owned(),
         );
     }
-    if static_dfa_only && descriptor.has_explicit_prediction_mode() {
+    if mode.is_static_dfa_only() && descriptor.has_explicit_prediction_mode() {
         return Some(
             "predictionMode= configures the adaptive parser simulator, which --static-dfa-only does not use"
                 .to_owned(),
@@ -1460,13 +1662,13 @@ fn skip_reason(
 fn run_descriptor(
     args: &Args,
     context: &SweepContext<'_>,
+    mode: SweepMode,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Failure> {
-    let mode = args.sweep_mode();
     if !args.bless {
         ensure_baselines_present(descriptor, mode)?;
     }
-    let case_dir = descriptor_work_dir(args, descriptor);
+    let case_dir = descriptor_work_dir(args, mode, descriptor);
     if case_dir.exists() {
         fs::remove_dir_all(&case_dir).map_err(harness_io("case dir reset"))?;
     }
@@ -1481,23 +1683,27 @@ fn run_descriptor(
         fs::write(&slave_path, slave).map_err(harness_io("slave grammar write"))?;
     }
 
-    generate_rust(context, &case_dir, &grammar_path, descriptor)?;
+    generate_case(context, mode, &case_dir, &grammar_path, descriptor)?;
     write_main_rs(&case_dir, descriptor)?;
     compile_case(context, &case_dir)?;
-    execute_case(args, &case_dir, descriptor)
+    execute_case(args, mode, &case_dir, descriptor)
 }
 
-fn descriptor_work_dir(args: &Args, descriptor: &Descriptor) -> PathBuf {
-    args.work_dir.join(safe_case_dir(&descriptor.id()))
+fn descriptor_work_dir(args: &Args, mode: SweepMode, descriptor: &Descriptor) -> PathBuf {
+    args.work_dir
+        .join(mode.as_str())
+        .join(safe_case_dir(&descriptor.id()))
 }
 
-/// Deletes successful descriptor output unless the caller asked to keep cases
-/// around for inspection.
-fn remove_descriptor_work_dir(args: &Args, descriptor: &Descriptor) -> io::Result<()> {
+fn maybe_remove_descriptor_work_dir(
+    args: &Args,
+    mode: SweepMode,
+    descriptor: &Descriptor,
+) -> io::Result<()> {
     if args.keep {
         return Ok(());
     }
-    fs::remove_dir_all(descriptor_work_dir(args, descriptor))
+    fs::remove_dir_all(descriptor_work_dir(args, mode, descriptor))
 }
 
 /// Maps harness-local I/O failures (never a codegen/runtime verdict) to a
@@ -1506,12 +1712,9 @@ fn harness_io(stage: &'static str) -> impl Fn(io::Error) -> Failure {
     move |error| Failure::new(Category::CompileFail, format!("harness {stage}: {error}"))
 }
 
-/// Runs the prebuilt generator on the root grammar and lets its loader
-/// resolve delegate grammars from the case directory. It passes `-visitor` for
-/// parser tests, leaves the listener on by default, and writes output into
-/// `src/` next to the harness `main.rs`.
-fn generate_rust(
+fn generate_case(
     context: &SweepContext<'_>,
+    mode: SweepMode,
     case_dir: &Path,
     grammar_path: &Path,
     descriptor: &Descriptor,
@@ -1526,16 +1729,7 @@ fn generate_rust(
     if descriptor.is_parser() {
         command.arg("-visitor");
     }
-    if context.args.static_dfa_only {
-        command.arg("--static-dfa-only");
-    } else {
-        if context.args.static_lexer_dfa {
-            command.arg("--static-lexer-dfa");
-        }
-        if context.args.static_parser_dfa {
-            command.arg("--static-parser-dfa");
-        }
-    }
+    command.args(mode.codegen_args());
     let output = command
         .output()
         .map_err(|error| Failure::new(Category::ToolFail, format!("generator spawn: {error}")))?;
@@ -1615,9 +1809,6 @@ fn render_main_rs(descriptor: &Descriptor) -> Result<String, Failure> {
         })
 }
 
-/// Compiles the case crate exactly like the fork's `RustRunner.compile`:
-/// `rustc` over `src/main.rs` (the generated modules sit next to it) with the
-/// prebuilt runtime rlib and the dependency search path cargo reported.
 fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failure> {
     let mut command = Command::new("rustc");
     command
@@ -1659,8 +1850,8 @@ fn compile_case(context: &SweepContext<'_>, case_dir: &Path) -> Result<(), Failu
 
 fn expected_baseline(run: &RunCase, mode: SweepMode) -> Option<(&str, &str)> {
     match mode {
-        SweepMode::FullLl => Some((&run.output, &run.errors)),
-        SweepMode::StaticParserDfa => Some((
+        SweepMode::Adaptive | SweepMode::StaticLexerDfa => Some((&run.output, &run.errors)),
+        SweepMode::StaticParserDfa | SweepMode::StaticDfa => Some((
             run.static_parser_dfa
                 .output
                 .as_deref()
@@ -1715,6 +1906,7 @@ fn ensure_baselines_present(descriptor: &Descriptor, mode: SweepMode) -> Result<
 
 fn execute_case(
     args: &Args,
+    mode: SweepMode,
     case_dir: &Path,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Failure> {
@@ -1723,7 +1915,6 @@ fn execute_case(
     } else {
         case_dir.join(format!("target/debug/Rust{}", env::consts::EXE_SUFFIX))
     };
-    let mode = args.sweep_mode();
     let total_runs = descriptor.runs.len();
     let multi = total_runs > 1;
     let mut actual_runs = Vec::with_capacity(total_runs);
@@ -1772,7 +1963,7 @@ fn execute_case(
         let changed = bless_descriptor_file(source_path, mode, &descriptor.runs, &actual_runs)
             .map_err(harness_io("bless write"))?;
         if changed {
-            if mode == SweepMode::StaticParserDfa
+            if matches!(mode, SweepMode::StaticParserDfa | SweepMode::StaticDfa)
                 && !descriptor.has_notes
                 && descriptor
                     .runs
@@ -1781,7 +1972,7 @@ fn execute_case(
                     .any(|(run, (out, err))| out != &run.output || err != &run.errors)
             {
                 eprintln!(
-                    "note {}: wrote static-parser-dfa override; add a [notes] section documenting the exception",
+                    "note [{mode}] {}: wrote static-parser-dfa override; add a [notes] section documenting the exception",
                     descriptor.id()
                 );
             }
@@ -1910,8 +2101,10 @@ fn is_run_baseline_section(name: &str) -> bool {
 
 fn mode_section_names(mode: SweepMode) -> (&'static str, &'static str) {
     match mode {
-        SweepMode::FullLl => ("output", "errors"),
-        SweepMode::StaticParserDfa => ("output.static-parser-dfa", "errors.static-parser-dfa"),
+        SweepMode::Adaptive | SweepMode::StaticLexerDfa => ("output", "errors"),
+        SweepMode::StaticParserDfa | SweepMode::StaticDfa => {
+            ("output.static-parser-dfa", "errors.static-parser-dfa")
+        }
         SweepMode::StaticDfaOnly => ("output.static-dfa-only", "errors.static-dfa-only"),
     }
 }
@@ -1923,13 +2116,13 @@ fn desired_mode_sections<'a>(
     actual_err: &'a str,
 ) -> (bool, Option<&'a str>, Option<&'a str>) {
     match mode {
-        SweepMode::FullLl => {
+        SweepMode::Adaptive | SweepMode::StaticLexerDfa => {
             let already = run.output == actual_out && run.errors == actual_err;
             let want_out = (!actual_out.is_empty()).then_some(actual_out);
             let want_err = (!actual_err.is_empty()).then_some(actual_err);
             (already, want_out, want_err)
         }
-        SweepMode::StaticParserDfa => {
+        SweepMode::StaticParserDfa | SweepMode::StaticDfa => {
             let want_out = (actual_out != run.output).then_some(actual_out);
             let want_err = (actual_err != run.errors).then_some(actual_err);
             let already = run.static_parser_dfa.output.as_deref() == want_out
@@ -2228,11 +2421,12 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        Args, Category, Descriptor, ModeBaseline, RunCase, SweepMode, bless_descriptor_text,
-        check_run_result, ensure_baselines_present, ensure_descriptors_loaded, expected_baseline,
-        format_output_lines, grammar_name, json_array_strings, json_string_value,
-        load_descriptors_from_roots, normalize_output_value, parse_descriptor,
-        parse_runtime_artifact, render_main_rs, resolve_wasi_runner, skip_reason, sorted_children,
+        Args, Category, Descriptor, ModeBaseline, ParseOutcome, RunCase, Summary, SweepMode,
+        bless_descriptor_text, check_run_result, ensure_baselines_present,
+        ensure_descriptors_loaded, expected_baseline, extract_module_doc, format_output_lines,
+        grammar_name, json_array_strings, json_string_value, load_descriptors_from_roots,
+        normalize_output_value, parse_descriptor, parse_runtime_artifact, render_main_rs,
+        resolve_wasi_runner, skip_reason, sorted_children, usage,
     };
 
     #[test]
@@ -2364,22 +2558,18 @@ mod tests {
             "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[input]\na\n\n[output]\nx\n\n[skip]\nknown runtime difference\n",
         );
         assert_eq!(descriptor.skip.as_deref(), Some("known runtime difference"));
-        assert_eq!(
-            skip_reason(&descriptor, false, false, false).as_deref(),
-            Some("known runtime difference")
-        );
-        assert_eq!(
-            skip_reason(&descriptor, true, false, false).as_deref(),
-            Some("known runtime difference")
-        );
-        assert_eq!(
-            skip_reason(&descriptor, false, true, false).as_deref(),
-            Some("known runtime difference")
-        );
-        assert_eq!(
-            skip_reason(&descriptor, false, false, true).as_deref(),
-            Some("known runtime difference")
-        );
+        for mode in [
+            SweepMode::Adaptive,
+            SweepMode::StaticLexerDfa,
+            SweepMode::StaticParserDfa,
+            SweepMode::StaticDfa,
+            SweepMode::StaticDfaOnly,
+        ] {
+            assert_eq!(
+                skip_reason(&descriptor, mode).as_deref(),
+                Some("known runtime difference")
+            );
+        }
     }
 
     #[test]
@@ -2388,10 +2578,15 @@ mod tests {
             "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[input]\na\n\n[output]\nx\n",
         );
         assert!(descriptor.skip.is_none());
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
-        assert!(skip_reason(&descriptor, true, false, false).is_none());
-        assert!(skip_reason(&descriptor, false, true, false).is_none());
-        assert!(skip_reason(&descriptor, false, false, true).is_none());
+        for mode in [
+            SweepMode::Adaptive,
+            SweepMode::StaticLexerDfa,
+            SweepMode::StaticParserDfa,
+            SweepMode::StaticDfa,
+            SweepMode::StaticDfaOnly,
+        ] {
+            assert!(skip_reason(&descriptor, mode).is_none());
+        }
     }
 
     #[test]
@@ -2399,14 +2594,16 @@ mod tests {
         let descriptor = parse(
             "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA:'a';\n\n[input]\na\n\n[output]\nx\n\n[flags]\nshowDFA\n",
         );
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
-        assert!(skip_reason(&descriptor, false, true, false).is_none());
-        let reason =
-            skip_reason(&descriptor, true, false, false).expect("showDFA skips in static lexer");
-        assert!(reason.contains("showDFA"));
-        let sdo =
-            skip_reason(&descriptor, false, false, true).expect("showDFA skips in static-dfa-only");
-        assert!(sdo.contains("showDFA"));
+        assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticParserDfa).is_none());
+        for mode in [
+            SweepMode::StaticLexerDfa,
+            SweepMode::StaticDfa,
+            SweepMode::StaticDfaOnly,
+        ] {
+            let reason = skip_reason(&descriptor, mode).expect("showDFA skips in static lexer");
+            assert!(reason.contains("showDFA"));
+        }
     }
 
     #[test]
@@ -2414,14 +2611,17 @@ mod tests {
         let descriptor = parse(
             "[type]\nParser\n\n[grammar]\ngrammar T;\ns:'a';\n\n[input]\na\n\n[output]\nx\n\n[flags]\nshowDiagnosticErrors\n",
         );
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
-        assert!(skip_reason(&descriptor, true, false, false).is_none());
-        let reason = skip_reason(&descriptor, false, true, false)
-            .expect("showDiagnosticErrors skips in static parser mode");
-        assert!(reason.contains("showDiagnosticErrors"));
-        let sdo = skip_reason(&descriptor, false, false, true)
-            .expect("showDiagnosticErrors skips in static-dfa-only");
-        assert!(sdo.contains("showDiagnosticErrors"));
+        assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
+        for mode in [
+            SweepMode::StaticParserDfa,
+            SweepMode::StaticDfa,
+            SweepMode::StaticDfaOnly,
+        ] {
+            let reason = skip_reason(&descriptor, mode)
+                .expect("showDiagnosticErrors skips in static parser");
+            assert!(reason.contains("showDiagnosticErrors"));
+        }
     }
 
     #[test]
@@ -2429,9 +2629,11 @@ mod tests {
         let descriptor = parse(
             "[type]\nParser\n\n[grammar]\ngrammar T;\ns:'a';\n\n[start]\ns\n\n[input]\na\n\n[flags]\npredictionMode=SLL\n",
         );
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
-        assert!(skip_reason(&descriptor, true, true, false).is_none());
-        let reason = skip_reason(&descriptor, false, false, true)
+        assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticParserDfa).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticDfa).is_none());
+        let reason = skip_reason(&descriptor, SweepMode::StaticDfaOnly)
             .expect("predictionMode= skips in static-dfa-only");
         assert!(reason.contains("predictionMode="));
     }
@@ -2936,7 +3138,7 @@ mod tests {
             2,
             4,
             &run,
-            SweepMode::FullLl,
+            SweepMode::Adaptive,
             None,
             String::new(),
             String::new(),
@@ -2951,7 +3153,7 @@ mod tests {
             1,
             3,
             &run,
-            SweepMode::FullLl,
+            SweepMode::Adaptive,
             ok,
             "(top b)\n".to_owned(),
             String::new(),
@@ -2965,7 +3167,7 @@ mod tests {
             0,
             3,
             &run,
-            SweepMode::FullLl,
+            SweepMode::Adaptive,
             ok,
             "(top a)\n".to_owned(),
             "line 1:0 error\n".to_owned(),
@@ -2978,7 +3180,7 @@ mod tests {
             0,
             1,
             &run,
-            SweepMode::FullLl,
+            SweepMode::Adaptive,
             ok,
             "(top b)\n".to_owned(),
             String::new(),
@@ -2997,13 +3199,18 @@ mod tests {
             "[skip.static-parser-dfa]\nparser table exception\n\n",
             "[skip.static-dfa-only]\ngenerator rejects G4S190\n",
         ));
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
         assert_eq!(
-            skip_reason(&descriptor, false, true, false).as_deref(),
+            skip_reason(&descriptor, SweepMode::StaticParserDfa).as_deref(),
             Some("parser table exception")
         );
         assert_eq!(
-            skip_reason(&descriptor, false, false, true).as_deref(),
+            skip_reason(&descriptor, SweepMode::StaticDfa).as_deref(),
+            Some("parser table exception")
+        );
+        assert_eq!(
+            skip_reason(&descriptor, SweepMode::StaticDfaOnly).as_deref(),
             Some("generator rejects G4S190")
         );
 
@@ -3056,7 +3263,7 @@ mod tests {
 
         let run0 = &descriptor.runs[0];
         assert_eq!(
-            expected_baseline(run0, SweepMode::FullLl),
+            expected_baseline(run0, SweepMode::Adaptive),
             Some(("(s a)\n", "ll err\n"))
         );
         assert_eq!(
@@ -3271,7 +3478,7 @@ mod tests {
         let parsed = parse_descriptor("G".to_owned(), "FL".to_owned(), text, &ws).unwrap();
         let blessed = bless_descriptor_text(
             text,
-            SweepMode::FullLl,
+            SweepMode::Adaptive,
             &parsed.runs,
             &[("new\n".to_owned(), String::new())],
         )
@@ -3292,7 +3499,7 @@ mod tests {
         assert_eq!(
             bless_descriptor_text(
                 &blessed,
-                SweepMode::FullLl,
+                SweepMode::Adaptive,
                 &reparsed.runs,
                 &[("new\n".to_owned(), String::new())],
             )
@@ -3337,10 +3544,11 @@ mod tests {
         let descriptor = parse(
             "[type]\nParser\n\n[grammar]\ngrammar T;\ns:'a';\n\n[start]\ns\n\n[input]\na\n\n[flags]\ntraceATN\n",
         );
-        assert!(skip_reason(&descriptor, false, false, false).is_none());
-        assert!(skip_reason(&descriptor, true, false, false).is_none());
-        assert!(skip_reason(&descriptor, false, true, false).is_some());
-        assert!(skip_reason(&descriptor, false, false, true).is_some());
+        assert!(skip_reason(&descriptor, SweepMode::Adaptive).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticLexerDfa).is_none());
+        assert!(skip_reason(&descriptor, SweepMode::StaticParserDfa).is_some());
+        assert!(skip_reason(&descriptor, SweepMode::StaticDfa).is_some());
+        assert!(skip_reason(&descriptor, SweepMode::StaticDfaOnly).is_some());
     }
 
     #[test]
@@ -3353,22 +3561,141 @@ mod tests {
         .expect_err("--corpus and --no-corpus must conflict");
         assert!(conflict.contains("--no-corpus"));
 
-        let sdo = Args::parse_from([
+        let ParseOutcome::Run(default_args) = Args::parse_from(std::iter::empty::<String>())
+            .expect("empty args default to all three sweep modes")
+        else {
+            panic!("expected Run");
+        };
+        assert_eq!(default_args.modes, SweepMode::DEFAULT_ALL);
+        assert!(!default_args.quiet);
+
+        let ParseOutcome::Run(adaptive) =
+            Args::parse_from(["--adaptive".to_owned(), "-q".to_owned()]).expect("valid flags")
+        else {
+            panic!("expected Run");
+        };
+        assert_eq!(adaptive.modes, vec![SweepMode::Adaptive]);
+        assert!(adaptive.quiet);
+
+        let ParseOutcome::Run(subset) = Args::parse_from([
+            "--adaptive".to_owned(),
+            "--static-dfa-only".to_owned(),
+            "--quiet".to_owned(),
+        ])
+        .expect("valid flags") else {
+            panic!("expected Run");
+        };
+        assert_eq!(
+            subset.modes,
+            vec![SweepMode::Adaptive, SweepMode::StaticDfaOnly]
+        );
+        assert!(subset.quiet);
+
+        let ParseOutcome::Run(hybrid) = Args::parse_from([
+            "--static-lexer-dfa".to_owned(),
+            "--static-parser-dfa".to_owned(),
+        ])
+        .expect("valid flags") else {
+            panic!("expected Run");
+        };
+        assert_eq!(hybrid.modes, vec![SweepMode::StaticDfa]);
+        assert!(hybrid.modes[0].uses_static_lexer());
+        assert!(hybrid.modes[0].uses_static_parser());
+
+        let ParseOutcome::Run(sdo) = Args::parse_from([
             "--static-dfa-only".to_owned(),
             "--bless".to_owned(),
             "--no-corpus".to_owned(),
         ])
-        .expect("valid flags");
-        assert_eq!(sdo.sweep_mode(), SweepMode::StaticDfaOnly);
-        assert!(sdo.uses_static_lexer());
-        assert!(sdo.uses_static_parser());
+        .expect("valid flags") else {
+            panic!("expected Run");
+        };
+        assert_eq!(sdo.modes, vec![SweepMode::StaticDfaOnly]);
+        assert!(sdo.modes[0].uses_static_lexer());
+        assert!(sdo.modes[0].uses_static_parser());
         assert!(sdo.bless);
         assert!(sdo.corpus.is_none());
 
-        let sp = Args::parse_from(["--static-parser-dfa".to_owned()]).expect("valid flags");
-        assert_eq!(sp.sweep_mode(), SweepMode::StaticParserDfa);
-        assert!(!sp.uses_static_lexer());
-        assert!(sp.uses_static_parser());
+        let ParseOutcome::Run(sp) =
+            Args::parse_from(["--static-parser-dfa".to_owned()]).expect("valid flags")
+        else {
+            panic!("expected Run");
+        };
+        assert_eq!(sp.modes, vec![SweepMode::StaticParserDfa]);
+        assert!(!sp.modes[0].uses_static_lexer());
+        assert!(sp.modes[0].uses_static_parser());
+
+        let multi_bless = Args::parse_from(["--bless".to_owned()])
+            .expect_err("--bless without an explicit single mode must fail");
+        assert!(multi_bless.contains("single sweep mode"));
+        let explicit_multi_bless = Args::parse_from([
+            "--bless".to_owned(),
+            "--adaptive".to_owned(),
+            "--static-dfa-only".to_owned(),
+        ])
+        .expect_err("--bless with multiple explicit modes must fail");
+        assert!(explicit_multi_bless.contains("single sweep mode"));
+
+        assert!(matches!(
+            Args::parse_from(["--help".to_owned()]),
+            Ok(ParseOutcome::Help)
+        ));
+        assert!(matches!(
+            Args::parse_from(["-h".to_owned()]),
+            Ok(ParseOutcome::Help)
+        ));
+    }
+
+    #[test]
+    fn summary_formats_totals_and_by_mode_breakdown() {
+        let mut summary = Summary::new(&SweepMode::DEFAULT_ALL);
+        summary.modes[0].1.ran = 10;
+        summary.modes[0].1.passed = 10;
+        summary.modes[0].1.skipped = 1;
+        summary.modes[1].1.ran = 9;
+        summary.modes[1].1.passed = 9;
+        summary.modes[1].1.skipped = 2;
+        summary.modes[2].1.ran = 8;
+        summary.modes[2].1.passed = 7;
+        summary.modes[2].1.failed = 1;
+        summary.modes[2].1.skipped = 3;
+        assert_eq!(
+            summary.format_line(false),
+            "summary: 26 passed, 1 failed, 6 skipped, 27 run (adaptive: 10/10, static-dfa: 9/9, static-dfa-only: 7/8)"
+        );
+
+        let mut bless_summary = Summary::new(&[SweepMode::StaticDfaOnly]);
+        bless_summary.modes[0].1.ran = 5;
+        bless_summary.modes[0].1.passed = 3;
+        bless_summary.modes[0].1.blessed = 2;
+        assert_eq!(
+            bless_summary.format_line(true),
+            "summary: 3 passed, 2 blessed, 0 failed, 0 skipped, 5 run (static-dfa-only: 5/5)"
+        );
+    }
+
+    #[test]
+    fn usage_extracts_module_doc_cleanly() {
+        let text = usage();
+        assert!(text.starts_with("Runtime conformance test harness"));
+        assert!(!text.contains("//!"));
+        assert!(!text.contains("```"));
+        for flag in [
+            "--adaptive",
+            "--static-lexer-dfa",
+            "--static-parser-dfa",
+            "--static-dfa-only",
+            "-q, --quiet",
+            "--bless",
+            "--no-corpus",
+            "--wasm32-wasip1",
+        ] {
+            assert!(text.contains(flag), "usage missing {flag}");
+        }
+        assert_eq!(
+            extract_module_doc("// spdx\n\n//! Line one\n//!\n//! Line two\n\n//! Ignored later\n"),
+            "Line one\n\nLine two"
+        );
     }
 
     #[test]
