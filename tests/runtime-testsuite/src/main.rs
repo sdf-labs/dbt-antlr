@@ -15,9 +15,11 @@ use std::time::{Duration, Instant};
 
 mod custom_descriptors;
 
-/// Vendored case tree (`<Group>/<Name>.txt`) inside the testsuite package.
-const VENDORED_CORPUS: &str = "tests/runtime-testsuite/corpus";
+/// Test case tree, organized as (`<Group>/<Name>.txt`).
 const CASES_DIR: &str = "tests/runtime-testsuite/cases";
+/// Test cases originally seeded from upstream Antlr, kept separate for
+/// historical reference.
+const VENDORED_CORPUS: &str = "tests/runtime-testsuite/corpus";
 const RUNTIME_PACKAGE: &str = "dbt-antlr-runtime";
 /// Cargo target name of the runtime lib: hyphens of [`RUNTIME_PACKAGE`] become
 /// underscores, and the build messages report targets, not packages.
@@ -335,14 +337,7 @@ fn prebuild_generator(args: &Args) -> io::Result<PathBuf> {
 /// cargo's JSON artifact messages, honoring any `CARGO_TARGET_DIR`
 /// redirection.
 ///
-/// Both sweep modes use this same build: neither static walker is
-/// feature-gated, so generated `--static-lexer-dfa`/`--static-parser-dfa` code
-/// compiles against the plain runtime rlib (the lexer side:
-/// `static_lexer_dfa`, `LexerATNSimulator::set_static_tables`,
-/// `LexerATNSimulatorManager::new_static_lexer`; the parser side:
-/// `dfa::static_parser_dfa` and `BaseParser::dfa_predict`). The
-/// generation-time builders behind `static-dfa-build` live inside the
-/// generator binary, not in the rlib the cases link.
+/// This same build can be shared by different sweep modes.
 fn prebuild_runtime(args: &Args) -> io::Result<RuntimeArtifact> {
     let mut command = Command::new("cargo");
     command
@@ -1026,9 +1021,15 @@ fn parse_descriptor(
                 }
                 let rel = Path::new(&rel_path);
                 if rel.is_absolute()
-                    || rel
-                        .components()
-                        .any(|component| matches!(component, std::path::Component::ParentDir))
+                    || rel.has_root()
+                    || rel.components().any(|component| {
+                        matches!(
+                            component,
+                            std::path::Component::Prefix(_)
+                                | std::path::Component::RootDir
+                                | std::path::Component::ParentDir
+                        )
+                    })
                 {
                     return Err(invalid_data(
                         "[grammarFile] path must be workspace-relative",
