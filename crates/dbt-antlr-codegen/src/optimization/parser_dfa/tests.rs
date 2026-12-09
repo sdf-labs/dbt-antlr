@@ -1988,6 +1988,50 @@ fn minimized_tables_count_shared_descent_group_accepts() {
     );
 }
 
+#[test]
+fn minimized_tables_carry_loop_frontier_and_obligation_guards() {
+    let (_, frontier_tables) = build_tables(&grammars_dir().join("parser/LoopFrontier.g4"));
+    let frontier = load_image(&frontier_tables.words());
+    let guarded = frontier
+        .tables()
+        .iter()
+        .filter(|table| table.has_guards())
+        .count();
+    assert_eq!(
+        guarded, 3,
+        "the three operator precedence classes of LoopFrontier carry guards"
+    );
+
+    let (_, obligation_tables) = build_tables(&grammars_dir().join("parser/LoopObligation.g4"));
+    let obligation = load_image(&obligation_tables.words());
+    let guarded: Vec<_> = obligation
+        .tables()
+        .iter()
+        .filter(|table| table.has_guards())
+        .collect();
+    assert_eq!(
+        guarded.len(),
+        2,
+        "both hybrid precedence classes of LoopObligation carry guards"
+    );
+    for table in guarded {
+        let groups = table.num_guard_groups() as u32;
+        assert_eq!(groups, 2);
+        let trips = |state| {
+            (0..groups)
+                .filter(|&group| table.guard_step(group, state) == Some(true))
+                .count()
+        };
+        assert_eq!(trips(9), 1);
+        assert_eq!(trips(15), 1);
+        for group in 0..groups {
+            assert_eq!(table.guard_step(group, 40), None);
+            assert_eq!(table.guard_step(group, 22), Some(false));
+            assert_eq!(table.guard_step(group, 31), Some(false));
+        }
+    }
+}
+
 /// The build attempts of one decision, in order.
 fn attempts_of(results: &[DecisionOutcome], decision: usize) -> Vec<AttemptKind> {
     results[decision]

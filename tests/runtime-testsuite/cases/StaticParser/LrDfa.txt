@@ -1,0 +1,243 @@
+[notes]
+LrDfa.g4 precedence dispatch: left/right associativity, prefix/postfix, index suppression, ternary, and error recovery.
+--static-dfa-only: error inputs report different recovery messages because err_handler.sync is omitted.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LrDfa.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+1+2*3
+
+[output]
+(s (e (e 1) + (e (e 2) * (e 3))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e 1) + (e (e 2) * (e 3))) <EOF>)
+
+[input]
+1*2+3
+
+[output]
+(s (e (e (e 1) * (e 2)) + (e 3)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e 1) * (e 2)) + (e 3)) <EOF>)
+
+[input]
+1+2+3
+
+[output]
+(s (e (e (e 1) + (e 2)) + (e 3)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e 1) + (e 2)) + (e 3)) <EOF>)
+
+[input]
+1-2-3
+
+[output]
+(s (e (e (e 1) - (e 2)) - (e 3)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e 1) - (e 2)) - (e 3)) <EOF>)
+
+[input]
+2^3^4
+
+[output]
+(s (e (e 2) ^ (e (e 3) ^ (e 4))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e 2) ^ (e (e 3) ^ (e 4))) <EOF>)
+
+[input]
+2^3*4
+
+[output]
+(s (e (e (e 2) ^ (e 3)) * (e 4)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e 2) ^ (e 3)) * (e 4)) <EOF>)
+
+[input]
+-1+2
+
+[output]
+(s (e (e - (e 1)) + (e 2)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e - (e 1)) + (e 2)) <EOF>)
+
+[input]
+2^-3
+
+[output]
+(s (e (e 2) ^ (e - (e 3))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e 2) ^ (e - (e 3))) <EOF>)
+
+[input]
+1+2!
+
+[output]
+(s (e (e 1) + (e (e 2) !)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e 1) + (e (e 2) !)) <EOF>)
+
+[input]
+-a!
+
+[output]
+(s (e - (e (e a) !)) <EOF>)
+
+[output.static-dfa-only]
+(s (e - (e (e a) !)) <EOF>)
+
+[input]
+a[1]
+
+[output]
+(s (e (e a) [ (e 1) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e a) [ (e 1) ]) <EOF>)
+
+[input]
+a[1][2]
+
+[output]
+(s (e (e (e a) [ (e 1) ]) [ (e 2) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e a) [ (e 1) ]) [ (e 2) ]) <EOF>)
+
+[input]
+a[b?c:d]
+
+[output]
+(s (e (e a) [ (e (e b) ? (e c) : (e d)) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e a) [ (e (e b) ? (e c) : (e d)) ]) <EOF>)
+
+[input]
+a[1+2]*3
+
+[output]
+(s (e (e (e a) [ (e (e 1) + (e 2)) ]) * (e 3)) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e a) [ (e (e 1) + (e 2)) ]) * (e 3)) <EOF>)
+
+[input]
+a?b:c?d:e
+
+[output]
+(s (e (e a) ? (e b) : (e (e c) ? (e d) : (e e))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e a) ? (e b) : (e (e c) ? (e d) : (e e))) <EOF>)
+
+[input]
+1+a?b:c+2
+
+[output]
+(s (e (e (e 1) + (e a)) ? (e b) : (e (e c) + (e 2))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e 1) + (e a)) ? (e b) : (e (e c) + (e 2))) <EOF>)
+
+[input]
+1*-2^a[3]!+b?c[1]:-d
+
+[output]
+(s (e (e (e (e 1) * (e (e - (e 2)) ^ (e (e (e a) [ (e 3) ]) !))) + (e b)) ? (e (e c) [ (e 1) ]) : (e - (e d))) <EOF>)
+
+[output.static-dfa-only]
+(s (e (e (e (e 1) * (e (e - (e 2)) ^ (e (e (e a) [ (e 3) ]) !))) + (e b)) ? (e (e c) [ (e 1) ]) : (e - (e d))) <EOF>)
+
+[input]
+1+
+
+[output]
+(s (e (e 1) + e) <EOF>)
+
+[errors]
+line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
+
+[output.static-dfa-only]
+(s (e (e 1) + e) <EOF>)
+
+[errors.static-dfa-only]
+line 1:2 no viable alternative at input '<EOF>'
+
+[input]
+a[
+
+[output]
+(s (e (e a) [ e <missing ']'>) <EOF>)
+
+[errors]
+line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
+
+[output.static-dfa-only]
+(s (e (e a) [ e <missing ']'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:2 no viable alternative at input '<EOF>'
+
+[input]
+?a
+
+[output]
+(s (e ? a) <EOF>)
+
+[errors]
+line 1:0 extraneous input '?' expecting {'-', ID, INT}
+
+[output.static-dfa-only]
+(s (e ? a) <EOF>)
+
+[errors.static-dfa-only]
+line 1:0 no viable alternative at input '?'
+
+[input]
+
+
+[output]
+(s e <EOF>)
+
+[errors]
+line 1:0 mismatched input '<EOF>' expecting {'-', ID, INT}
+
+[output.static-dfa-only]
+(s e <EOF>)
+
+[errors.static-dfa-only]
+line 1:0 no viable alternative at input '<EOF>'
+
+[input]
+1]2
+
+[output]
+(s (e 1) ] 2)
+
+[errors]
+line 1:1 mismatched input ']' expecting {<EOF>, '[', '!', '-', '^', '*', '/', '+', '?'}
+
+[output.static-dfa-only]
+(s (e 1) ] 2)
+
+[errors.static-dfa-only]
+line 1:1 mismatched input ']' expecting <EOF>

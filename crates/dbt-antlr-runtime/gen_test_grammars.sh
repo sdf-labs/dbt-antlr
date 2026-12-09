@@ -76,65 +76,21 @@ for i in "${!STATIC_GRAMMARS[@]}"; do
     mv "$STATIC_TMP/${lexer}.rs" "$SCRIPT_DIR/tests/gen/${lexer}_static.rs"
 done
 
-# `--static-parser-dfa` parser witnesses. StaticDFA and LrDfa are generated
-# directly with `--static-parser-dfa`; FuzzExpr is generated both adaptive and
-# with `--static-parser-dfa` (`fuzzexprparser_static.rs`) for differential
-# fuzzing.
-for grammar in "parser/StaticDFA" "parser/LrDfa"; do
-    echo "Generating: $grammar (--static-parser-dfa)"
-    "$GEN_BIN" -no-listener --static-parser-dfa -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/${grammar}.g4"
-done
-
+# `--static-parser-dfa` differential fuzzing witness: FuzzExpr is generated
+# both adaptive and with `--static-parser-dfa` (`fuzzexprparser_static.rs`).
 echo "Generating: parser/FuzzExpr"
 "$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/FuzzExpr.g4"
 echo "Generating: fuzzexprparser_static"
 "$GEN_BIN" -no-listener --static-parser-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/FuzzExpr.g4"
 mv "$STATIC_TMP/fuzzexprparser.rs" "$SCRIPT_DIR/tests/gen/fuzzexprparser_static.rs"
 
-# The guarded-take witness is generated both ways: its static table carries
-# stack-guarded takes, so the differential test parses the same corpus with the
-# adaptive twin.
+# Adaptive GuardExpr parser for the shared-descent protocol unit tests
+# (tests/shared_descent.rs).
 echo "Generating: parser/GuardExpr"
 "$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/GuardExpr.g4"
-echo "Generating: guardexprparser_static"
-"$GEN_BIN" -no-listener --static-parser-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/GuardExpr.g4"
-mv "$STATIC_TMP/guardexprparser.rs" "$SCRIPT_DIR/tests/gen/guardexprparser_static.rs"
 
-# The `--static-dfa-only` twin of the guarded-take witness: its guarded states
-# keep the stack guard and skip where the guard defers, so the differential test
-# parses the same corpus without adaptive_predict.
-echo "Generating: guardexprparser_static_only"
-"$GEN_BIN" -no-listener --static-dfa-only -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/GuardExpr.g4"
-mv "$STATIC_TMP/guardexprparser.rs" "$SCRIPT_DIR/tests/gen/guardexprparser_static_only.rs"
-
-# The inline-alias witness of guarded iterates, generated three ways: the
-# adaptive parser is the oracle of the `--static-parser-dfa` and
-# `--static-dfa-only` twins.
-echo "Generating: parser/InlineAlias"
-"$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/InlineAlias.g4"
-echo "Generating: inlinealiasparser_static"
-"$GEN_BIN" -no-listener --static-parser-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/InlineAlias.g4"
-mv "$STATIC_TMP/inlinealiasparser.rs" "$SCRIPT_DIR/tests/gen/inlinealiasparser_static.rs"
-echo "Generating: inlinealiasparser_static_only"
-"$GEN_BIN" -no-listener --static-dfa-only -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/InlineAlias.g4"
-mv "$STATIC_TMP/inlinealiasparser.rs" "$SCRIPT_DIR/tests/gen/inlinealiasparser_static_only.rs"
-
-# The merged-root witness of issue #81: a rooted and an unrooted lineage meet
-# at the same (state, alt) of the `e` loop. Generated three ways, so the
-# adaptive parser is the oracle of both static twins.
-echo "Generating: parser/Repro4TwoCastWithWrap"
-"$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/Repro4TwoCastWithWrap.g4"
-echo "Generating: repro4twocastwithwrapparser_static"
-"$GEN_BIN" -no-listener --static-parser-dfa -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/Repro4TwoCastWithWrap.g4"
-mv "$STATIC_TMP/repro4twocastwithwrapparser.rs" "$SCRIPT_DIR/tests/gen/repro4twocastwithwrapparser_static.rs"
-echo "Generating: repro4twocastwithwrapparser_static_only"
-"$GEN_BIN" -no-listener --static-dfa-only -o "$STATIC_TMP" "$SCRIPT_DIR/grammars/parser/Repro4TwoCastWithWrap.g4"
-mv "$STATIC_TMP/repro4twocastwithwrapparser.rs" "$SCRIPT_DIR/tests/gen/repro4twocastwithwrapparser_static_only.rs"
-
-
-# The ownership, guarded-iterate, widening, and entry-context witnesses are
-# generated both ways.
-for grammar in "BetweenExpr" "LoopFrontier" "LoopObligation" "LoopSibling" "PostfixSibling"; do
+# Exhaustive short-sentence differential witnesses (tests/sibling_invocations.rs).
+for grammar in "LoopSibling" "PostfixSibling"; do
     lower="$(echo "$grammar" | tr '[:upper:]' '[:lower:]')"
     echo "Generating: parser/$grammar"
     "$GEN_BIN" -no-listener -o "$SCRIPT_DIR/tests/gen" "$SCRIPT_DIR/grammars/parser/$grammar.g4"

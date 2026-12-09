@@ -1,0 +1,77 @@
+[notes]
+Repro4TwoCastWithWrap.g4 (issue #81): merged rooted and unrooted lineages preserve CAST/CAST2 caller roots in both --static-parser-dfa and --static-dfa-only.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/Repro4TwoCastWithWrap.g4
+
+[start]
+stmt
+
+[flags]
+printTree
+
+[input]
+CAST ( a * b + y AS t u )
+
+[output]
+(stmt CAST ( (e (e (e a) * (e b)) + (sub y)) AS t u ) <EOF>)
+
+[output.static-dfa-only]
+(stmt CAST ( (e (e (e a) * (e b)) + (sub y)) AS t u ) <EOF>)
+
+[input]
+CAST2 ( a * b + y AS t u )
+
+[output]
+(stmt CAST2 ( (e (e (e a) * (e b)) + (sub y)) AS t u ) <EOF>)
+
+[output.static-dfa-only]
+(stmt CAST2 ( (e (e (e a) * (e b)) + (sub y)) AS t u ) <EOF>)
+
+[input]
+CAST ( a * b + ( y ) AS t u )
+
+[output]
+(stmt CAST ( (e (e (e a) * (e b)) + (sub ( (sub y) ))) AS t u ) <EOF>)
+
+[output.static-dfa-only]
+(stmt CAST ( (e (e (e a) * (e b)) + (sub ( (sub y) ))) AS t u ) <EOF>)
+
+[input]
+CAST2 ( a * b + ( y ) AS t u )
+
+[output]
+(stmt CAST2 ( (e (e (e a) * (e b)) + (sub ( (sub y) ))) AS t u ) <EOF>)
+
+[output.static-dfa-only]
+(stmt CAST2 ( (e (e (e a) * (e b)) + (sub ( (sub y) ))) AS t u ) <EOF>)
+
+[input]
+CAST ( a * b + y AS t u ONLY_HIGH AS v w )
+
+[output]
+(stmt CAST ( (e (e a) * (e (e b) + (sub y) AS t u ONLY_HIGH)) AS v w ) <EOF>)
+
+[output.static-dfa-only]
+(stmt CAST ( (e (e a) * (e (e b) + (sub y) AS t u ONLY_HIGH)) AS v w ) <EOF>)
+
+[input]
+WRAP a * b + y !
+
+[output]
+(stmt WRAP (e (e a) * (e b)) + (sub y) ! <EOF>)
+
+[output.static-dfa-only]
+(stmt WRAP (e (e a) * (e b)) + (sub y) ! <EOF>)
+
+[input]
+a * b + y
+
+[output]
+(stmt (e (e (e a) * (e b)) + (sub y)) <EOF>)
+
+[output.static-dfa-only]
+(stmt (e (e (e a) * (e b)) + (sub y)) <EOF>)

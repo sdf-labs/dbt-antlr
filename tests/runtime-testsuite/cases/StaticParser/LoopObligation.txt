@@ -1,0 +1,246 @@
+[notes]
+LoopObligation.g4: guarded-iterate obligation discharge across `prior`, `trim`, `p + p` guard_pass, and sealed `[ ID : p ]` slice bounds.
+--static-dfa-only: guarded '.' exits statically when prior/trim is on the stack without full-LL fallback (G4S192).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LoopObligation.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+a . b
+
+[output]
+(s (p (p a) . b) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) . b) <EOF>)
+
+[input]
+a . b . c
+
+[output]
+(s (p (p (p a) . b) . c) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p (p a) . b) . c) <EOF>)
+
+[input]
+a . b + c
+
+[output]
+(s (p (p (p a) . b) + (p c)) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p (p a) . b) + (p c)) <EOF>)
+
+[input]
+a + b . c
+
+[output]
+(s (p (p a) + (p (p b) . c)) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) + (p (p b) . c)) <EOF>)
+
+[input]
+prior a . b
+
+[output]
+(s (p prior (p a) . b) <EOF>)
+
+[output.static-dfa-only]
+(s (p prior (p a) . b) <EOF>)
+
+[input]
+prior a . b + c
+
+[output]
+(s (p (p prior (p a) . b) + (p c)) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p prior (p a) . b) + (p c)) <EOF>)
+
+[input]
+prior a . b . c
+
+[output]
+(s (p prior (p (p a) . b) . c) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p prior (p a) . b) . c) <EOF>)
+
+[input]
+trim ( a . b c )
+
+[output]
+(s (p trim ( (p (p a) . b) (p c) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p a) (p . b c) )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 no viable alternative at input '.'
+
+[input]
+trim ( a + b . c d )
+
+[output]
+(s (p trim ( (p (p a) + (p (p b) . c)) (p d) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p (p a) + (p b)) (p . c d) )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:13 no viable alternative at input '.'
+
+[input]
+prior a [ x : b . c ] . d
+
+[output]
+(s (p prior (p (p a) [ x : (p (p b) . c) ]) . d) <EOF>)
+
+[output.static-dfa-only]
+(s (p prior (p (p a) [ x : (p (p b) . c) ]) . d) <EOF>)
+
+[input]
+trim ( a [ x : b . c ] d )
+
+[output]
+(s (p trim ( (p (p a) [ x : (p (p b) . c) ]) (p d) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p (p a) [ x : (p (p b) . c) ]) (p d) )) <EOF>)
+
+[input]
+a [ x : y ]
+
+[output]
+(s (p (p a) [ x : (p y) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) [ x : (p y) ]) <EOF>)
+
+[input]
+a [ x : y ] [ z : w ]
+
+[output]
+(s (p (p (p a) [ x : (p y) ]) [ z : (p w) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p (p a) [ x : (p y) ]) [ z : (p w) ]) <EOF>)
+
+[input]
+a [ x : [ y : z ] ]
+
+[output]
+(s (p (p a) [ x : (p [ y : (p z) ]) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) [ x : (p [ y : (p z) ]) ]) <EOF>)
+
+[input]
+a [ x : prior b . c ]
+
+[output]
+(s (p (p a) [ x : (p prior (p b) . c) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) [ x : (p prior (p b) . c) ]) <EOF>)
+
+[input]
+a [ x : trim ( b c ) ]
+
+[output]
+(s (p (p a) [ x : (p trim ( (p b) (p c) )) ]) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) [ x : (p trim ( (p b) (p c) )) ]) <EOF>)
+
+[input]
+a + b [ x : y ]
+
+[output]
+(s (p (p a) + (p (p b) [ x : (p y) ])) <EOF>)
+
+[output.static-dfa-only]
+(s (p (p a) + (p (p b) [ x : (p y) ])) <EOF>)
+
+[input]
+prior a [ x : y ] . b
+
+[output]
+(s (p prior (p (p a) [ x : (p y) ]) . b) <EOF>)
+
+[output.static-dfa-only]
+(s (p prior (p (p a) [ x : (p y) ]) . b) <EOF>)
+
+[input]
+trim ( a [ x : y ] )
+
+[output]
+(s (p trim ( (p a) (p [ x : (p y) ]) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p a) (p [ x : (p y) ]) )) <EOF>)
+
+[input]
+trim ( a [ x : [ y : z ] ] )
+
+[output]
+(s (p trim ( (p a) (p [ x : (p [ y : (p z) ]) ]) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p a) (p [ x : (p [ y : (p z) ]) ]) )) <EOF>)
+
+[input]
+trim ( a [ x : prior b . c ] )
+
+[output]
+(s (p trim ( (p a) (p [ x : (p prior (p b) . c) ]) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p a) (p [ x : (p prior (p b) . c) ]) )) <EOF>)
+
+[input]
+trim ( a [ x : trim ( b c ) ] )
+
+[output]
+(s (p trim ( (p a) (p [ x : (p trim ( (p b) (p c) )) ]) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p a) (p [ x : (p trim ( (p b) (p c) )) ]) )) <EOF>)
+
+[input]
+trim ( a + b [ x : y ] )
+
+[output]
+(s (p trim ( (p (p a) + (p b)) (p [ x : (p y) ]) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p (p a) + (p b)) (p [ x : (p y) ]) )) <EOF>)
+
+[input]
+trim ( a [ x : b [ y : z ] ] c )
+
+[output]
+(s (p trim ( (p (p a) [ x : (p (p b) [ y : (p z) ]) ]) (p c) )) <EOF>)
+
+[output.static-dfa-only]
+(s (p trim ( (p (p a) [ x : (p (p b) [ y : (p z) ]) ]) (p c) )) <EOF>)
+
+[input]
+prior a [ x : b [ y : z ] ] . c
+
+[output]
+(s (p prior (p (p a) [ x : (p (p b) [ y : (p z) ]) ]) . c) <EOF>)
+
+[output.static-dfa-only]
+(s (p prior (p (p a) [ x : (p (p b) [ y : (p z) ]) ]) . c) <EOF>)

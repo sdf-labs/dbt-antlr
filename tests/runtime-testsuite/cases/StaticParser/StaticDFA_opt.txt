@@ -1,0 +1,32 @@
+[notes]
+StaticDFA.g4 `opt` rule: non-LL(1) optional block (k=2).
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/StaticDFA.g4
+
+[start]
+opt
+
+[flags]
+printTree
+
+[input]
+a c
+
+[output]
+(opt a c)
+
+[output.static-dfa-only]
+(opt a c)
+
+[input]
+a b a c
+
+[output]
+(opt a b a c)
+
+[output.static-dfa-only]
+(opt a b a c)

@@ -978,6 +978,55 @@ fn fully_static_parser_never_defers() {
 }
 
 #[test]
+fn lr_dfa_parser_defers_only_from_its_tables() {
+    let output = emit_grammar("parser/LrDfa.g4", |options| {
+        options.static_parser_dfa(true);
+    });
+    let parser = lexer_content(&output, "lrdfaparser.rs");
+    assert_eq!(
+        parser.matches("adaptive_predict(").count(),
+        parser.matches("if _sdp == INVALID_ALT").count(),
+        "LrDfa.g4 must generate no bare adaptive_predict call sites"
+    );
+}
+
+#[test]
+fn guard_expr_static_dfa_only_parser_never_calls_adaptive_predict() {
+    let output = emit_static_only(&grammars_dir().join("parser/GuardExpr.g4"), false)
+        .expect("emission succeeds");
+    let parser = lexer_content(&output, "guardexprparser.rs");
+    assert!(parser.contains("dfa_predict("), "expected table prediction");
+    assert_eq!(parser.matches("adaptive_predict(").count(), 0);
+    assert_eq!(parser.matches("err_handler.sync(").count(), 0);
+}
+
+#[test]
+fn inline_alias_static_dfa_only_and_hybrid_emission() {
+    let static_only = emit_static_only(&grammars_dir().join("parser/InlineAlias.g4"), false)
+        .expect("emission succeeds");
+    let static_only_parser = lexer_content(&static_only, "inlinealiasparser.rs");
+    assert!(
+        static_only_parser.contains("dfa_predict("),
+        "expected table prediction"
+    );
+    assert_eq!(static_only_parser.matches("adaptive_predict(").count(), 0);
+    assert_eq!(static_only_parser.matches("err_handler.sync(").count(), 0);
+
+    let hybrid = emit_grammar("parser/InlineAlias.g4", |options| {
+        options.static_parser_dfa(true);
+    });
+    let hybrid_parser = lexer_content(&hybrid, "inlinealiasparser.rs");
+    assert!(
+        hybrid_parser.contains("dfa_predict("),
+        "expected table prediction"
+    );
+    assert!(
+        hybrid_parser.contains("adaptive_predict("),
+        "expected the fallback"
+    );
+}
+
+#[test]
 fn static_parser_dfa_embeds_the_sdfa_section() {
     // The `SDFA` magic (`0x5344_4641`) as the decimal word the generated
     // `_STATIC_PARSER_TABLE_WORDS` array starts with.

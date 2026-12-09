@@ -1,0 +1,279 @@
+[notes]
+LoopFrontier.g4: guarded iterates for conflict states (`set 1 || 2`) and budget-frontier states (`SUBSTRING ( 1 - ( 2 ) )`).
+--static-dfa-only: guarded/conflict escape states in expr and operand (G4S192) exit or guess statically without full-LL fallback.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/LoopFrontier.g4
+
+[start]
+start
+
+[flags]
+printTree
+
+[input]
+1
+
+[output]
+(start (expr (operand 1)) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) <EOF>)
+
+[input]
+1 + 2
+
+[output]
+(start (expr (expr (operand 1)) + (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr + (expr (operand 2))) <EOF>)
+
+[input]
+1 + 2 * 3
+
+[output]
+(start (expr (expr (operand 1)) + (expr (expr (operand 2)) * (expr (operand 3)))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr (expr + (expr (operand 2))) * (expr (operand 3))) <EOF>)
+
+[input]
+( 1 + 2 ) * 3
+
+[output]
+(start (expr (expr (operand ( (expr (expr (operand 1)) + (expr (operand 2))) ))) * (expr (operand 3))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand ( (expr (expr (operand 1)) + (expr (operand 2))) ))) * (expr (operand 3))) <EOF>)
+
+[input]
+- 1 + 2
+
+[output]
+(start (expr (expr - (expr (operand 1))) + (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr - (expr (operand 1))) (expr + (expr (operand 2))) <EOF>)
+
+[input]
+1 || 2
+
+[output]
+(start (expr (expr (operand 1)) || (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand 1)) || (expr (operand 2))) <EOF>)
+
+[input]
+1 << 2
+
+[output]
+(start (expr (expr (operand 1)) << (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand 1)) << (expr (operand 2))) <EOF>)
+
+[input]
+1 + 2 || 3 << 4
+
+[output]
+(start (expr (expr (expr (expr (operand 1)) + (expr (operand 2))) || (expr (operand 3))) << (expr (operand 4))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr (expr (expr + (expr (operand 2))) || (expr (operand 3))) << (expr (operand 4))) <EOF>)
+
+[input]
+1 || 2 + 3
+
+[output]
+(start (expr (expr (operand 1)) || (expr (expr (operand 2)) + (expr (operand 3)))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand 1)) || (expr (operand 2))) (expr + (expr (operand 3))) <EOF>)
+
+[input]
+CAST ( 1 AS int ) + 2
+
+[output]
+(start (expr (expr (operand CAST ( (expr (operand 1)) AS (type_ int) ))) + (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand CAST ( (expr (operand 1)) AS (type_ int) ))) (expr + (expr (operand 2))) <EOF>)
+
+[input]
+EXTRACT ( x FROM 1 ) * 2
+
+[output]
+(start (expr (expr (operand EXTRACT ( x FROM (expr (operand 1)) ))) * (expr (operand 2))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (operand EXTRACT ( x FROM (expr (operand 1)) ))) * (expr (operand 2))) <EOF>)
+
+[input]
+CASE WHEN 1 THEN 2 ELSE 3 END + 4
+
+[output]
+(start (expr (expr (operand CASE (whenClause WHEN (expr (operand 1)) THEN (expr (operand 2))) ELSE (expr (operand 3)) END)) + (expr (operand 4))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand CASE (whenClause WHEN (expr (operand 1)) THEN (expr (operand 2))) ELSE (expr (operand 3)) END)) (expr + (expr (operand 4))) <EOF>)
+
+[input]
+1 + ( 2 )
+
+[output]
+(start (expr (expr (operand 1)) + (expr (operand ( (expr (operand 2)) )))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr + (expr (operand ( (expr (operand 2)) )))) <EOF>)
+
+[input]
+row ( 1 , 2 )
+
+[output]
+(start (expr (operand row ( (expr (operand 1)) , (expr (operand 2)) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand row)) (expr (operand ( (expr (operand 1)) ,)) (expr (operand 2)) ) <EOF>)
+
+[errors.static-dfa-only]
+line 1:8 mismatched input ',' expecting ')'
+line 1:12 extraneous input ')' expecting <EOF>
+
+[input]
+1 + 2 + 3 + 4
+
+[output]
+(start (expr (expr (expr (expr (operand 1)) + (expr (operand 2))) + (expr (operand 3))) + (expr (operand 4))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr + (expr (operand 2))) (expr + (expr (operand 3))) (expr + (expr (operand 4))) <EOF>)
+
+[input]
+1 * 2 * 3
+
+[output]
+(start (expr (expr (expr (operand 1)) * (expr (operand 2))) * (expr (operand 3))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (expr (operand 1)) * (expr (operand 2))) * (expr (operand 3))) <EOF>)
+
+[input]
+1 << 2 << 3
+
+[output]
+(start (expr (expr (expr (operand 1)) << (expr (operand 2))) << (expr (operand 3))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (expr (operand 1)) << (expr (operand 2))) << (expr (operand 3))) <EOF>)
+
+[input]
+1 || 2 || 3
+
+[output]
+(start (expr (expr (expr (operand 1)) || (expr (operand 2))) || (expr (operand 3))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (expr (expr (operand 1)) || (expr (operand 2))) || (expr (operand 3))) <EOF>)
+
+[input]
+set 1 || 2
+
+[output]
+(start set (expr (operand 1)) || 2 <EOF>)
+
+[output.static-dfa-only]
+(start set (expr (operand 1)) || 2 <EOF>)
+
+[input]
+set 1 + 2 || 3
+
+[output]
+(start set (expr (expr (operand 1)) + (expr (operand 2))) || 3 <EOF>)
+
+[output.static-dfa-only]
+(start set (expr (expr (operand 1)) + (expr (operand 2))) || 3 <EOF>)
+
+[input]
+set ( 1 || 2 ) || 3
+
+[output]
+(start set (expr (operand ( (expr (expr (operand 1)) || (expr (operand 2))) ))) || 3 <EOF>)
+
+[output.static-dfa-only]
+(start set (expr (operand ( (expr (expr (operand 1)) || (expr (operand 2))) ))) || 3 <EOF>)
+
+[input]
+SUBSTRING ( 1 - 2 )
+
+[output]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand 2))) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand 2))) ))) <EOF>)
+
+[input]
+SUBSTRING ( 1 - ( 2 ) )
+
+[output]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand ( (expr (operand 2)) )))) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand ( (expr (operand 2)) )))) ))) <EOF>)
+
+[input]
+SUBSTRING ( 1 - - 2 )
+
+[output]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr - (expr (operand 2)))) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr - (expr (operand 2)))) ))) <EOF>)
+
+[input]
+SUBSTRING ( 1 - 2 FROM 3 )
+
+[output]
+(start (expr (operand SUBSTRING ( (expr (expr (operand 1)) - (expr (operand 2))) FROM (expr (operand 3)) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand 2))) FROM)) (expr (operand 3)) ) <EOF>)
+
+[errors.static-dfa-only]
+line 1:18 mismatched input 'FROM' expecting ')'
+line 1:25 extraneous input ')' expecting <EOF>
+
+[input]
+SUBSTRING ( 1 - ( 2 ) FROM 3 )
+
+[output]
+(start (expr (operand SUBSTRING ( (expr (expr (operand 1)) - (expr (operand ( (expr (operand 2)) )))) FROM (expr (operand 3)) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand ( (expr (operand 2)) )))) FROM)) (expr (operand 3)) ) <EOF>)
+
+[errors.static-dfa-only]
+line 1:22 mismatched input 'FROM' expecting ')'
+line 1:29 extraneous input ')' expecting <EOF>
+
+[input]
+( 1 - ( 2 ) )
+
+[output]
+(start (expr (operand ( (expr (expr (operand 1)) - (expr (operand ( (expr (operand 2)) )))) ))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand ( (expr (expr (operand 1)) - (expr (operand ( (expr (operand 2)) )))) ))) <EOF>)
+
+[input]
+1 - - 2
+
+[output]
+(start (expr (expr (operand 1)) - (expr - (expr (operand 2)))) <EOF>)
+
+[output.static-dfa-only]
+(start (expr (operand 1)) (expr - (expr - (expr (operand 2)))) <EOF>)

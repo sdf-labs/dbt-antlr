@@ -1,0 +1,318 @@
+[notes]
+BetweenExpr.g4: BETWEEN ... AND ... collision with boolean AND and lambda bodies.
+--static-dfa-only: guarded AND inside BETWEEN exits the lambda body statically (G4S192), and invalid input omits err_handler.sync.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/BetweenExpr.g4
+
+[start]
+s
+
+[flags]
+printTree
+
+[input]
+a BETWEEN 1 AND 2
+
+[output]
+(s (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[input]
+a BETWEEN 1 + 1 AND 2 * 3
+
+[output]
+(s (b (v (atom a)) (pred BETWEEN (v (v (atom 1)) + (v (atom 1))) AND (v (v (atom 2)) * (v (atom 3))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom a)) (pred BETWEEN (v (v (atom 1)) + (v (atom 1))) AND (v (v (atom 2)) * (v (atom 3))))) <EOF>)
+
+[input]
+a BETWEEN 1 AND 2 AND b
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)))) <EOF>)
+
+[input]
+a BETWEEN 1 AND 2 AND b AND c
+
+[output]
+(s (b (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)))) AND (b (v (atom c)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)))) AND (b (v (atom c)))) <EOF>)
+
+[input]
+a AND b BETWEEN 1 AND 2
+
+[output]
+(s (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[input]
+a = 1 AND b BETWEEN 2 AND 3
+
+[output]
+(s (b (b (v (atom a)) (pred = (v (atom 1)))) AND (b (v (atom b)) (pred BETWEEN (v (atom 2)) AND (v (atom 3))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred = (v (atom 1)))) AND (b (v (atom b)) (pred BETWEEN (v (atom 2)) AND (v (atom 3))))) <EOF>)
+
+[input]
+a BETWEEN 1 AND 2 AND b BETWEEN 3 AND 4
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)) (pred BETWEEN (v (atom 3)) AND (v (atom 4))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)) (pred BETWEEN (v (atom 3)) AND (v (atom 4))))) <EOF>)
+
+[input]
+a BETWEEN 1 AND 2 OR b BETWEEN 3 AND 4 AND c
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) OR (b (b (v (atom b)) (pred BETWEEN (v (atom 3)) AND (v (atom 4)))) AND (b (v (atom c))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) OR (b (b (v (atom b)) (pred BETWEEN (v (atom 3)) AND (v (atom 4)))) AND (b (v (atom c))))) <EOF>)
+
+[input]
+x BETWEEN a AND b AND c AND d AND e
+
+[output]
+(s (b (b (b (b (v (atom x)) (pred BETWEEN (v (atom a)) AND (v (atom b)))) AND (b (v (atom c)))) AND (b (v (atom d)))) AND (b (v (atom e)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (b (b (v (atom x)) (pred BETWEEN (v (atom a)) AND (v (atom b)))) AND (b (v (atom c)))) AND (b (v (atom d)))) AND (b (v (atom e)))) <EOF>)
+
+[input]
+a AND b BETWEEN 1 AND 2 AND c AND d BETWEEN 3 AND 4 AND e
+
+[output]
+(s (b (b (b (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) AND (b (v (atom c)))) AND (b (v (atom d)) (pred BETWEEN (v (atom 3)) AND (v (atom 4))))) AND (b (v (atom e)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (b (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) AND (b (v (atom c)))) AND (b (v (atom d)) (pred BETWEEN (v (atom 3)) AND (v (atom 4))))) AND (b (v (atom e)))) <EOF>)
+
+[input]
+a BETWEEN 1 + 2 AND 3 - 4 AND b BETWEEN 5 * 6 AND 7 / 8
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (v (atom 1)) + (v (atom 2))) AND (v (v (atom 3)) - (v (atom 4))))) AND (b (v (atom b)) (pred BETWEEN (v (v (atom 5)) * (v (atom 6))) AND (v (v (atom 7)) / (v (atom 8)))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (v (atom 1)) + (v (atom 2))) AND (v (v (atom 3)) - (v (atom 4))))) AND (b (v (atom b)) (pred BETWEEN (v (v (atom 5)) * (v (atom 6))) AND (v (v (atom 7)) / (v (atom 8)))))) <EOF>)
+
+[input]
+NOT a BETWEEN 1 AND 2
+
+[output]
+(s (b NOT (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b NOT (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[input]
+a NOT BETWEEN 1 AND 2
+
+[output]
+(s (b (v (atom a)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom a)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[input]
+a NOT BETWEEN 1 AND 2 AND b NOT BETWEEN 3 AND 4
+
+[output]
+(s (b (b (v (atom a)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)) (pred NOT BETWEEN (v (atom 3)) AND (v (atom 4))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2)))) AND (b (v (atom b)) (pred NOT BETWEEN (v (atom 3)) AND (v (atom 4))))) <EOF>)
+
+[input]
+NOT a AND b NOT BETWEEN 1 AND 2
+
+[output]
+(s (b (b NOT (b (v (atom a)))) AND (b (v (atom b)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b NOT (b (v (atom a)))) AND (b (v (atom b)) (pred NOT BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[input]
+a = b AND c BETWEEN 1 AND 2
+
+[output]
+(s (b (b (v (atom a)) (pred = (v (atom b)))) AND (b (v (atom c)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred = (v (atom b)))) AND (b (v (atom c)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) <EOF>)
+
+[input]
+a < b OR c > d BETWEEN 1 AND 2
+
+[output]
+(s (b (b (v (atom a)) (pred < (v (atom b)))) OR (b (v (atom c)) (pred > (v (atom d))))) BETWEEN 1 AND 2)
+
+[errors]
+line 1:15 mismatched input 'BETWEEN' expecting {<EOF>, 'AND', 'OR', '*', '/', '+', '-'}
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred < (v (atom b)))) OR (b (v (atom c)) (pred > (v (atom d))))) BETWEEN 1 AND 2)
+
+[errors.static-dfa-only]
+line 1:15 mismatched input 'BETWEEN' expecting <EOF>
+
+[input]
+( a BETWEEN 1 AND 2 ) AND b
+
+[output]
+(s (b (b (v (atom ( (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) )))) AND (b (v (atom b)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom ( (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) )))) AND (b (v (atom b)))) <EOF>)
+
+[input]
+a BETWEEN ( x AND y ) AND z
+
+[output]
+(s (b (v (atom a)) (pred BETWEEN (v (atom ( (b (b (v (atom x))) AND (b (v (atom y)))) ))) AND (v (atom z)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom a)) (pred BETWEEN (v (atom ( (b (b (v (atom x))) AND (b (v (atom y)))) ))) AND (v (atom z)))) <EOF>)
+
+[input]
+a BETWEEN ( x ) AND ( y )
+
+[output]
+(s (b (v (atom a)) (pred BETWEEN (v (atom ( (b (v (atom x))) ))) AND (v (atom ( (b (v (atom y))) ))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom a)) (pred BETWEEN (v (atom ( (b (v (atom x))) ))) AND (v (atom ( (b (v (atom y))) ))))) <EOF>)
+
+[input]
+a BETWEEN 1 AND ( 2 ) AND b
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom ( (b (v (atom 2))) ))))) AND (b (v (atom b)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom ( (b (v (atom 2))) ))))) AND (b (v (atom b)))) <EOF>)
+
+[input]
+( a AND b ) BETWEEN 1 AND 2
+
+[output]
+(s (b (v (atom ( (b (b (v (atom a))) AND (b (v (atom b)))) ))) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom ( (b (b (v (atom a))) AND (b (v (atom b)))) ))) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))) <EOF>)
+
+[input]
+a BETWEEN ( x AND y ) AND ( p OR q ) AND r
+
+[output]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom ( (b (b (v (atom x))) AND (b (v (atom y)))) ))) AND (v (atom ( (b (b (v (atom p))) OR (b (v (atom q)))) ))))) AND (b (v (atom r)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom a)) (pred BETWEEN (v (atom ( (b (b (v (atom x))) AND (b (v (atom y)))) ))) AND (v (atom ( (b (b (v (atom p))) OR (b (v (atom q)))) ))))) AND (b (v (atom r)))) <EOF>)
+
+[input]
+x BETWEEN y -> a AND b AND c
+
+[output]
+(s (b (v (atom x)) (pred BETWEEN (v (atom y -> (b (b (v (atom a))) AND (b (v (atom b)))))) AND (v (atom c)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom x)) (pred BETWEEN (v (atom y -> (b (v (atom a))))) AND (v (atom b)))) AND (b (v (atom c)))) <EOF>)
+
+[input]
+x BETWEEN y -> a AND y -> b AND c
+
+[output]
+(s (b (v (atom x)) (pred BETWEEN (v (atom y -> (b (b (v (atom a))) AND (b (v (atom y -> (b (v (atom b))))))))) AND (v (atom c)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom x)) (pred BETWEEN (v (atom y -> (b (v (atom a))))) AND (v (atom y -> (b (b (v (atom b))) AND (b (v (atom c)))))))) <EOF>)
+
+[input]
+x BETWEEN a AND y -> b AND c
+
+[output]
+(s (b (v (atom x)) (pred BETWEEN (v (atom a)) AND (v (atom y -> (b (b (v (atom b))) AND (b (v (atom c)))))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom x)) (pred BETWEEN (v (atom a)) AND (v (atom y -> (b (b (v (atom b))) AND (b (v (atom c)))))))) <EOF>)
+
+[input]
+f -> a BETWEEN 1 AND 2
+
+[output]
+(s (b (v (atom f -> (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom f -> (b (v (atom a)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))))) <EOF>)
+
+[input]
+f -> a AND b
+
+[output]
+(s (b (v (atom f -> (b (b (v (atom a))) AND (b (v (atom b))))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom f -> (b (b (v (atom a))) AND (b (v (atom b))))))) <EOF>)
+
+[input]
+f -> a AND b BETWEEN 1 AND 2
+
+[output]
+(s (b (v (atom f -> (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom f -> (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2)))))))) <EOF>)
+
+[input]
+x BETWEEN f -> a AND b
+
+[output]
+(s (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (v (atom a))))) AND (v (atom b)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (v (atom a))))) AND (v (atom b)))) <EOF>)
+
+[input]
+x BETWEEN f -> a AND b AND c
+
+[output]
+(s (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (b (v (atom a))) AND (b (v (atom b)))))) AND (v (atom c)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (v (atom a))))) AND (v (atom b)))) AND (b (v (atom c)))) <EOF>)
+
+[input]
+( x BETWEEN f -> a AND b ) AND c
+
+[output]
+(s (b (b (v (atom ( (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (v (atom a))))) AND (v (atom b)))) )))) AND (b (v (atom c)))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (b (v (atom ( (b (v (atom x)) (pred BETWEEN (v (atom f -> (b (v (atom a))))) AND (v (atom b)))) )))) AND (b (v (atom c)))) <EOF>)
+
+[input]
+f -> g -> a AND b BETWEEN 1 AND 2 AND c
+
+[output]
+(s (b (v (atom f -> (b (v (atom g -> (b (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) AND (b (v (atom c)))))))))) <EOF>)
+
+[output.static-dfa-only]
+(s (b (v (atom f -> (b (v (atom g -> (b (b (b (v (atom a))) AND (b (v (atom b)) (pred BETWEEN (v (atom 1)) AND (v (atom 2))))) AND (b (v (atom c)))))))))) <EOF>)
