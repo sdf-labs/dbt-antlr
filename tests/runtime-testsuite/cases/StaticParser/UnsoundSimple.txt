@@ -1,0 +1,90 @@
+[notes]
+Entry-context attestation witness (issue #91): after `c b p a`, the static table must not resolve the conflict to an alternative of the entry stack.
+--static-dfa-only: SLL conflict after `c b p a` (G4S192) resolves to MinAlt (`B (P | Q) A`), causing nested `... e d` inputs to fail at `e`.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/UnsoundSimple.g4
+
+[start]
+top
+
+[flags]
+printTree
+
+[input]
+c b p a d e d x
+
+[output]
+(top (a c b p (a a d) e d) x)
+
+[output.static-dfa-only]
+(top (a c b p a d) e d x)
+
+[errors.static-dfa-only]
+line 1:10 mismatched input 'e' expecting 'x'
+
+[input]
+c b p a d e d y
+
+[output]
+(top (a c b p (a a d) e d) y)
+
+[output.static-dfa-only]
+(top (a c b p a d) e d y)
+
+[errors.static-dfa-only]
+line 1:10 mismatched input 'e' expecting 'y'
+
+[input]
+c b p c b p a d e d e d x
+
+[output]
+(top (a c b p (a c b p (a a d) e d) e d) x)
+
+[output.static-dfa-only]
+(top (a c b p (a c b p a d) e d) e d x)
+
+[errors.static-dfa-only]
+line 1:20 mismatched input 'e' expecting 'x'
+
+[input]
+c b p a d e m d x
+
+[output]
+(top (a c b p (a a d) e m d) x)
+
+[output.static-dfa-only]
+(top (a c b p a d) e m d x)
+
+[errors.static-dfa-only]
+line 1:10 mismatched input 'e' expecting 'x'
+
+[input]
+a d x
+
+[output]
+(top (a a d) x)
+
+[output.static-dfa-only]
+(top (a a d) x)
+
+[input]
+c b q a d x
+
+[output]
+(top (a c b q a d) x)
+
+[output.static-dfa-only]
+(top (a c b q a d) x)
+
+[input]
+c b p a d x
+
+[output]
+(top (a c b p a d) x)
+
+[output.static-dfa-only]
+(top (a c b p a d) x)
