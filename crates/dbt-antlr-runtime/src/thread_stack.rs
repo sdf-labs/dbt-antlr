@@ -16,7 +16,7 @@ const THREAD_STACK_GROWTH_BYTES: usize = 1024 * 1024;
 /// The maximum number of segments of [`THREAD_STACK_GROWTH_BYTES`] that
 /// `check_thread_stack!` adds to the thread stack. A parse that needs more
 /// segments fails with [`NestingLimitExceededError`](crate::errors::NestingLimitExceededError).
-const THREAD_STACK_MAX_SEGMENTS: usize = 64;
+const THREAD_STACK_MAX_SEGMENTS: usize = 16;
 /// The maximum nesting depth of checked rule calls on a thread stack that
 /// `stacker` cannot measure and cannot grow. A deeper parse fails with
 /// [`NestingLimitExceededError`](crate::errors::NestingLimitExceededError). We
