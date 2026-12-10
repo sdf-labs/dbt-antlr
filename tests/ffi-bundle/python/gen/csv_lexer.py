@@ -1,4 +1,4 @@
-# Generated from CSV.g4 by dbt-antlr 0.16
+# Generated from CSV.g4 by dbt-antlr 0.17
 """Token types, channels, modes, and token lists of the ``CSVLexer`` lexer.
 
 ``lex`` lexes an input and returns a ``dbt_antlr.LexContext``. Enter the

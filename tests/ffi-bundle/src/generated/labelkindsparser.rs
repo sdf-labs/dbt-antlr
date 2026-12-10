@@ -1,7 +1,7 @@
-// Generated from LabelKinds.g4 by dbt-antlr 0.16
+// Generated from LabelKinds.g4 by dbt-antlr 0.17
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
-dbt_antlr_runtime::check_version!("0","16");
+dbt_antlr_runtime::check_version!("0","17");
 pub const LabelKinds_T__0:i32=1; 
 pub const LabelKinds_T__1:i32=2; 
 pub const LabelKinds_T__2:i32=3; 

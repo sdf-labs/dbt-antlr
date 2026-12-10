@@ -1,4 +1,4 @@
-# Generated from CSV.g4 by dbt-antlr 0.16
+# Generated from CSV.g4 by dbt-antlr 0.17
 """Typed parse trees and entry functions for the ``CSV`` grammar.
 
 Each entry function parses an input from one rule and returns a

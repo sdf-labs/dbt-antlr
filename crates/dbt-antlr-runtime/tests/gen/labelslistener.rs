@@ -1,4 +1,4 @@
-// Generated from Labels.g4 by dbt-antlr 0.16
+// Generated from Labels.g4 by dbt-antlr 0.17
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::token::{CommonToken, Token};
 use dbt_antlr_runtime::tree::ParseTreeListener;
