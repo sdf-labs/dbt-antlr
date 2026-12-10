@@ -463,68 +463,64 @@ impl<'ephemeral> PredictionContext<'ephemeral> {
         Node: NodeKindType<'arena, Tok>,
         Tok: Token + 'input,
     {
-        let invoking_state = outer_context.get_rule_context().get_invoking_state();
-        let Some(parent_node) = outer_context.get_parent() else {
-            return PredictionContextRef::new_empty();
-        };
-        if invoking_state < 0 {
-            return PredictionContextRef::new_empty();
+        let mut frames = bumpalo::collections::Vec::with_capacity_in(16, arena);
+        let mut current = outer_context;
+        while let Some(parent_node) = current.get_parent() {
+            let invoking_state = current.get_rule_context().get_invoking_state();
+            if invoking_state < 0 {
+                break;
+            }
+            frames.push((invoking_state, parent_node as *const _ as *const ()));
+            current = parent_node;
         }
 
-        let parent = PredictionContext::from_rule_context_with_neutral(
-            atn,
-            parent_node,
-            neutral_call_sites,
-            arena,
-        );
+        let follow_state_of = |site: i32| {
+            atn.get_state(site)
+                .get_transitions()
+                .first()
+                .unwrap()
+                .try_as::<RuleTransition>()
+                .unwrap()
+                .follow_state
+        };
 
-        let parent_ptr = parent_node as *const _ as *const ();
-        if let Some(&(_, call_sites)) = neutral_call_sites.iter().find(|&&(ptr, sites)| {
-            ptr == parent_ptr && sites.len() > 1 && sites.first() == Some(&invoking_state)
-        }) {
-            let mut follow_states: Vec<ATNStateRef> = call_sites
-                .iter()
-                .map(|&site| {
-                    atn.get_state(site)
-                        .get_transitions()
-                        .first()
-                        .unwrap()
-                        .try_as::<RuleTransition>()
-                        .unwrap()
-                        .follow_state
-                })
-                .collect();
-            follow_states.sort_unstable_by_key(|state| state.get_state_number());
-            follow_states.dedup();
-            if follow_states.len() == 1 {
-                return arena
+        let mut parent = PredictionContextRef::new_empty();
+        let mut follow_states = Vec::new();
+        for (invoking_state, parent_ptr) in frames.into_iter().rev() {
+            let neutral = neutral_call_sites.iter().find(|&&(ptr, sites)| {
+                ptr == parent_ptr && sites.len() > 1 && sites.first() == Some(&invoking_state)
+            });
+
+            parent = if let Some(&(_, call_sites)) = neutral {
+                follow_states.clear();
+                follow_states.extend(call_sites.iter().map(|&site| follow_state_of(site)));
+                follow_states.sort_unstable_by_key(|state| state.get_state_number());
+                follow_states.dedup();
+                if follow_states.len() == 1 {
+                    arena
+                        .alloc(PredictionContext::new_singleton(
+                            Some(parent),
+                            follow_states[0],
+                        ))
+                        .into()
+                } else {
+                    let parents = arena.alloc_slice_fill_copy(follow_states.len(), Some(parent));
+                    let return_states = arena.alloc_slice_copy(&follow_states);
+                    arena
+                        .alloc(PredictionContext::new_array(parents, return_states))
+                        .into()
+                }
+            } else {
+                arena
                     .alloc(PredictionContext::new_singleton(
                         Some(parent),
-                        follow_states[0],
+                        follow_state_of(invoking_state),
                     ))
-                    .into();
-            }
-            let parents = arena.alloc_slice_fill_copy(follow_states.len(), Some(parent));
-            let return_states = arena.alloc_slice_copy(&follow_states);
-            return arena
-                .alloc(PredictionContext::new_array(parents, return_states))
-                .into();
+                    .into()
+            };
         }
 
-        let transition = atn
-            .get_state(invoking_state)
-            .get_transitions()
-            .first()
-            .unwrap()
-            .try_as::<RuleTransition>()
-            .unwrap();
-
-        arena
-            .alloc(PredictionContext::new_singleton(
-                Some(parent),
-                transition.follow_state,
-            ))
-            .into()
+        parent
     }
 }
 

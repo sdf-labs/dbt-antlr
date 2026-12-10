@@ -5,11 +5,16 @@
 #![allow(non_snake_case)]
 
 use std::collections::{HashMap, VecDeque};
+use std::marker::PhantomData;
 use std::pin::Pin;
 
 use super::*;
+use crate::arena::Arena;
 use crate::atn::atn_state::{ATNState, BaseATNState, BasicState, ATNSTATE_BASIC};
 use crate::atn::parser_atn_simulator::MergeCache;
+use crate::bump_pool;
+use crate::parser_rule_context::BaseParserRuleContext;
+use crate::rule_context::{EmptyCustomRuleContext, EmptyNodeKind};
 
 fn root_is_wildcard() -> bool {
     true
@@ -1070,4 +1075,199 @@ fn test_axe_ae_nested_fullctx() {
         "}\n",
     );
     assert_eq!(expecting, to_dot_string(r, full_ctx()));
+}
+
+fn build_rule_transition_atn(follow_by_site: &[(i32, i32)]) -> ATN {
+    let max_state = follow_by_site
+        .iter()
+        .flat_map(|&(site, follow)| [site, follow])
+        .max()
+        .unwrap_or(0) as usize;
+    let mut atn = ATN::new(crate::atn::atn_type::ATNType::Parser, 1);
+    atn.alloc_states(max_state + 1);
+    for number in 0..=max_state as i32 {
+        atn.add_state(BasicState::create(BaseATNState::new(
+            number,
+            0,
+            ATNSTATE_BASIC,
+        )));
+    }
+    let target = atn.make_state_ref(0);
+    for &(site, follow) in follow_by_site {
+        let follow_ref = atn.make_state_ref(follow);
+        atn.get_state_mut(site)
+            .add_transition(RuleTransition::create(target, follow_ref, 0, 0));
+    }
+    atn
+}
+
+#[test]
+fn test_from_rule_context_with_neutral_cases() {
+    let atn = build_rule_transition_atn(&[(1, 10), (2, 20), (3, 30), (4, 15), (5, 20)]);
+
+    bump_pool::with_isolated_pool(|_| {
+        Arena::with(|tree_arena| {
+            let scratch = bumpalo::Bump::new();
+
+            let root: &TreeNode<'_, '_, EmptyNodeKind> = BaseParserRuleContext::create(
+                tree_arena,
+                None,
+                1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create root");
+            assert!(
+                PredictionContext::from_rule_context_with_neutral(&atn, root, &[], &scratch)
+                    .is_empty()
+            );
+
+            let neg_state = BaseParserRuleContext::create(
+                tree_arena,
+                Some(root),
+                -1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create neg_state");
+            assert!(PredictionContext::from_rule_context_with_neutral(
+                &atn,
+                neg_state,
+                &[],
+                &scratch
+            )
+            .is_empty());
+
+            let n1 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*neg_state),
+                1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n1");
+            let n2 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*n1),
+                2,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n2");
+            let n3 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*n2),
+                3,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n3");
+
+            let neg_state_ptr = &*neg_state as *const _ as *const ();
+            let n1_ptr = &*n1 as *const _ as *const ();
+            let n2_ptr = &*n2 as *const _ as *const ();
+            let neutral_sites: [(*const (), &[i32]); 3] = [
+                (neg_state_ptr, &[4, 1]),
+                (n1_ptr, &[2, 5]),
+                (n2_ptr, &[3, 4, 1]),
+            ];
+
+            let ctx = PredictionContext::from_rule_context_with_neutral(
+                &atn,
+                n3,
+                &neutral_sites,
+                &scratch,
+            );
+
+            assert_eq!(ctx.length(), 3);
+            let return_states: Vec<i32> = (0..ctx.length())
+                .map(|i| ctx.get_return_state(i).get_state_number())
+                .collect();
+            assert_eq!(return_states, vec![10, 15, 30]);
+
+            let p2 = ctx.get_parent(0).unwrap();
+            assert_eq!(ctx.get_parent(1), Some(p2));
+            assert_eq!(ctx.get_parent(2), Some(p2));
+
+            assert_eq!(p2.length(), 1);
+            assert_eq!(p2.get_return_state(0).get_state_number(), 20);
+
+            let p1 = p2.get_parent(0).unwrap();
+            assert_eq!(p1.length(), 1);
+            assert_eq!(p1.get_return_state(0).get_state_number(), 10);
+
+            let p0 = p1.get_parent(0).unwrap();
+            assert!(p0.is_empty());
+        });
+    });
+}
+
+#[test]
+fn test_from_rule_context_with_neutral_deep_chain_no_stack_overflow() {
+    const DEPTH: usize = 100_000;
+
+    let run = || {
+        let atn = build_rule_transition_atn(&[(1, 11), (2, 12), (3, 13), (4, 14)]);
+
+        bump_pool::with_isolated_pool(|_| {
+            Arena::with(|tree_arena| {
+                let scratch = bumpalo::Bump::new();
+
+                let mut node: &TreeNode<'_, '_, EmptyNodeKind> = BaseParserRuleContext::create(
+                    tree_arena,
+                    None,
+                    -1,
+                    EmptyCustomRuleContext(PhantomData),
+                )
+                .expect("create root");
+
+                let mut neutral_parent_ptr = std::ptr::null();
+                for level in 0..DEPTH {
+                    if level == DEPTH / 2 {
+                        neutral_parent_ptr = node as *const _ as *const ();
+                    }
+                    let invoking_state = (level % 3) as i32 + 1;
+                    node = BaseParserRuleContext::create(
+                        tree_arena,
+                        Some(node),
+                        invoking_state,
+                        EmptyCustomRuleContext(PhantomData),
+                    )
+                    .expect("create child");
+                }
+
+                let mid_state = ((DEPTH / 2) % 3) as i32 + 1;
+                let neutral_call_sites: [(*const (), &[i32]); 1] =
+                    [(neutral_parent_ptr, &[mid_state, 4])];
+
+                let mut ctx = PredictionContext::from_rule_context_with_neutral(
+                    &atn,
+                    node,
+                    &neutral_call_sites,
+                    &scratch,
+                );
+
+                for level in (0..DEPTH).rev() {
+                    let expected_follow = (level % 3) as i32 + 11;
+                    if level == DEPTH / 2 {
+                        assert_eq!(ctx.length(), 2);
+                        assert_eq!(ctx.get_return_state(0).get_state_number(), expected_follow);
+                        assert_eq!(ctx.get_return_state(1).get_state_number(), 14);
+                        assert_eq!(ctx.get_parent(0), ctx.get_parent(1));
+                    } else {
+                        assert_eq!(ctx.length(), 1);
+                        assert_eq!(ctx.get_return_state(0).get_state_number(), expected_follow);
+                    }
+                    ctx = ctx.get_parent(0).unwrap();
+                }
+
+                assert!(ctx.is_empty());
+            });
+        });
+    };
+
+    #[cfg(target_family = "wasm")]
+    run();
+    #[cfg(not(target_family = "wasm"))]
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(run)
+        .expect("spawn thread")
+        .join()
+        .expect("deep from_rule_context_with_neutral thread should not panic");
 }
