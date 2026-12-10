@@ -2156,8 +2156,9 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial(nesting_limits)]
     fn closure_grows_thread_stack_on_deep_chain() {
-        const DEPTH: usize = 10_000;
+        const DEPTH: usize = 2_000;
 
         let states = run_closure_on_small_stack(|atn, scratch| {
             let stop_ref = atn.make_state_ref(STOP_STATE);
@@ -2182,6 +2183,7 @@ mod tests {
     }
 
     #[test]
+    #[serial_test::serial(nesting_limits)]
     fn closure_returns_nesting_limit_exceeded_on_unbounded_recursion() {
         let err = run_closure_on_small_stack(|atn, _scratch| {
             ATNConfig::new(

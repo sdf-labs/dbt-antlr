@@ -161,6 +161,7 @@ jobs:
         run: |
           cargo test --release --workspace --all-targets
           cargo test --release -p dbt-antlr-ffi-test-bundle --features arena-allocation-limit
+          cargo test --release -p dbt-antlr-ffi-test-bundle --features deep-recursion
 
       - name: C ABI smoke test
         run: tests/ffi-bundle/c_smoke_test.sh

@@ -86,6 +86,8 @@
 //! - `antlr_set_arena_allocation_limit` stores an atomic bundle-wide limit
 //!   for `antlr_parse` calls that start after it. `antlr_lex` does not
 //!   apply the limit.
+//! - `antlr_set_nesting_limits` stores atomic bundle-wide limits for the
+//!   `deep-recursion` thread stack check on all threads.
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("the `ffi` feature of `dbt-antlr-runtime` only supports 64-bit targets");
@@ -100,10 +102,11 @@ mod session;
 pub use abi::{
     antlr_abi_version, antlr_grammar_info, antlr_grammar_lookup, antlr_lex,
     antlr_node_to_string_tree, antlr_parse, antlr_session_free, antlr_session_info,
-    antlr_set_arena_allocation_limit, antlr_string_free, antlr_token_location,
-    antlr_token_text_fallback, AbiVersionFn, GrammarInfoFn, GrammarLookupFn, LexEntryFn,
-    NodeToStringTreeFn, ParseEntryFn, SessionFreeFn, SessionInfoFn, SetArenaAllocationLimitFn,
-    StringFreeFn, TokenLocationFn, TokenTextFallbackFn,
+    antlr_set_arena_allocation_limit, antlr_set_nesting_limits, antlr_string_free,
+    antlr_token_location, antlr_token_text_fallback, AbiVersionFn, GrammarInfoFn, GrammarLookupFn,
+    LexEntryFn, NodeToStringTreeFn, ParseEntryFn, SessionFreeFn, SessionInfoFn,
+    SetArenaAllocationLimitFn, SetNestingLimitsFn, StringFreeFn, TokenLocationFn,
+    TokenTextFallbackFn,
 };
 pub use grammar::{
     names, AntlrGrammarInfo, AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, Grammar,
@@ -129,8 +132,8 @@ pub use session::{
 #[doc(hidden)]
 pub mod __private {
     pub use super::abi::{
-        node_to_string_tree, session_free, session_info, set_arena_allocation_limit, string_free,
-        token_location, token_text_fallback,
+        node_to_string_tree, session_free, session_info, set_arena_allocation_limit,
+        set_nesting_limits, string_free, token_location, token_text_fallback,
     };
     pub use super::registry::*;
 }
@@ -258,6 +261,14 @@ macro_rules! __dbt_antlr_export_grammars {
                 $crate::ffi::__private::set_arena_allocation_limit(limit_bytes)
             }
 
+            #[unsafe(no_mangle)]
+            extern "C" fn antlr_set_nesting_limits(
+                max_growth_bytes: usize,
+                max_unmeasured_depth: usize,
+            ) -> bool {
+                $crate::ffi::__private::set_nesting_limits(max_growth_bytes, max_unmeasured_depth)
+            }
+
             const _: $crate::ffi::AbiVersionFn = antlr_abi_version;
             const _: $crate::ffi::GrammarLookupFn = antlr_grammar_lookup;
             const _: $crate::ffi::GrammarInfoFn = antlr_grammar_info;
@@ -270,6 +281,7 @@ macro_rules! __dbt_antlr_export_grammars {
             const _: $crate::ffi::TokenTextFallbackFn = antlr_token_text_fallback;
             const _: $crate::ffi::StringFreeFn = antlr_string_free;
             const _: $crate::ffi::SetArenaAllocationLimitFn = antlr_set_arena_allocation_limit;
+            const _: $crate::ffi::SetNestingLimitsFn = antlr_set_nesting_limits;
         };
     };
 }

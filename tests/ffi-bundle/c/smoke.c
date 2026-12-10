@@ -143,6 +143,7 @@ static void collect_leaves(Leaves *leaves, const AntlrTreeNode *node) {
 
 static void test_registry(void) {
   CHECK(antlr_abi_version() == ANTLR_ABI_VERSION);
+  CHECK(!antlr_set_nesting_limits(16 * 1024 * 1024, 1000));
   CHECK(lookup("csv") >= 0);
   CHECK(lookup("labels") >= 0);
   CHECK(lookup("keywords") >= 0);

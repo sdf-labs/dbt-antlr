@@ -45,7 +45,7 @@
  The version of the C ABI. A native client compares this value with the
  return value of `antlr_abi_version` at load time.
  */
-#define ANTLR_ABI_VERSION 2
+#define ANTLR_ABI_VERSION 3
 
 /*
  The `node_tag` of an error leaf.
@@ -721,6 +721,29 @@ extern void antlr_string_free(char *text, size_t len);
  `arena-allocation-limit` feature of `dbt-antlr-runtime`.
  */
 extern bool antlr_set_arena_allocation_limit(size_t limit_bytes);
+
+/*
+ Sets the nesting limits of the `deep-recursion` thread stack check for
+ all grammars of the bundle.
+
+ `max_growth_bytes` is the maximum total size in bytes of the segments
+ that the runtime adds to a thread stack (default: 16 MiB,
+ `16 * 1024 * 1024`). The runtime adds 1 MiB segments, and does not add a
+ segment that takes the total past `max_growth_bytes`. A value of 0
+ prevents stack growth.
+
+ `max_unmeasured_depth` is the maximum nesting depth of checked calls on
+ targets where the runtime cannot measure or grow the thread stack
+ (default: 1000).
+
+ The new limits apply to all subsequent thread-stack checks on all
+ threads, even in parses that are already in progress. A parse that needs
+ more than either limit ends with `ANTLR_STATUS_FATAL`.
+
+ Returns false and has no effect when the bundle was built without the
+ `deep-recursion` feature of `dbt-antlr-runtime`.
+ */
+extern bool antlr_set_nesting_limits(size_t max_growth_bytes, size_t max_unmeasured_depth);
 
 #ifdef __cplusplus
 }  // extern "C"

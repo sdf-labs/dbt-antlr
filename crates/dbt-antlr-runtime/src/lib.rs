@@ -42,6 +42,9 @@ pub use atn::prediction_mode::PredictionMode;
 pub use arena::{get_default_arena_alloc_limit, set_default_arena_alloc_limit};
 #[doc(inline)]
 pub use arena::{Arena, ArenaList};
+#[cfg(feature = "deep-recursion")]
+#[doc(inline)]
+pub use thread_stack::{get_nesting_limits, set_nesting_limits};
 
 mod arena;
 mod bump_pool;
@@ -1532,6 +1535,7 @@ mod parse_rule_tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "deep-recursion", serial_test::serial(nesting_limits))]
     fn parse_rule_all_four_arms() {
         let mut p = MockParser::new();
 

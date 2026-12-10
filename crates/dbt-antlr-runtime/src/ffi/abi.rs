@@ -41,6 +41,8 @@ pub type TokenTextFallbackFn = unsafe extern "C" fn(*const AntlrToken, *mut usiz
 pub type StringFreeFn = unsafe extern "C" fn(*mut c_char, usize);
 /// The type of [`antlr_set_arena_allocation_limit`].
 pub type SetArenaAllocationLimitFn = unsafe extern "C" fn(usize) -> bool;
+/// The type of [`antlr_set_nesting_limits`].
+pub type SetNestingLimitsFn = unsafe extern "C" fn(usize, usize) -> bool;
 
 // C code uses `AntlrSession` only through pointers, as an opaque type.
 #[allow(improper_ctypes)]
@@ -181,6 +183,27 @@ unsafe extern "C" {
     /// Returns false and has no effect when the bundle was built without the
     /// `arena-allocation-limit` feature of `dbt-antlr-runtime`.
     pub fn antlr_set_arena_allocation_limit(limit_bytes: usize) -> bool;
+
+    /// Sets the nesting limits of the `deep-recursion` thread stack check for
+    /// all grammars of the bundle.
+    ///
+    /// `max_growth_bytes` is the maximum total size in bytes of the segments
+    /// that the runtime adds to a thread stack (default: 16 MiB,
+    /// `16 * 1024 * 1024`). The runtime adds 1 MiB segments, and does not add a
+    /// segment that takes the total past `max_growth_bytes`. A value of 0
+    /// prevents stack growth.
+    ///
+    /// `max_unmeasured_depth` is the maximum nesting depth of checked calls on
+    /// targets where the runtime cannot measure or grow the thread stack
+    /// (default: 1000).
+    ///
+    /// The new limits apply to all subsequent thread-stack checks on all
+    /// threads, even in parses that are already in progress. A parse that needs
+    /// more than either limit ends with `ANTLR_STATUS_FATAL`.
+    ///
+    /// Returns false and has no effect when the bundle was built without the
+    /// `deep-recursion` feature of `dbt-antlr-runtime`.
+    pub fn antlr_set_nesting_limits(max_growth_bytes: usize, max_unmeasured_depth: usize) -> bool;
 }
 
 const _: AbiVersionFn = antlr_abi_version;
@@ -195,6 +218,7 @@ const _: TokenLocationFn = antlr_token_location;
 const _: TokenTextFallbackFn = antlr_token_text_fallback;
 const _: StringFreeFn = antlr_string_free;
 const _: SetArenaAllocationLimitFn = antlr_set_arena_allocation_limit;
+const _: SetNestingLimitsFn = antlr_set_nesting_limits;
 
 /// See [`antlr_session_info`].
 ///
@@ -341,6 +365,20 @@ pub fn set_arena_allocation_limit(limit_bytes: usize) -> bool {
     #[cfg(not(feature = "arena-allocation-limit"))]
     {
         let _ = limit_bytes;
+        false
+    }
+}
+
+/// See [`antlr_set_nesting_limits`].
+pub fn set_nesting_limits(max_growth_bytes: usize, max_unmeasured_depth: usize) -> bool {
+    #[cfg(feature = "deep-recursion")]
+    {
+        crate::set_nesting_limits(max_growth_bytes, max_unmeasured_depth);
+        true
+    }
+    #[cfg(not(feature = "deep-recursion"))]
+    {
+        let _ = (max_growth_bytes, max_unmeasured_depth);
         false
     }
 }

@@ -27,7 +27,7 @@ from typing import Any, Generic, SupportsIndex, TypeVar, cast, overload
 from collections.abc import Iterator, Sequence
 
 # Values of antlr.h. `GrammarBundle` makes sure that its native module agrees.
-_ABI_VERSION = 2
+_ABI_VERSION = 3
 _NODE_TAG_ERROR = 0
 _NODE_TAG_TERMINAL = 1
 _NODE_TAG_FIRST_RULE = 2

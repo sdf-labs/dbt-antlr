@@ -15,7 +15,7 @@ use std::mem::{align_of, offset_of, size_of};
 
 /// The version of the C ABI. A native client compares this value with the
 /// return value of `antlr_abi_version` at load time.
-pub const ANTLR_ABI_VERSION: u32 = 2;
+pub const ANTLR_ABI_VERSION: u32 = 3;
 /// The `node_tag` of an error leaf.
 pub const ANTLR_NODE_TAG_ERROR: u16 = 0;
 /// The `node_tag` of a terminal leaf.
