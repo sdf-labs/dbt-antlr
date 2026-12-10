@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.16.0...dbt-antlr-runtime-v0.17.0) - 2026-12-10
+
+### Other
+
+- *(runtime)* keep the value comparison of `PredictionContextRef::eq` out of line ([#196](https://github.com/sdf-labs/dbt-antlr/pull/196))
+- *(runtime,codegen)* remove BaseParser::state and eliminate hot-path set_state writes ([#195](https://github.com/sdf-labs/dbt-antlr/pull/195))
+
+### Tests
+
+- *(runtime)* add TokenIter unit test and tidy Phase 4 review nits
+- *(runtime-testsuite)* migrate general_tests.rs ad-hoc tests (XMLLexer, CSV, SimpleLR, ReferenceToATN)
+- *(runtime-testsuite)* migrate static_lexer/generated.rs (CSV, XMLLexer, Spike) to StaticLexer descriptors
+- *(runtime-testsuite)* migrate static_parser.rs hand-picked cases and codegen checks
+- *(runtime-testsuite)* migrate shared_descent.rs (ParenExpr, DescentContext) to SharedDescent descriptors
+- *(runtime-testsuite)* migrate sibling_invocations.rs hand-picked cases (LoopSubst, LoopSibling, PostfixSibling)
+- *(runtime-testsuite)* migrate widened_tables.rs (WidenedPrecedence, WidenedTrust) to StaticParser descriptors
+- *(runtime-testsuite)* migrate unsound_tables.rs (UnsoundSimple) to StaticParser/UnsoundSimple descriptor
+- *(runtime-testsuite)* migrate full_context.rs (LoopVeto) to StaticParser/LoopVeto descriptor
+- *(runtime-testsuite)* migrate perf.rs (Perf) to LeftRecursion/Perf descriptor
+- delete the golden-diff tests and the unused `.interp`/`.tokens` files ([#185](https://github.com/sdf-labs/dbt-antlr/pull/185))
+
 ## [0.16.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.15.0...dbt-antlr-runtime-v0.16.0) - 2026-12-09
 
 ### Added

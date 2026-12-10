@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.16.0...dbt-antlr-codegen-v0.17.0) - 2026-12-10
+
+### Other
+
+- *(runtime,codegen)* remove BaseParser::state and eliminate hot-path set_state writes ([#195](https://github.com/sdf-labs/dbt-antlr/pull/195))
+
+### Tests
+
+- *(runtime-testsuite)* migrate static_parser.rs hand-picked cases and codegen checks
+- *(runtime-testsuite)* migrate shared_descent.rs (ParenExpr, DescentContext) to SharedDescent descriptors
+- delete the golden-diff tests and the unused `.interp`/`.tokens` files ([#185](https://github.com/sdf-labs/dbt-antlr/pull/185))
+
 ## [0.16.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.15.0...dbt-antlr-codegen-v0.16.0) - 2026-12-09
 
 ### Added
