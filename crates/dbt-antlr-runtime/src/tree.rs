@@ -625,6 +625,33 @@ where
             .map_or(&[], |ctx| ctx.children.as_slice())
     }
 
+    pub(crate) fn collect_children_text(mut children: &[&'arena Self]) -> String {
+        let mut result = String::new();
+        let mut stack: Vec<&[&'arena Self]> = Vec::new();
+        loop {
+            let Some((&first, rest)) = children.split_first() else {
+                let Some(next) = stack.pop() else {
+                    break;
+                };
+                children = next;
+                continue;
+            };
+            if let Some(terminal) = first.as_terminal_node() {
+                result.push_str(terminal.symbol.get_text());
+                children = rest;
+            } else if let Some(error) = first.as_error_node() {
+                result.push_str(error.symbol.get_text());
+                children = rest;
+            } else {
+                if !rest.is_empty() {
+                    stack.push(rest);
+                }
+                children = first.children_slice();
+            }
+        }
+        result
+    }
+
     /// Returns the `pos`-th direct child node that matches rule context type `T`.
     #[inline]
     pub fn child_of_type<T>(&self, pos: usize) -> Option<&'arena T>
@@ -751,11 +778,7 @@ where
             return error.get_text();
         }
 
-        let mut result = String::new();
-        for child in self.get_children() {
-            result.push_str(&ParseTree::get_text(child));
-        }
-        result
+        Self::collect_children_text(self.children_slice())
     }
 }
 
@@ -1944,5 +1967,180 @@ mod tests {
             assert!(err_prc.get_tokens(10).next().is_none());
             assert!(err_prc.as_terminal_token().is_none());
         });
+    }
+
+    fn make_text_terminal<'arena>(
+        arena: &'arena Arena,
+        source: &'arena crate::token::SourceInfo<'arena>,
+        start: i32,
+        stop: i32,
+    ) -> &'arena TreeNode<'arena, 'arena, EmptyNodeKind, CommonToken<'arena>> {
+        let tok = arena.alloc_token(CommonToken::new_slice(source, 1, 0, start, stop, 0));
+        let ptr = TreeNode::<EmptyNodeKind, CommonToken<'arena>>::create_token_node(arena, tok);
+        unsafe { &*ptr }
+    }
+
+    fn make_text_error<'arena>(
+        arena: &'arena Arena,
+        source: &'arena crate::token::SourceInfo<'arena>,
+        start: i32,
+        stop: i32,
+    ) -> &'arena TreeNode<'arena, 'arena, EmptyNodeKind, CommonToken<'arena>> {
+        let tok = arena.alloc_token(CommonToken::new_slice(source, 1, 0, start, stop, 0));
+        let ptr = TreeNode::<EmptyNodeKind, CommonToken<'arena>>::create_error_node(arena, tok);
+        unsafe { &*ptr }
+    }
+
+    #[test]
+    fn get_text_preserves_order_with_nested_rules_empty_rules_and_errors() {
+        type EmptyCtx<'i, 'a> =
+            BaseParserRuleContext<'i, 'a, EmptyCustomRuleContext<'i, 'a>, EmptyNodeKind>;
+
+        Arena::with(|arena| {
+            let source =
+                arena.alloc_source_info(crate::token::SourceInfo::new_stream("alpha:beta!gamma"));
+            let root =
+                BaseParserRuleContext::create(arena, None, -1, EmptyCustomRuleContext(PhantomData))
+                    .expect("create root");
+            let r1 =
+                BaseParserRuleContext::create(arena, None, 1, EmptyCustomRuleContext(PhantomData))
+                    .expect("create r1");
+            let empty_rule =
+                BaseParserRuleContext::create(arena, None, 2, EmptyCustomRuleContext(PhantomData))
+                    .expect("create empty_rule");
+            let r2 =
+                BaseParserRuleContext::create(arena, None, 3, EmptyCustomRuleContext(PhantomData))
+                    .expect("create r2");
+
+            let t_alpha = make_text_terminal(arena, source, 0, 4);
+            let t_colon = make_text_terminal(arena, source, 5, 5);
+            let t_beta = make_text_terminal(arena, source, 6, 9);
+            let e_bang = make_text_error(arena, source, 10, 10);
+            let t_gamma = make_text_terminal(arena, source, 11, 15);
+
+            assert_eq!(ParseTree::get_text(t_alpha), "alpha");
+            assert_eq!(ParseTree::get_text(e_bang), "!");
+            assert_eq!(ParseTree::get_text(&*empty_rule), "");
+
+            r1.add_child(empty_rule, arena);
+            r1.add_child(t_colon, arena);
+            r1.add_child(t_beta, arena);
+
+            r2.add_child(e_bang, arena);
+            r2.add_child(t_gamma, arena);
+
+            root.add_child(t_alpha, arena);
+            root.add_child(r1, arena);
+            root.add_child(r2, arena);
+
+            assert_eq!(ParseTree::get_text(&*root), "alpha:beta!gamma");
+            assert_eq!(ParserRuleContext::get_text(&*root), "alpha:beta!gamma");
+            assert_eq!(
+                ParserRuleContext::get_text(root.as_rule_context::<EmptyCtx>().unwrap()),
+                "alpha:beta!gamma"
+            );
+        });
+    }
+
+    #[test]
+    fn get_text_handles_deep_trees_without_stack_overflow() {
+        type EmptyCtx<'i, 'a> =
+            BaseParserRuleContext<'i, 'a, EmptyCustomRuleContext<'i, 'a>, EmptyNodeKind>;
+
+        const DEPTH: usize = 100_000;
+
+        let handle = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(|| {
+                Arena::with(|arena| {
+                    let source =
+                        arena.alloc_source_info(crate::token::SourceInfo::new_stream("0123456789"));
+                    let digits: Vec<_> = (0..10)
+                        .map(|d| make_text_terminal(arena, source, d, d))
+                        .collect();
+
+                    let mut unary_root = BaseParserRuleContext::create(
+                        arena,
+                        None,
+                        -1,
+                        EmptyCustomRuleContext(PhantomData),
+                    )
+                    .expect("create node");
+                    unary_root.add_child(digits[7], arena);
+                    for _ in 0..DEPTH {
+                        let parent = BaseParserRuleContext::create(
+                            arena,
+                            None,
+                            -1,
+                            EmptyCustomRuleContext(PhantomData),
+                        )
+                        .expect("create node");
+                        parent.add_child(unary_root, arena);
+                        unary_root = parent;
+                    }
+                    assert_eq!(ParseTree::get_text(&*unary_root), "7");
+
+                    let mut left_root = BaseParserRuleContext::create(
+                        arena,
+                        None,
+                        -1,
+                        EmptyCustomRuleContext(PhantomData),
+                    )
+                    .expect("create node");
+                    let mut expected_left = String::with_capacity(DEPTH);
+                    for i in 0..DEPTH {
+                        let d = i % 10;
+                        let parent = BaseParserRuleContext::create(
+                            arena,
+                            None,
+                            -1,
+                            EmptyCustomRuleContext(PhantomData),
+                        )
+                        .expect("create node");
+                        parent.add_child(left_root, arena);
+                        parent.add_child(digits[d], arena);
+                        left_root = parent;
+                        expected_left.push((b'0' + d as u8) as char);
+                    }
+                    assert_eq!(ParseTree::get_text(&*left_root), expected_left);
+                    assert_eq!(
+                        ParserRuleContext::get_text(
+                            left_root.as_rule_context::<EmptyCtx>().unwrap()
+                        ),
+                        expected_left
+                    );
+
+                    let mut right_root = BaseParserRuleContext::create(
+                        arena,
+                        None,
+                        -1,
+                        EmptyCustomRuleContext(PhantomData),
+                    )
+                    .expect("create node");
+                    let mut expected_right = String::with_capacity(DEPTH);
+                    for i in (0..DEPTH).rev() {
+                        let d = i % 10;
+                        let parent = BaseParserRuleContext::create(
+                            arena,
+                            None,
+                            -1,
+                            EmptyCustomRuleContext(PhantomData),
+                        )
+                        .expect("create node");
+                        parent.add_child(digits[d], arena);
+                        parent.add_child(right_root, arena);
+                        right_root = parent;
+                    }
+                    for i in 0..DEPTH {
+                        expected_right.push((b'0' + (i % 10) as u8) as char);
+                    }
+                    assert_eq!(ParseTree::get_text(&*right_root), expected_right);
+                });
+            })
+            .expect("spawn thread");
+
+        handle
+            .join()
+            .expect("deep get_text thread should not panic");
     }
 }

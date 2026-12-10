@@ -294,13 +294,7 @@ where
     }
 
     fn get_text(&self) -> String {
-        let mut result = String::new();
-
-        for child in self.children.iter() {
-            result += &ParserRuleContext::get_text(*child)
-        }
-
-        result
+        TreeNode::collect_children_text(self.children.as_slice())
     }
 }
 
