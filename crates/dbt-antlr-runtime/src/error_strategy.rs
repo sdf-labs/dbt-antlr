@@ -56,7 +56,11 @@ where
     /// for calling `Parser::notifyErrorListeners` as appropriate.
     ///
     /// Returns `ANTLRError` if can't recover from unexpected input symbol
-    fn recover_inline(&mut self, recognizer: &mut P) -> Result<&'arena TF::Tok, ANTLRError>;
+    fn recover_inline(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError>;
 
     /// This method is called to recover from error `e`. This method is
     /// called after `ErrorStrategy::reportError` by the default error handler
@@ -72,7 +76,7 @@ where
     /// The generated code currently contains calls to `ErrorStrategy::sync` after
     /// entering the decision state of a closure block ({@code (...)*} or
     /// {@code (...)+}).</p>
-    fn sync(&mut self, recognizer: &mut P) -> Result<(), ANTLRError>;
+    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<(), ANTLRError>;
 
     /// Tests whether or not {@code recognizer} is in the process of recovering
     /// from an error. In error recovery mode, `Parser::consume` will create
@@ -184,13 +188,13 @@ where
         )
     }
 
-    fn report_unwanted_token(&mut self, recognizer: &mut P) {
+    fn report_unwanted_token(&mut self, recognizer: &mut P, state: i32) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
         self.begin_error_condition(recognizer);
-        let expecting = self.get_expected_tokens(recognizer);
+        let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
         let token_name = self.get_token_error_display(t);
@@ -199,13 +203,13 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn report_missing_token(&mut self, recognizer: &mut P) {
+    fn report_missing_token(&mut self, recognizer: &mut P, state: i32) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
         self.begin_error_condition(recognizer);
-        let expecting = self.get_expected_tokens(recognizer);
+        let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
         let _token_name = self.get_token_error_display(t);
@@ -218,11 +222,11 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn single_token_insertion(&mut self, recognizer: &mut P) -> bool {
+    fn single_token_insertion(&mut self, recognizer: &mut P, state: i32) -> bool {
         let current_token = recognizer.get_input_stream_mut().la(1);
 
         let atn = recognizer.get_interpreter().atn();
-        let current_state = atn.get_state(recognizer.get_state());
+        let current_state = atn.get_state(state);
         let next = current_state
             .get_transitions()
             .first()
@@ -230,7 +234,7 @@ where
             .get_target();
         let expect_at_ll2 = atn.next_tokens_in_ctx(next, recognizer.get_current_context());
         if expect_at_ll2.contains(current_token) {
-            self.report_missing_token(recognizer);
+            self.report_missing_token(recognizer, state);
             return true;
         }
         false
@@ -239,12 +243,12 @@ where
     fn single_token_deletion(
         &mut self,
         recognizer: &mut P,
+        state: i32,
     ) -> Result<Option<&'arena TF::Tok>, ANTLRError> {
         let next_token_type = recognizer.get_input_stream_mut().la(2);
-        let expecting = self.get_expected_tokens(recognizer);
-        //        println!("expecting {}", expecting.to_token_string(recognizer.get_vocabulary()));
+        let expecting = self.get_expected_tokens(recognizer, state);
         if expecting.contains(next_token_type) {
-            self.report_unwanted_token(recognizer);
+            self.report_unwanted_token(recognizer, state);
             recognizer.consume(self)?;
             self.report_match(recognizer);
             let matched_symbol = recognizer.get_current_token();
@@ -253,8 +257,8 @@ where
         Ok(None)
     }
 
-    fn get_missing_symbol(&self, recognizer: &mut P) -> &'arena mut TF::Tok {
-        let expected = self.get_expected_tokens(recognizer);
+    fn get_missing_symbol(&self, recognizer: &mut P, state: i32) -> &'arena mut TF::Tok {
+        let expected = self.get_expected_tokens(recognizer, state);
         let expected_token_type = expected.get_min().unwrap_or(TOKEN_INVALID_TYPE);
         let token_text = if expected_token_type == TOKEN_EOF {
             "<missing EOF>".to_owned()
@@ -279,12 +283,10 @@ where
             TOKEN_DEFAULT_CHANNEL,
             curr,
         )
-        // Token::to_owned(token.borrow())
-        // .modify_with(|it| it.text = token_text)
     }
 
-    fn get_expected_tokens<'r>(&self, recognizer: &'r P) -> Cow<'r, IntervalSet> {
-        recognizer.get_expected_tokens()
+    fn get_expected_tokens<'r>(&self, recognizer: &'r P, state: i32) -> Cow<'r, IntervalSet> {
+        recognizer.get_expected_tokens(state)
     }
 
     fn get_token_error_display(&self, t: &dyn Token) -> String {
@@ -337,39 +339,55 @@ where
         self.end_error_condition(recognizer)
     }
 
-    fn recover_inline(&mut self, recognizer: &mut P) -> Result<&'arena TF::Tok, ANTLRError> {
+    #[cold]
+    #[inline(never)]
+    fn recover_inline(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError> {
         let t = self
-            .single_token_deletion(recognizer)?
+            .single_token_deletion(recognizer, state)?
             .map(|it| it.to_owned());
         if let Some(t) = t {
             recognizer.consume(self)?;
             return Ok(t);
         }
 
-        if self.single_token_insertion(recognizer) {
-            return Ok(self.get_missing_symbol(recognizer));
+        if self.single_token_insertion(recognizer, state) {
+            return Ok(self.get_missing_symbol(recognizer, state));
         }
 
         if let Some(next_tokens_ctx) = &self.next_tokens_ctx {
             Err(ANTLRError::input_mismatch_with_state(
                 recognizer,
+                state,
                 self.next_tokens_state,
                 next_tokens_ctx,
             ))
         } else {
-            Err(ANTLRError::input_mismatch(recognizer))
+            Err(ANTLRError::input_mismatch(recognizer, state))
         }
-        //        Err(ANTLRError::IllegalStateError("aaa".to_string()))
     }
 
-    fn recover(&mut self, recognizer: &mut P, _e: &ANTLRError) -> Result<(), ANTLRError> {
+    #[cold]
+    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+        let recovery_state = e.get_recovery_state().unwrap_or_else(|| {
+            recognizer
+                .get_current_context()
+                .map_or(ATNSTATE_INVALID_STATE_NUMBER, |ctx| {
+                    recognizer.get_interpreter().atn().rule_to_start_state[ctx.get_rule_index()]
+                        .get_state_number()
+                })
+        });
+
         if self.last_error_index == recognizer.get_input_stream_mut().index()
             && self.last_error_states.is_some()
             && self
                 .last_error_states
                 .as_ref()
                 .unwrap()
-                .contains(recognizer.get_state())
+                .contains(recovery_state)
         {
             recognizer.consume(self)?;
         }
@@ -377,27 +395,23 @@ where
         self.last_error_index = recognizer.get_input_stream_mut().index();
         self.last_error_states
             .get_or_insert(IntervalSetBuf::new())
-            .apply(|x| x.add_one(recognizer.get_state()));
+            .apply(|x| x.add_one(recovery_state));
         let follow_set = self.get_error_recovery_set(recognizer);
         self.consume_until(recognizer, &follow_set)?;
         Ok(())
     }
 
-    fn sync(&mut self, recognizer: &mut P) -> Result<(), ANTLRError> {
+    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<(), ANTLRError> {
         if self.in_error_recovery_mode(recognizer) {
             return Ok(());
         }
         let next = recognizer.get_input_stream_mut().la(1);
-        let state = recognizer
-            .get_interpreter()
-            .atn()
-            .make_state_ref(recognizer.get_state());
+        let state_ref = recognizer.get_interpreter().atn().make_state_ref(state);
 
         let next_tokens = recognizer
             .get_interpreter()
             .atn()
-            .next_tokens::<TF::Tok>(&state);
-        //        println!("{:?}",next_tokens);
+            .next_tokens::<TF::Tok>(&state_ref);
 
         if next_tokens.contains(next) {
             self.next_tokens_state = ATNSTATE_INVALID_STATE_NUMBER;
@@ -407,24 +421,24 @@ where
 
         if next_tokens.contains(TOKEN_EPSILON) {
             if self.next_tokens_ctx.is_none() {
-                self.next_tokens_state = recognizer.get_state();
+                self.next_tokens_state = state;
                 self.next_tokens_ctx = recognizer.get_current_context();
             }
             return Ok(());
         }
 
-        match state.get_state_type_id() {
+        match state_ref.get_state_type_id() {
             ATNSTATE_BLOCK_START
             | ATNSTATE_PLUS_BLOCK_START
             | ATNSTATE_STAR_BLOCK_START
             | ATNSTATE_STAR_LOOP_ENTRY => {
-                if self.single_token_deletion(recognizer)?.is_none() {
-                    return Err(ANTLRError::input_mismatch(recognizer));
+                if self.single_token_deletion(recognizer, state)?.is_none() {
+                    return Err(ANTLRError::input_mismatch(recognizer, state));
                 }
             }
             ATNSTATE_PLUS_LOOP_BACK | ATNSTATE_STAR_LOOP_BACK => {
-                self.report_unwanted_token(recognizer);
-                let mut expecting = recognizer.get_expected_tokens().into_owned();
+                self.report_unwanted_token(recognizer, state);
+                let mut expecting = recognizer.get_expected_tokens(state).into_owned();
                 expecting.add_set(&self.get_error_recovery_set(recognizer));
                 self.consume_until(recognizer, &expecting)?;
             }
@@ -546,8 +560,12 @@ where
     }
 
     #[cold]
-    fn recover_inline(&mut self, recognizer: &mut P) -> Result<&'arena TF::Tok, ANTLRError> {
-        let err = ANTLRError::input_mismatch(recognizer);
+    fn recover_inline(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError> {
+        let err = ANTLRError::input_mismatch(recognizer, state);
 
         Err(self.process_error(recognizer, &err))
     }
@@ -558,7 +576,7 @@ where
     }
 
     #[inline(always)]
-    fn sync(&mut self, _recognizer: &mut P) -> Result<(), ANTLRError> {
+    fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<(), ANTLRError> {
         /* empty */
         Ok(())
     }
@@ -713,11 +731,15 @@ where
     }
 
     #[inline(always)]
-    fn recover_inline(&mut self, recognizer: &mut P) -> Result<&'arena TF::Tok, ANTLRError> {
+    fn recover_inline(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError> {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.recover_inline(recognizer),
+            ErrorStrategyRepr::Default(s) => s.recover_inline(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
-                unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover_inline(recognizer)
+                unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover_inline(recognizer, state)
             }
         }
     }
@@ -733,11 +755,11 @@ where
     }
 
     #[inline(always)]
-    fn sync(&mut self, recognizer: &mut P) -> Result<(), ANTLRError> {
+    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<(), ANTLRError> {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.sync(recognizer),
+            ErrorStrategyRepr::Default(s) => s.sync(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
-                unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.sync(recognizer)
+                unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.sync(recognizer, state)
             }
         }
     }

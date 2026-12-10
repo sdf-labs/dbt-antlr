@@ -96,6 +96,7 @@ where
     dfa_ref: &'sim DFA<'sim, ATNConfigSet<'sim>>,
     merge_cache: &'cache mut MergeCache<'scratch>,
     precedence: i32,
+    state: i32,
     parser: &'cache mut P,
     pd: PhantomData<Box<dyn TokenStream<'input, 'arena, TF>>>,
 }
@@ -158,6 +159,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     pub fn adaptive_predict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
+        state: i32,
         parser: &mut P,
     ) -> Result<i32, ANTLRError>
     where
@@ -168,7 +170,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     {
         #[cfg(feature = "perf-counters")]
         let span = predict_timing::Span::start();
-        let predicted = self.predict::<TF, P>(decision, parser);
+        let predicted = self.predict::<TF, P>(decision, state, parser);
         #[cfg(feature = "perf-counters")]
         span.charge(self.base.adaptive_predict_time);
         predicted
@@ -178,6 +180,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     fn predict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
+        state: i32,
         parser: &mut P,
     ) -> Result<i32, ANTLRError>
     where
@@ -202,6 +205,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                 .expect("decision is valid"),
             merge_cache: &mut merge_cache,
             precedence: parser.get_precedence(),
+            state,
             parser,
             pd: PhantomData,
         };
@@ -274,6 +278,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     pub fn adaptive_predict_conflict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
+        state: i32,
         sll_min_alt: i32,
         parser: &mut P,
     ) -> Result<i32, ANTLRError>
@@ -289,14 +294,14 @@ impl<'sim> ParserATNSimulator<'sim> {
         // A precedence loop restart has to reapply the precedence filter, which
         // only the lazy path does, so those decisions take it.
         if dfa_ref.is_precedence_dfa() {
-            return self.adaptive_predict(decision, parser);
+            return self.adaptive_predict(decision, state, parser);
         }
         match self.prediction_mode.get() {
             PredictionMode::SLL => return Ok(sll_min_alt),
             // Exact-ambiguity detection reports through the ambiguity path of
             // `adaptive_predict`, so that mode keeps the lazy route.
             PredictionMode::LL_EXACT_AMBIG_DETECTION => {
-                return self.adaptive_predict(decision, parser)
+                return self.adaptive_predict(decision, state, parser)
             }
             PredictionMode::LL => {}
         }
@@ -312,6 +317,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             dfa_ref,
             merge_cache: &mut merge_cache,
             precedence: parser.get_precedence(),
+            state,
             parser,
             pd: PhantomData,
         };
@@ -348,9 +354,11 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// the construction stopped at: it is materialized into a dynamic DFA state
     /// on the first escape of that state and reused afterwards, which removes
     /// the double-walk penalty of restarting Stage 1 from the decision start.
+    #[allow(clippy::too_many_arguments)]
     pub fn resume_from_continuation<'input, 'arena, TF, P>(
         &self,
         decision: i32,
+        state: i32,
         slot: usize,
         total_slots: usize,
         continuation: crate::dfa::static_parser_dfa::ContinuationView<'_>,
@@ -373,6 +381,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                 .expect("decision is valid"),
             merge_cache: &mut merge_cache,
             precedence: parser.get_precedence(),
+            state,
             parser,
             pd: PhantomData,
         };
@@ -1710,7 +1719,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         let start_token = OwningToken::from(start_token as &dyn Token);
         let offending_token = local.input().lt(1).unwrap();
         let offending_token = OwningToken::from(offending_token as &dyn Token);
-        ANTLRError::no_alt_full(local.parser, start_token, offending_token)
+        ANTLRError::no_alt_full(local.parser, local.state, start_token, offending_token)
     }
 
     fn get_unique_alt(&self, configs: &MutableATNConfigSet) -> i32 {

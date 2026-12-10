@@ -63,7 +63,12 @@ where
     fn get_input_stream_mut(&mut self) -> &mut dyn TokenStream<'input, 'arena, TF>;
     fn get_input_stream(&self) -> &dyn TokenStream<'input, 'arena, TF>;
     fn get_current_token(&self) -> &'arena TF::Tok;
-    fn get_expected_tokens<'a>(&'a self) -> Cow<'a, IntervalSet>;
+
+    /// Returns the tokens that can occur at the start state of the current rule.
+    fn get_expected_tokens_at_rule_start<'a>(&'a self) -> Cow<'a, IntervalSet>;
+
+    /// Returns the tokens that can occur at `state`.
+    fn get_expected_tokens<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet>;
 
     fn add_error_listener(
         &mut self,
@@ -95,8 +100,6 @@ where
     }
     fn get_precedence(&self) -> i32;
 
-    fn get_state(&self) -> i32;
-    fn set_state(&mut self, v: i32);
     fn get_rule_invocation_stack(&self) -> Vec<String>;
 }
 
@@ -109,7 +112,6 @@ pub struct NeutralParse {
     mark: isize,
     /// The stream index where the shared rule starts, after the prefix.
     shared_index: isize,
-    state: i32,
     children: usize,
     matched_eof: bool,
 }
@@ -237,7 +239,6 @@ where
     /// true if parser reached EOF
     pub matched_eof: bool,
 
-    state: i32,
     /// Token stream that is currently used by this parser
     pub input: Input,
     precedence_stack: PrecedenceStack,
@@ -279,7 +280,6 @@ where
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BaseParser")
-            .field("state", &self.state)
             .field("matched_eof", &self.matched_eof)
             .finish_non_exhaustive()
     }
@@ -423,13 +423,20 @@ where
         self.input.current_token()
     }
 
-    fn get_expected_tokens<'a>(&'a self) -> Cow<'a, IntervalSet> {
+    fn get_expected_tokens_at_rule_start<'a>(&'a self) -> Cow<'a, IntervalSet> {
+        let ctx = self.ctx().unwrap();
+        let state = self.interp.as_ref().unwrap().atn().rule_to_start_state[ctx.get_rule_index()]
+            .get_state_number();
+        self.get_expected_tokens(state)
+    }
+
+    fn get_expected_tokens<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet> {
         let states_stack = states_stack(self.ctx().unwrap());
         self.interp
             .as_ref()
             .unwrap()
             .atn()
-            .get_expected_tokens::<TF::Tok>(self.state, states_stack)
+            .get_expected_tokens::<TF::Tok>(state, states_stack)
     }
 
     fn add_error_listener(
@@ -526,16 +533,6 @@ where
         &self.neutral_call_sites
     }
 
-    #[inline(always)]
-    fn get_state(&self) -> i32 {
-        self.state
-    }
-
-    #[inline(always)]
-    fn set_state(&mut self, v: i32) {
-        self.state = v;
-    }
-
     fn get_rule_invocation_stack(&self) -> Vec<String> {
         let mut vec = Vec::new();
         let rule_names = self.get_rule_names();
@@ -580,7 +577,6 @@ where
             global_cache_threshold: 0,
             ctx: std::ptr::null_mut(),
             matched_eof: false,
-            state: -1,
             input,
             precedence_stack: PrecedenceStack::new(),
             parse_listeners: vec![],
@@ -620,8 +616,9 @@ where
     /// This keeps a k-token lookahead O(k) on a channel-filtering token stream.
     ///
     /// [`INVALID_ALT`]: crate::atn::INVALID_ALT
-    pub fn dfa_predict(&mut self, decision: i32) -> Result<i32, ANTLRError> {
-        let alt = self.dfa_walk(decision)?;
+    #[inline]
+    pub fn dfa_predict(&mut self, decision: i32, atn_state: i32) -> Result<i32, ANTLRError> {
+        let alt = self.dfa_walk(decision, atn_state)?;
         if alt >= crate::dfa::static_parser_dfa::VIRTUAL_ALT_BASE {
             return Ok(crate::atn::INVALID_ALT);
         }
@@ -633,8 +630,13 @@ where
     /// [`VIRTUAL_ALT_BASE`](crate::dfa::static_parser_dfa::VIRTUAL_ALT_BASE))
     /// instead of deferring. A generated `DescentAltBlock` resolves the group to
     /// one of its member alternatives.
-    pub fn dfa_predict_virtual(&mut self, decision: i32) -> Result<i32, ANTLRError> {
-        self.dfa_walk(decision)
+    #[inline]
+    pub fn dfa_predict_virtual(
+        &mut self,
+        decision: i32,
+        atn_state: i32,
+    ) -> Result<i32, ANTLRError> {
+        self.dfa_walk(decision, atn_state)
     }
     /// The table walk of [`Self::dfa_predict`] and
     /// [`Self::dfa_predict_virtual`].
@@ -643,7 +645,7 @@ where
     /// resolves an accept without consuming the token that leads into it. A
     /// one-token decision that accepts returns before it marks the input.
     #[inline]
-    fn dfa_walk(&mut self, decision: i32) -> Result<i32, ANTLRError> {
+    fn dfa_walk(&mut self, decision: i32, atn_state: i32) -> Result<i32, ANTLRError> {
         use crate::dfa::static_parser_dfa::{NO_EDGE, STATE_MASK, TERMINAL_BIT};
 
         let Some(tables) = self.get_interpreter().static_parser_tables() else {
@@ -661,7 +663,7 @@ where
                 return Ok(outcome);
             }
         }
-        self.dfa_walk_steps(table, decision, token, entry)
+        self.dfa_walk_steps(table, decision, atn_state, token, entry)
     }
 
     /// Continues [`Self::dfa_walk`] from the start state, whose entry for
@@ -670,6 +672,7 @@ where
         &mut self,
         table: &crate::dfa::static_parser_dfa::StaticParserTable,
         decision: i32,
+        atn_state: i32,
         mut token: i32,
         mut entry: u16,
     ) -> Result<i32, ANTLRError> {
@@ -681,7 +684,7 @@ where
         let mut state = 0_usize;
         let result = loop {
             if entry == NO_EDGE {
-                break self.dfa_no_edge(table, decision, state, start_index, cursor);
+                break self.dfa_no_edge(table, decision, atn_state, state, start_index, cursor);
             }
             let target = usize::from(entry & STATE_MASK);
             if entry & TERMINAL_BIT != 0 {
@@ -699,7 +702,7 @@ where
                         self.input.consume();
                     }
                 }
-                break self.dfa_terminal(table, decision, outcome, start_index);
+                break self.dfa_terminal(table, decision, atn_state, outcome, start_index);
             }
             if token != TOKEN_EOF {
                 (cursor, token) = self.input.next_lookahead(cursor);
@@ -720,6 +723,7 @@ where
         &mut self,
         table: &crate::dfa::static_parser_dfa::StaticParserTable,
         decision: i32,
+        atn_state: i32,
         state: usize,
         start_index: isize,
         cursor: isize,
@@ -732,7 +736,13 @@ where
             return Ok(outcome);
         }
         if outcome != 0 {
-            return self.dfa_terminal(table, decision, Outcome::decode(outcome), start_index);
+            return self.dfa_terminal(
+                table,
+                decision,
+                atn_state,
+                Outcome::decode(outcome),
+                start_index,
+            );
         }
         if let Some(fallback) = table.fallback(state as i32) {
             return Ok(fallback);
@@ -740,10 +750,13 @@ where
         let start = OwningToken::from(self.input.get(start_index) as &dyn Token);
         self.input.seek(cursor);
         let error = match self.input.lt(1) {
-            Some(offending) => {
-                ANTLRError::no_alt_full(self, start, OwningToken::from(offending as &dyn Token))
-            }
-            None => ANTLRError::no_alt(self),
+            Some(offending) => ANTLRError::no_alt_full(
+                self,
+                atn_state,
+                start,
+                OwningToken::from(offending as &dyn Token),
+            ),
+            None => ANTLRError::no_alt(self, atn_state),
         };
         self.input.seek(start_index);
         Err(error)
@@ -757,6 +770,7 @@ where
         &mut self,
         table: &crate::dfa::static_parser_dfa::StaticParserTable,
         decision: i32,
+        atn_state: i32,
         outcome: Option<crate::dfa::static_parser_dfa::Outcome>,
         start_index: isize,
     ) -> Result<i32, ANTLRError> {
@@ -765,6 +779,7 @@ where
         match outcome {
             Some(Outcome::Escape(Some(slot))) => self.get_interpreter().resume_from_continuation(
                 decision,
+                atn_state,
                 slot as usize,
                 table.num_continuations(),
                 table.continuation_at(slot),
@@ -774,7 +789,7 @@ where
             Some(Outcome::Conflict(min_alt)) => {
                 debug_assert_eq!(self.input.index(), start_index);
                 self.get_interpreter()
-                    .adaptive_predict_conflict(decision, min_alt, self)
+                    .adaptive_predict_conflict(decision, atn_state, min_alt, self)
             }
             Some(Outcome::Guarded(guard)) => {
                 debug_assert_eq!(self.input.index(), start_index);
@@ -864,9 +879,8 @@ where
     /// token after it.
     ///
     /// Skips the `prefix_len` leading tokens of the group (the table walk read
-    /// them) and records the group's member `call_sites` so the shared rule's
-    /// context has a real invoking state and full-context prediction inside it
-    /// sees every member's follow state. Finish with
+    /// them) and records the group `call_sites` so full-context prediction
+    /// inside the shared rule sees the follow state of every member. Finish with
     /// [`Self::resume_neutral_parse`] to keep its subtree for the re-descent,
     /// or [`Self::abort_neutral_parse`] when the shared rule exits with an
     /// unrecoverable error.
@@ -890,14 +904,12 @@ where
             start_index,
             mark,
             shared_index: self.input.index(),
-            state: self.state,
             children: ctx.map_or(0, |ctx| ctx.get_child_count()),
             matched_eof: self.matched_eof,
         };
         self.neutral_call_sites.push((self.ctx, call_sites));
         self.muted += 1;
         self.update_listeners_active();
-        self.state = call_sites.first().copied().unwrap_or(-1);
         neutral
     }
 
@@ -943,7 +955,6 @@ where
         if let Some(ctx) = unsafe { self.ctx_mut() } {
             ctx.truncate_children(neutral.children);
         }
-        self.state = neutral.state;
         self.matched_eof = neutral.matched_eof;
     }
 
@@ -961,12 +972,13 @@ where
     pub fn resume_take(
         &mut self,
         rule: usize,
+        invoking_state: i32,
     ) -> Result<Option<&'arena TreeNode<'input, 'arena, Node, TF::Tok>>, ANTLRError> {
         let Some(resume) = self.resume.take_if(|resume| resume.rule == rule) else {
             return Ok(None);
         };
 
-        self.resume_take_cold(resume)
+        self.resume_take_cold(resume, invoking_state)
     }
 
     #[cold]
@@ -974,6 +986,7 @@ where
     fn resume_take_cold(
         &mut self,
         resume: Resume<'input, 'arena, Node, TF::Tok>,
+        invoking_state: i32,
     ) -> Result<Option<&'arena TreeNode<'input, 'arena, Node, TF::Tok>>, ANTLRError> {
         if self.input.index() != resume.shared_index {
             self.input.release(resume.mark);
@@ -981,7 +994,6 @@ where
         }
 
         let node = resume.node;
-        let state = self.state;
         let parent = self.ctx();
         self.add_child_to_ctx(node);
         // The neutral parse created the context under the decision's context
@@ -989,7 +1001,7 @@ where
         self.set_current_ctx(Some(node));
         self.with_mut_ctx(|ctx| {
             ctx.set_parent(parent);
-            ctx.set_invoking_state(state);
+            ctx.set_invoking_state(invoking_state);
         });
         self.set_current_ctx(parent);
         if self.listeners_active {
@@ -1257,9 +1269,10 @@ where
     #[inline(never)]
     fn match_recover_inline(
         &mut self,
+        state: i32,
         err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
-        let token = err_handler.recover_inline(self)?;
+        let token = err_handler.recover_inline(self, state)?;
         if token.get_token_index() == -1 {
             let err_node = self.create_error_node(token)?;
             self.add_child_to_ctx(err_node);
@@ -1271,6 +1284,7 @@ where
     pub fn match_token(
         &mut self,
         ttype: i32,
+        state: i32,
         err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         if self.input.la(1) == ttype {
@@ -1284,13 +1298,14 @@ where
             self.consume_current(token, is_eof, err_handler)?;
             Ok(token)
         } else {
-            self.match_recover_inline(err_handler)
+            self.match_recover_inline(state, err_handler)
         }
     }
 
     #[inline]
     pub fn match_wildcard(
         &mut self,
+        state: i32,
         err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         if self.input.la(1) > 0 {
@@ -1299,7 +1314,7 @@ where
             self.consume_current(token, false, err_handler)?;
             Ok(token)
         } else {
-            self.match_recover_inline(err_handler)
+            self.match_recover_inline(state, err_handler)
         }
     }
 
@@ -1377,8 +1392,6 @@ where
     pub fn enter_rule(
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
-        state: i32,
-        _rule_index: usize,
     ) -> Result<(), ANTLRError> {
         debug_assert!(localctx.node_tag().is_context());
 
@@ -1393,7 +1406,6 @@ where
 
         self.set_current_ctx(parent);
         self.add_child_to_ctx(child);
-        self.set_state(state);
         self.set_current_ctx(Some(child));
 
         if self.listeners_active {
@@ -1423,7 +1435,6 @@ where
 
         let ctx = unsafe { self.ctx_common().unwrap_unchecked() };
         let child = ctx.as_node();
-        self.set_state(child.get_invoking_state());
         self.set_current_ctx(ctx.parent);
 
         Ok(child)
@@ -1433,13 +1444,10 @@ where
     pub fn enter_recursion_rule(
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
-        state: i32,
-        _rule_index: usize,
         precedence: i32,
     ) -> Result<(), ANTLRError> {
         debug_assert!(localctx.node_tag().is_context());
 
-        self.set_state(state);
         self.precedence_stack.push(precedence);
         self.set_current_ctx(Some(localctx));
         let start = self.input.lt(1);
@@ -1456,7 +1464,6 @@ where
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
         state: i32,
-        _rule_index: usize,
     ) -> Result<&'arena TreeNode<'input, 'arena, Node, TF::Tok>, ANTLRError> {
         debug_assert!(self.ctx().is_some());
         debug_assert!(localctx.node_tag().is_context());

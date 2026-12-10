@@ -399,47 +399,43 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn grammarSpec(&mut self,) -> Result<&'arena GrammarSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.grammarSpec());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, GrammarSpecContext<TF::Tok>, RULE_grammarSpec, 0, |_parentctx| GrammarSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._grammarSpec(-1)
+	}
+
+	fn _grammarSpec(&mut self, _invoking_state: i32) -> Result<&'arena GrammarSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._grammarSpec(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| GrammarSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena GrammarSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(134);
-		recog.grammarDecl()?;
-		recog.base.set_state(138);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._grammarDecl(134)?;
+		recog.err_handler.sync(&mut recog.base, 138)?;
 		_la = recog.base.input.la(1);
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT {
 			{
 			{
-			recog.base.set_state(135);
-			recog.prequelConstruct()?;
+			recog._prequelConstruct(135)?;
 			}
 			}
-			recog.base.set_state(140);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 140)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(141);
-		recog.rules()?;
-		recog.base.set_state(145);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._rules(141)?;
+		recog.err_handler.sync(&mut recog.base, 145)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_MODE {
 			{
 			{
-			recog.base.set_state(142);
-			recog.modeSpec()?;
+			recog._modeSpec(142)?;
 			}
 			}
-			recog.base.set_state(147);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 147)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(148);
-		recog.base.match_token(ANTLRv4Parser_EOF,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_EOF, 148, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -484,17 +480,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn grammarDecl(&mut self,) -> Result<&'arena GrammarDeclContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, GrammarDeclContext<TF::Tok>, RULE_grammarDecl, 2, |_parentctx| GrammarDeclContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._grammarDecl(-1)
+	}
+
+	fn _grammarDecl(&mut self, _invoking_state: i32) -> Result<&'arena GrammarDeclContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| GrammarDeclContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena GrammarDeclContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(150);
-		recog.grammarType()?;
-		recog.base.set_state(151);
-		recog.identifier()?;
-		recog.base.set_state(152);
-		recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
+		recog._grammarType(150)?;
+		recog._identifier(151)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 152, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -547,35 +545,34 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn grammarType(&mut self,) -> Result<&'arena GrammarTypeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, GrammarTypeContext<TF::Tok>, RULE_grammarType, 4, |_parentctx| GrammarTypeContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._grammarType(-1)
+	}
+
+	fn _grammarType(&mut self, _invoking_state: i32) -> Result<&'arena GrammarTypeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| GrammarTypeContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena GrammarTypeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(159);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 159)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_LEXER  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(154);
-		        recog.base.match_token(ANTLRv4Parser_LEXER,&mut recog.err_handler)?;
-		        recog.base.set_state(155);
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_LEXER, 154, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 155, &mut recog.err_handler)?;
 		        }}
 		    ANTLRv4Parser_PARSER  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(156);
-		        recog.base.match_token(ANTLRv4Parser_PARSER,&mut recog.err_handler)?;
-		        recog.base.set_state(157);
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_PARSER, 156, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 157, &mut recog.err_handler)?;
 		        }}
 		    ANTLRv4Parser_GRAMMAR  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(158);
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 158, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 159))?
 		}
 		})
 	}
@@ -624,44 +621,43 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn prequelConstruct(&mut self,) -> Result<&'arena PrequelConstructContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.prequelConstruct());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PrequelConstructContext<TF::Tok>, RULE_prequelConstruct, 6, |_parentctx| PrequelConstructContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._prequelConstruct(-1)
+	}
+
+	fn _prequelConstruct(&mut self, _invoking_state: i32) -> Result<&'arena PrequelConstructContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._prequelConstruct(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PrequelConstructContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PrequelConstructContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(166);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 166)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_OPTIONS  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(161);
-		        recog.optionsSpec()?;
+		        recog._optionsSpec(161)?;
 		        }}
 		    ANTLRv4Parser_IMPORT  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(162);
-		        recog.delegateGrammars()?;
+		        recog._delegateGrammars(162)?;
 		        }}
 		    ANTLRv4Parser_TOKENS  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(163);
-		        recog.tokensSpec()?;
+		        recog._tokensSpec(163)?;
 		        }}
 		    ANTLRv4Parser_CHANNELS  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.set_state(164);
-		        recog.channelsSpec()?;
+		        recog._channelsSpec(164)?;
 		        }}
 		    ANTLRv4Parser_AT  => {
 		        /*------- Outer Most Alt 5 -------*/
 		        {
-		        recog.base.set_state(165);
-		        recog.action_()?;
+		        recog._action_(165)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 166))?
 		}
 		})
 	}
@@ -728,33 +724,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn optionsSpec(&mut self,) -> Result<&'arena OptionsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.optionsSpec());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, OptionsSpecContext<TF::Tok>, RULE_optionsSpec, 8, |_parentctx| OptionsSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._optionsSpec(-1)
+	}
+
+	fn _optionsSpec(&mut self, _invoking_state: i32) -> Result<&'arena OptionsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._optionsSpec(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| OptionsSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena OptionsSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(168);
-		recog.base.match_token(ANTLRv4Parser_OPTIONS,&mut recog.err_handler)?;
-		recog.base.set_state(174);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_OPTIONS, 168, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 174)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
 			{
 			{
-			recog.base.set_state(169);
-			recog.option()?;
-			recog.base.set_state(170);
-			recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
+			recog._option(169)?;
+			recog.base.match_token(ANTLRv4Parser_SEMI, 170, &mut recog.err_handler)?;
 			}
 			}
-			recog.base.set_state(176);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 176)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(177);
-		recog.base.match_token(ANTLRv4Parser_RBRACE,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 177, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -799,17 +794,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn option(&mut self,) -> Result<&'arena OptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, OptionContext<TF::Tok>, RULE_option, 10, |_parentctx| OptionContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._option(-1)
+	}
+
+	fn _option(&mut self, _invoking_state: i32) -> Result<&'arena OptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| OptionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena OptionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(179);
-		recog.identifier()?;
-		recog.base.set_state(180);
-		recog.base.match_token(ANTLRv4Parser_ASSIGN,&mut recog.err_handler)?;
-		recog.base.set_state(181);
-		recog.optionValue()?;
+		recog._identifier(179)?;
+		recog.base.match_token(ANTLRv4Parser_ASSIGN, 180, &mut recog.err_handler)?;
+		recog._optionValue(181)?;
 		}
 		})
 	}
@@ -880,54 +877,50 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn optionValue(&mut self,) -> Result<&'arena OptionValueContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, OptionValueContext<TF::Tok>, RULE_optionValue, 12, |_parentctx| OptionValueContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._optionValue(-1)
+	}
+
+	fn _optionValue(&mut self, _invoking_state: i32) -> Result<&'arena OptionValueContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| OptionValueContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena OptionValueContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(194);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 194)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(183);
-		        recog.identifier()?;
-		        recog.base.set_state(188);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog._identifier(183)?;
+		        recog.err_handler.sync(&mut recog.base, 188)?;
 		        _la = recog.base.input.la(1);
 		        while _la==ANTLRv4Parser_DOT {
 		        	{
 		        	{
-		        	recog.base.set_state(184);
-		        	recog.base.match_token(ANTLRv4Parser_DOT,&mut recog.err_handler)?;
-		        	recog.base.set_state(185);
-		        	recog.identifier()?;
+		        	recog.base.match_token(ANTLRv4Parser_DOT, 184, &mut recog.err_handler)?;
+		        	recog._identifier(185)?;
 		        	}
 		        	}
-		        	recog.base.set_state(190);
-		        	recog.err_handler.sync(&mut recog.base)?;
+		        	recog.err_handler.sync(&mut recog.base, 190)?;
 		        	_la = recog.base.input.la(1);
 		        }
 		        }}
 		    ANTLRv4Parser_STRING_LITERAL  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(191);
-		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 191, &mut recog.err_handler)?;
 		        }}
 		    ANTLRv4Parser_ACTION  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(192);
-		        recog.actionBlock()?;
+		        recog._actionBlock(192)?;
 		        }}
 		    ANTLRv4Parser_INT  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.set_state(193);
-		        recog.base.match_token(ANTLRv4Parser_INT,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_INT, 193, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 194))?
 		}
 		})
 	}
@@ -994,34 +987,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn delegateGrammars(&mut self,) -> Result<&'arena DelegateGrammarsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, DelegateGrammarsContext<TF::Tok>, RULE_delegateGrammars, 14, |_parentctx| DelegateGrammarsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._delegateGrammars(-1)
+	}
+
+	fn _delegateGrammars(&mut self, _invoking_state: i32) -> Result<&'arena DelegateGrammarsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| DelegateGrammarsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena DelegateGrammarsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(196);
-		recog.base.match_token(ANTLRv4Parser_IMPORT,&mut recog.err_handler)?;
-		recog.base.set_state(197);
-		recog.delegateGrammar()?;
-		recog.base.set_state(202);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_IMPORT, 196, &mut recog.err_handler)?;
+		recog._delegateGrammar(197)?;
+		recog.err_handler.sync(&mut recog.base, 202)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.set_state(198);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-			recog.base.set_state(199);
-			recog.delegateGrammar()?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 198, &mut recog.err_handler)?;
+			recog._delegateGrammar(199)?;
 			}
 			}
-			recog.base.set_state(204);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 204)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(205);
-		recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 205, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1066,29 +1057,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn delegateGrammar(&mut self,) -> Result<&'arena DelegateGrammarContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, DelegateGrammarContext<TF::Tok>, RULE_delegateGrammar, 16, |_parentctx| DelegateGrammarContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._delegateGrammar(-1)
+	}
+
+	fn _delegateGrammar(&mut self, _invoking_state: i32) -> Result<&'arena DelegateGrammarContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| DelegateGrammarContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena DelegateGrammarContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(212);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(8)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 212)?;
+		match { let _sdp = recog.base.dfa_predict(8, 212)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(207);
-				recog.identifier()?;
-				recog.base.set_state(208);
-				recog.base.match_token(ANTLRv4Parser_ASSIGN,&mut recog.err_handler)?;
-				recog.base.set_state(209);
-				recog.identifier()?;
+				recog._identifier(207)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 208, &mut recog.err_handler)?;
+				recog._identifier(209)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(211);
-				recog.identifier()?;
+				recog._identifier(211)?;
 				}
 			}
 
@@ -1141,26 +1132,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn tokensSpec(&mut self,) -> Result<&'arena TokensSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TokensSpecContext<TF::Tok>, RULE_tokensSpec, 18, |_parentctx| TokensSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._tokensSpec(-1)
+	}
+
+	fn _tokensSpec(&mut self, _invoking_state: i32) -> Result<&'arena TokensSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| TokensSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TokensSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(214);
-		recog.base.match_token(ANTLRv4Parser_TOKENS,&mut recog.err_handler)?;
-		recog.base.set_state(216);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_TOKENS, 214, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 216)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
 			{
-			recog.base.set_state(215);
-			recog.idList()?;
+			recog._idList(215)?;
 			}
 		}
 
-		recog.base.set_state(218);
-		recog.base.match_token(ANTLRv4Parser_RBRACE,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 218, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1209,26 +1201,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn channelsSpec(&mut self,) -> Result<&'arena ChannelsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ChannelsSpecContext<TF::Tok>, RULE_channelsSpec, 20, |_parentctx| ChannelsSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._channelsSpec(-1)
+	}
+
+	fn _channelsSpec(&mut self, _invoking_state: i32) -> Result<&'arena ChannelsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ChannelsSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ChannelsSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(220);
-		recog.base.match_token(ANTLRv4Parser_CHANNELS,&mut recog.err_handler)?;
-		recog.base.set_state(222);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_CHANNELS, 220, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 222)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
 			{
-			recog.base.set_state(221);
-			recog.idList()?;
+			recog._idList(221)?;
 			}
 		}
 
-		recog.base.set_state(224);
-		recog.base.match_token(ANTLRv4Parser_RBRACE,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 224, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1279,40 +1272,38 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn idList(&mut self,) -> Result<&'arena IdListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, IdListContext<TF::Tok>, RULE_idList, 22, |_parentctx| IdListContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._idList(-1)
+	}
+
+	fn _idList(&mut self, _invoking_state: i32) -> Result<&'arena IdListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| IdListContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena IdListContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(226);
-		recog.identifier()?;
-		recog.base.set_state(231);
-		recog.err_handler.sync(&mut recog.base)?;
-		_alt = { let _sdp = recog.base.dfa_predict(11)?; _sdp };
+		recog._identifier(226)?;
+		recog.err_handler.sync(&mut recog.base, 231)?;
+		_alt = { let _sdp = recog.base.dfa_predict(11, 231)?; _sdp };
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				{
 				{
-				recog.base.set_state(227);
-				recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-				recog.base.set_state(228);
-				recog.identifier()?;
+				recog.base.match_token(ANTLRv4Parser_COMMA, 227, &mut recog.err_handler)?;
+				recog._identifier(228)?;
 				}
 				} 
 			}
-			recog.base.set_state(233);
-			recog.err_handler.sync(&mut recog.base)?;
-			_alt = { let _sdp = recog.base.dfa_predict(11)?; _sdp };
+			recog.err_handler.sync(&mut recog.base, 233)?;
+			_alt = { let _sdp = recog.base.dfa_predict(11, 233)?; _sdp };
 		}
-		recog.base.set_state(235);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 235)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_COMMA {
 			{
-			recog.base.set_state(234);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 234, &mut recog.err_handler)?;
 			}
 		}
 
@@ -1372,31 +1363,30 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn action_(&mut self,) -> Result<&'arena Action_ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, Action_Context<TF::Tok>, RULE_action_, 24, |_parentctx| Action_ContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._action_(-1)
+	}
+
+	fn _action_(&mut self, _invoking_state: i32) -> Result<&'arena Action_ContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| Action_ContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena Action_Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(237);
-		recog.base.match_token(ANTLRv4Parser_AT,&mut recog.err_handler)?;
-		recog.base.set_state(241);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(13)?; _sdp } {
+		recog.base.match_token(ANTLRv4Parser_AT, 237, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 241)?;
+		match { let _sdp = recog.base.dfa_predict(13, 241)?; _sdp } {
 			x if x == 1 =>{
 				{
-				recog.base.set_state(238);
-				recog.actionScopeName()?;
-				recog.base.set_state(239);
-				recog.base.match_token(ANTLRv4Parser_COLONCOLON,&mut recog.err_handler)?;
+				recog._actionScopeName(238)?;
+				recog.base.match_token(ANTLRv4Parser_COLONCOLON, 239, &mut recog.err_handler)?;
 				}
 			}
 
 			_ => {}
 		}
-		recog.base.set_state(243);
-		recog.identifier()?;
-		recog.base.set_state(244);
-		recog.actionBlock()?;
+		recog._identifier(243)?;
+		recog._actionBlock(244)?;
 		}
 		})
 	}
@@ -1445,31 +1435,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn actionScopeName(&mut self,) -> Result<&'arena ActionScopeNameContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ActionScopeNameContext<TF::Tok>, RULE_actionScopeName, 26, |_parentctx| ActionScopeNameContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._actionScopeName(-1)
+	}
+
+	fn _actionScopeName(&mut self, _invoking_state: i32) -> Result<&'arena ActionScopeNameContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ActionScopeNameContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ActionScopeNameContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(249);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 249)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(246);
-		        recog.identifier()?;
+		        recog._identifier(246)?;
 		        }}
 		    ANTLRv4Parser_LEXER  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(247);
-		        recog.base.match_token(ANTLRv4Parser_LEXER,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_LEXER, 247, &mut recog.err_handler)?;
 		        }}
 		    ANTLRv4Parser_PARSER  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(248);
-		        recog.base.match_token(ANTLRv4Parser_PARSER,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_PARSER, 248, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 249))?
 		}
 		})
 	}
@@ -1506,13 +1497,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn actionBlock(&mut self,) -> Result<&'arena ActionBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ActionBlockContext<TF::Tok>, RULE_actionBlock, 28, |_parentctx| ActionBlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._actionBlock(-1)
+	}
+
+	fn _actionBlock(&mut self, _invoking_state: i32) -> Result<&'arena ActionBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ActionBlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ActionBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(251);
-		recog.base.match_token(ANTLRv4Parser_ACTION,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_ACTION, 251, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1571,32 +1566,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn argActionBlock(&mut self,) -> Result<&'arena ArgActionBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ArgActionBlockContext<TF::Tok>, RULE_argActionBlock, 30, |_parentctx| ArgActionBlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._argActionBlock(-1)
+	}
+
+	fn _argActionBlock(&mut self, _invoking_state: i32) -> Result<&'arena ArgActionBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ArgActionBlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ArgActionBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(253);
-		recog.base.match_token(ANTLRv4Parser_BEGIN_ARGUMENT,&mut recog.err_handler)?;
-		recog.base.set_state(257);
-		recog.err_handler.sync(&mut recog.base)?;
-		_alt = recog.get_interpreter().adaptive_predict(15,&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_BEGIN_ARGUMENT, 253, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 257)?;
+		_alt = recog.get_interpreter().adaptive_predict(15, 257, &mut recog.base)?;
 		while { _alt!=1 && _alt!=INVALID_ALT } {
 			if _alt==1+1 {
 				{
 				{
-				recog.base.set_state(254);
-				recog.base.match_token(ANTLRv4Parser_ARGUMENT_CONTENT,&mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_ARGUMENT_CONTENT, 254, &mut recog.err_handler)?;
 				}
 				} 
 			}
-			recog.base.set_state(259);
-			recog.err_handler.sync(&mut recog.base)?;
-			_alt = recog.get_interpreter().adaptive_predict(15,&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 259)?;
+			_alt = recog.get_interpreter().adaptive_predict(15, 259, &mut recog.base)?;
 		}
-		recog.base.set_state(260);
-		recog.base.match_token(ANTLRv4Parser_END_ARGUMENT,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_END_ARGUMENT, 260, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -1653,30 +1648,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn modeSpec(&mut self,) -> Result<&'arena ModeSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ModeSpecContext<TF::Tok>, RULE_modeSpec, 32, |_parentctx| ModeSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._modeSpec(-1)
+	}
+
+	fn _modeSpec(&mut self, _invoking_state: i32) -> Result<&'arena ModeSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ModeSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ModeSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(262);
-		recog.base.match_token(ANTLRv4Parser_MODE,&mut recog.err_handler)?;
-		recog.base.set_state(263);
-		recog.identifier()?;
-		recog.base.set_state(264);
-		recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
-		recog.base.set_state(268);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_MODE, 262, &mut recog.err_handler)?;
+		recog._identifier(263)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 264, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 268)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_FRAGMENT {
 			{
 			{
-			recog.base.set_state(265);
-			recog.lexerRuleSpec()?;
+			recog._lexerRuleSpec(265)?;
 			}
 			}
-			recog.base.set_state(270);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 270)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -1715,25 +1709,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn rules(&mut self,) -> Result<&'arena RulesContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.rules());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RulesContext<TF::Tok>, RULE_rules, 34, |_parentctx| RulesContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._rules(-1)
+	}
+
+	fn _rules(&mut self, _invoking_state: i32) -> Result<&'arena RulesContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._rules(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RulesContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RulesContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(274);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 274)?;
 		_la = recog.base.input.la(1);
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405574) != 0) {
 			{
 			{
-			recog.base.set_state(271);
-			recog.ruleSpec()?;
+			recog._ruleSpec(271)?;
 			}
 			}
-			recog.base.set_state(276);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 276)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -1772,25 +1768,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleSpec(&mut self,) -> Result<&'arena RuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleSpecContext<TF::Tok>, RULE_ruleSpec, 36, |_parentctx| RuleSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleSpec(-1)
+	}
+
+	fn _ruleSpec(&mut self, _invoking_state: i32) -> Result<&'arena RuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(279);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(18)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 279)?;
+		match { let _sdp = recog.base.dfa_predict(18, 279)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(277);
-				recog.parserRuleSpec()?;
+				recog._parserRuleSpec(277)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(278);
-				recog.lexerRuleSpec()?;
+				recog._lexerRuleSpec(278)?;
 				}
 			}
 
@@ -1883,87 +1881,74 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn parserRuleSpec(&mut self,) -> Result<&'arena ParserRuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.parserRuleSpec());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ParserRuleSpecContext<TF::Tok>, RULE_parserRuleSpec, 38, |_parentctx| ParserRuleSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._parserRuleSpec(-1)
+	}
+
+	fn _parserRuleSpec(&mut self, _invoking_state: i32) -> Result<&'arena ParserRuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._parserRuleSpec(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ParserRuleSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ParserRuleSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(282);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 282)?;
 		_la = recog.base.input.la(1);
 		if (((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0) {
 			{
-			recog.base.set_state(281);
-			recog.ruleModifiers()?;
+			recog._ruleModifiers(281)?;
 			}
 		}
 
-		recog.base.set_state(284);
-		recog.base.match_token(ANTLRv4Parser_RULE_REF,&mut recog.err_handler)?;
-		recog.base.set_state(286);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_RULE_REF, 284, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 286)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_BEGIN_ARGUMENT {
 			{
-			recog.base.set_state(285);
-			recog.argActionBlock()?;
+			recog._argActionBlock(285)?;
 			}
 		}
 
-		recog.base.set_state(289);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 289)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_RETURNS {
 			{
-			recog.base.set_state(288);
-			recog.ruleReturns()?;
+			recog._ruleReturns(288)?;
 			}
 		}
 
-		recog.base.set_state(292);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 292)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_THROWS {
 			{
-			recog.base.set_state(291);
-			recog.throwsSpec()?;
+			recog._throwsSpec(291)?;
 			}
 		}
 
-		recog.base.set_state(295);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 295)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_LOCALS {
 			{
-			recog.base.set_state(294);
-			recog.localsSpec()?;
+			recog._localsSpec(294)?;
 			}
 		}
 
-		recog.base.set_state(300);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 300)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT {
 			{
 			{
-			recog.base.set_state(297);
-			recog.rulePrequel()?;
+			recog._rulePrequel(297)?;
 			}
 			}
-			recog.base.set_state(302);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 302)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(303);
-		recog.base.match_token(ANTLRv4Parser_COLON,&mut recog.err_handler)?;
-		recog.base.set_state(304);
-		recog.ruleBlock()?;
-		recog.base.set_state(305);
-		recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
-		recog.base.set_state(306);
-		recog.exceptionGroup()?;
+		recog.base.match_token(ANTLRv4Parser_COLON, 303, &mut recog.err_handler)?;
+		recog._ruleBlock(304)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 305, &mut recog.err_handler)?;
+		recog._exceptionGroup(306)?;
 		}
 		})
 	}
@@ -2004,33 +1989,33 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn exceptionGroup(&mut self,) -> Result<&'arena ExceptionGroupContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ExceptionGroupContext<TF::Tok>, RULE_exceptionGroup, 40, |_parentctx| ExceptionGroupContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._exceptionGroup(-1)
+	}
+
+	fn _exceptionGroup(&mut self, _invoking_state: i32) -> Result<&'arena ExceptionGroupContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ExceptionGroupContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExceptionGroupContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(311);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 311)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_CATCH {
 			{
 			{
-			recog.base.set_state(308);
-			recog.exceptionHandler()?;
+			recog._exceptionHandler(308)?;
 			}
 			}
-			recog.base.set_state(313);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 313)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(315);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 315)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_FINALLY {
 			{
-			recog.base.set_state(314);
-			recog.finallyClause()?;
+			recog._finallyClause(314)?;
 			}
 		}
 
@@ -2078,17 +2063,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn exceptionHandler(&mut self,) -> Result<&'arena ExceptionHandlerContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ExceptionHandlerContext<TF::Tok>, RULE_exceptionHandler, 42, |_parentctx| ExceptionHandlerContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._exceptionHandler(-1)
+	}
+
+	fn _exceptionHandler(&mut self, _invoking_state: i32) -> Result<&'arena ExceptionHandlerContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ExceptionHandlerContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExceptionHandlerContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(317);
-		recog.base.match_token(ANTLRv4Parser_CATCH,&mut recog.err_handler)?;
-		recog.base.set_state(318);
-		recog.argActionBlock()?;
-		recog.base.set_state(319);
-		recog.actionBlock()?;
+		recog.base.match_token(ANTLRv4Parser_CATCH, 317, &mut recog.err_handler)?;
+		recog._argActionBlock(318)?;
+		recog._actionBlock(319)?;
 		}
 		})
 	}
@@ -2129,15 +2116,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn finallyClause(&mut self,) -> Result<&'arena FinallyClauseContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FinallyClauseContext<TF::Tok>, RULE_finallyClause, 44, |_parentctx| FinallyClauseContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._finallyClause(-1)
+	}
+
+	fn _finallyClause(&mut self, _invoking_state: i32) -> Result<&'arena FinallyClauseContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| FinallyClauseContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FinallyClauseContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(321);
-		recog.base.match_token(ANTLRv4Parser_FINALLY,&mut recog.err_handler)?;
-		recog.base.set_state(322);
-		recog.actionBlock()?;
+		recog.base.match_token(ANTLRv4Parser_FINALLY, 321, &mut recog.err_handler)?;
+		recog._actionBlock(322)?;
 		}
 		})
 	}
@@ -2174,25 +2164,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn rulePrequel(&mut self,) -> Result<&'arena RulePrequelContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RulePrequelContext<TF::Tok>, RULE_rulePrequel, 46, |_parentctx| RulePrequelContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._rulePrequel(-1)
+	}
+
+	fn _rulePrequel(&mut self, _invoking_state: i32) -> Result<&'arena RulePrequelContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RulePrequelContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RulePrequelContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(326);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 326)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_OPTIONS  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(324);
-		        recog.optionsSpec()?;
+		        recog._optionsSpec(324)?;
 		        }}
 		    ANTLRv4Parser_AT  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(325);
-		        recog.ruleAction()?;
+		        recog._ruleAction(325)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 326))?
 		}
 		})
 	}
@@ -2233,15 +2225,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleReturns(&mut self,) -> Result<&'arena RuleReturnsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleReturnsContext<TF::Tok>, RULE_ruleReturns, 48, |_parentctx| RuleReturnsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleReturns(-1)
+	}
+
+	fn _ruleReturns(&mut self, _invoking_state: i32) -> Result<&'arena RuleReturnsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleReturnsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleReturnsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(328);
-		recog.base.match_token(ANTLRv4Parser_RETURNS,&mut recog.err_handler)?;
-		recog.base.set_state(329);
-		recog.argActionBlock()?;
+		recog.base.match_token(ANTLRv4Parser_RETURNS, 328, &mut recog.err_handler)?;
+		recog._argActionBlock(329)?;
 		}
 		})
 	}
@@ -2300,30 +2295,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn throwsSpec(&mut self,) -> Result<&'arena ThrowsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ThrowsSpecContext<TF::Tok>, RULE_throwsSpec, 50, |_parentctx| ThrowsSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._throwsSpec(-1)
+	}
+
+	fn _throwsSpec(&mut self, _invoking_state: i32) -> Result<&'arena ThrowsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ThrowsSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ThrowsSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(331);
-		recog.base.match_token(ANTLRv4Parser_THROWS,&mut recog.err_handler)?;
-		recog.base.set_state(332);
-		recog.qualifiedIdentifier()?;
-		recog.base.set_state(337);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_THROWS, 331, &mut recog.err_handler)?;
+		recog._qualifiedIdentifier(332)?;
+		recog.err_handler.sync(&mut recog.base, 337)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.set_state(333);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-			recog.base.set_state(334);
-			recog.qualifiedIdentifier()?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 333, &mut recog.err_handler)?;
+			recog._qualifiedIdentifier(334)?;
 			}
 			}
-			recog.base.set_state(339);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 339)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -2366,15 +2360,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn localsSpec(&mut self,) -> Result<&'arena LocalsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LocalsSpecContext<TF::Tok>, RULE_localsSpec, 52, |_parentctx| LocalsSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._localsSpec(-1)
+	}
+
+	fn _localsSpec(&mut self, _invoking_state: i32) -> Result<&'arena LocalsSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LocalsSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LocalsSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(340);
-		recog.base.match_token(ANTLRv4Parser_LOCALS,&mut recog.err_handler)?;
-		recog.base.set_state(341);
-		recog.argActionBlock()?;
+		recog.base.match_token(ANTLRv4Parser_LOCALS, 340, &mut recog.err_handler)?;
+		recog._argActionBlock(341)?;
 		}
 		})
 	}
@@ -2419,17 +2416,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleAction(&mut self,) -> Result<&'arena RuleActionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleActionContext<TF::Tok>, RULE_ruleAction, 54, |_parentctx| RuleActionContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleAction(-1)
+	}
+
+	fn _ruleAction(&mut self, _invoking_state: i32) -> Result<&'arena RuleActionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleActionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleActionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(343);
-		recog.base.match_token(ANTLRv4Parser_AT,&mut recog.err_handler)?;
-		recog.base.set_state(344);
-		recog.identifier()?;
-		recog.base.set_state(345);
-		recog.actionBlock()?;
+		recog.base.match_token(ANTLRv4Parser_AT, 343, &mut recog.err_handler)?;
+		recog._identifier(344)?;
+		recog._actionBlock(345)?;
 		}
 		})
 	}
@@ -2466,24 +2465,26 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleModifiers(&mut self,) -> Result<&'arena RuleModifiersContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleModifiersContext<TF::Tok>, RULE_ruleModifiers, 56, |_parentctx| RuleModifiersContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleModifiers(-1)
+	}
+
+	fn _ruleModifiers(&mut self, _invoking_state: i32) -> Result<&'arena RuleModifiersContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleModifiersContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleModifiersContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(348); 
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 348)?;
 		_la = recog.base.input.la(1);
 		loop {
 			{
 			{
-			recog.base.set_state(347);
-			recog.ruleModifier()?;
+			recog._ruleModifier(347)?;
 			}
 			}
-			recog.base.set_state(350); 
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 350)?;
 			_la = recog.base.input.la(1);
 			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) {break}
 		}
@@ -2547,16 +2548,20 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleModifier(&mut self,) -> Result<&'arena RuleModifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleModifierContext<TF::Tok>, RULE_ruleModifier, 58, |_parentctx| RuleModifierContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleModifier(-1)
+	}
+
+	fn _ruleModifier(&mut self, _invoking_state: i32) -> Result<&'arena RuleModifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleModifierContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleModifierContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(352);
 		_la = recog.base.input.la(1);
 		if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) } {
-			recog.err_handler.recover_inline(&mut recog.base)?;
+			recog.err_handler.recover_inline(&mut recog.base, 352)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
@@ -2595,14 +2600,18 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleBlock(&mut self,) -> Result<&'arena RuleBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.ruleBlock());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleBlockContext<TF::Tok>, RULE_ruleBlock, 60, |_parentctx| RuleBlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleBlock(-1)
+	}
+
+	fn _ruleBlock(&mut self, _invoking_state: i32) -> Result<&'arena RuleBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._ruleBlock(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleBlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(354);
-		recog.ruleAltList()?;
+		recog._ruleAltList(354)?;
 		}
 		})
 	}
@@ -2653,28 +2662,28 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleAltList(&mut self,) -> Result<&'arena RuleAltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RuleAltListContext<TF::Tok>, RULE_ruleAltList, 62, |_parentctx| RuleAltListContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleAltList(-1)
+	}
+
+	fn _ruleAltList(&mut self, _invoking_state: i32) -> Result<&'arena RuleAltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleAltListContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleAltListContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(356);
-		recog.labeledAlt()?;
-		recog.base.set_state(361);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._labeledAlt(356)?;
+		recog.err_handler.sync(&mut recog.base, 361)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.set_state(357);
-			recog.base.match_token(ANTLRv4Parser_OR,&mut recog.err_handler)?;
-			recog.base.set_state(358);
-			recog.labeledAlt()?;
+			recog.base.match_token(ANTLRv4Parser_OR, 357, &mut recog.err_handler)?;
+			recog._labeledAlt(358)?;
 			}
 			}
-			recog.base.set_state(363);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 363)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -2721,23 +2730,24 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn labeledAlt(&mut self,) -> Result<&'arena LabeledAltContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LabeledAltContext<TF::Tok>, RULE_labeledAlt, 64, |_parentctx| LabeledAltContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._labeledAlt(-1)
+	}
+
+	fn _labeledAlt(&mut self, _invoking_state: i32) -> Result<&'arena LabeledAltContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LabeledAltContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LabeledAltContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(364);
-		recog.alternative()?;
-		recog.base.set_state(367);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._alternative(364)?;
+		recog.err_handler.sync(&mut recog.base, 367)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_POUND {
 			{
-			recog.base.set_state(365);
-			recog.base.match_token(ANTLRv4Parser_POUND,&mut recog.err_handler)?;
-			recog.base.set_state(366);
-			recog.identifier()?;
+			recog.base.match_token(ANTLRv4Parser_POUND, 365, &mut recog.err_handler)?;
+			recog._identifier(366)?;
 			}
 		}
 
@@ -2809,40 +2819,37 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerRuleSpec(&mut self,) -> Result<&'arena LexerRuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerRuleSpecContext<TF::Tok>, RULE_lexerRuleSpec, 66, |_parentctx| LexerRuleSpecContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerRuleSpec(-1)
+	}
+
+	fn _lexerRuleSpec(&mut self, _invoking_state: i32) -> Result<&'arena LexerRuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerRuleSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerRuleSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(370);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 370)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_FRAGMENT {
 			{
-			recog.base.set_state(369);
-			recog.base.match_token(ANTLRv4Parser_FRAGMENT,&mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_FRAGMENT, 369, &mut recog.err_handler)?;
 			}
 		}
 
-		recog.base.set_state(372);
-		recog.base.match_token(ANTLRv4Parser_TOKEN_REF,&mut recog.err_handler)?;
-		recog.base.set_state(374);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 372, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 374)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_OPTIONS {
 			{
-			recog.base.set_state(373);
-			recog.optionsSpec()?;
+			recog._optionsSpec(373)?;
 			}
 		}
 
-		recog.base.set_state(376);
-		recog.base.match_token(ANTLRv4Parser_COLON,&mut recog.err_handler)?;
-		recog.base.set_state(377);
-		recog.lexerRuleBlock()?;
-		recog.base.set_state(378);
-		recog.base.match_token(ANTLRv4Parser_SEMI,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_COLON, 376, &mut recog.err_handler)?;
+		recog._lexerRuleBlock(377)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 378, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -2875,13 +2882,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerRuleBlock(&mut self,) -> Result<&'arena LexerRuleBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerRuleBlockContext<TF::Tok>, RULE_lexerRuleBlock, 68, |_parentctx| LexerRuleBlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerRuleBlock(-1)
+	}
+
+	fn _lexerRuleBlock(&mut self, _invoking_state: i32) -> Result<&'arena LexerRuleBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerRuleBlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerRuleBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(380);
-		recog.lexerAltList()?;
+		recog._lexerAltList(380)?;
 		}
 		})
 	}
@@ -2932,29 +2943,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerAltList(&mut self,) -> Result<&'arena LexerAltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.lexerAltList());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerAltListContext<TF::Tok>, RULE_lexerAltList, 70, |_parentctx| LexerAltListContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerAltList(-1)
+	}
+
+	fn _lexerAltList(&mut self, _invoking_state: i32) -> Result<&'arena LexerAltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._lexerAltList(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerAltListContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerAltListContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(382);
-		recog.lexerAlt()?;
-		recog.base.set_state(387);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._lexerAlt(382)?;
+		recog.err_handler.sync(&mut recog.base, 387)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.set_state(383);
-			recog.base.match_token(ANTLRv4Parser_OR,&mut recog.err_handler)?;
-			recog.base.set_state(384);
-			recog.lexerAlt()?;
+			recog.base.match_token(ANTLRv4Parser_OR, 383, &mut recog.err_handler)?;
+			recog._lexerAlt(384)?;
 			}
 			}
-			recog.base.set_state(389);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 389)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -2993,25 +3004,26 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerAlt(&mut self,) -> Result<&'arena LexerAltContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerAltContext<TF::Tok>, RULE_lexerAlt, 72, |_parentctx| LexerAltContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerAlt(-1)
+	}
+
+	fn _lexerAlt(&mut self, _invoking_state: i32) -> Result<&'arena LexerAltContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerAltContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerAltContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(395);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(36)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(36,&mut recog.base)? } else { _sdp } } {
+		recog.err_handler.sync(&mut recog.base, 395)?;
+		match { let _sdp = recog.base.dfa_predict(36, 395)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(36, 395, &mut recog.base)? } else { _sdp } } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(390);
-				recog.lexerElements()?;
-				recog.base.set_state(392);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._lexerElements(390)?;
+				recog.err_handler.sync(&mut recog.base, 392)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_RARROW {
 					{
-					recog.base.set_state(391);
-					recog.lexerCommands()?;
+					recog._lexerCommands(391)?;
 					}
 				}
 
@@ -3061,30 +3073,31 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerElements(&mut self,) -> Result<&'arena LexerElementsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.lexerElements());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerElementsContext<TF::Tok>, RULE_lexerElements, 74, |_parentctx| LexerElementsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerElements(-1)
+	}
+
+	fn _lexerElements(&mut self, _invoking_state: i32) -> Result<&'arena LexerElementsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._lexerElements(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerElementsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerElementsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(403);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 403)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_LEXER_CHAR_SET |ANTLRv4Parser_STRING_LITERAL |
 		    ANTLRv4Parser_ACTION |ANTLRv4Parser_LPAREN |ANTLRv4Parser_DOT |ANTLRv4Parser_NOT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(398); 
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.err_handler.sync(&mut recog.base, 398)?;
 		        _la = recog.base.input.la(1);
 		        loop {
 		        	{
 		        	{
-		        	recog.base.set_state(397);
-		        	recog.lexerElement()?;
+		        	recog._lexerElement(397)?;
 		        	}
 		        	}
-		        	recog.base.set_state(400); 
-		        	recog.err_handler.sync(&mut recog.base)?;
+		        	recog.err_handler.sync(&mut recog.base, 400)?;
 		        	_la = recog.base.input.la(1);
 		        	if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2314) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) {break}
 		        }
@@ -3093,7 +3106,7 @@ where
 		        /*------- Outer Most Alt 2 -------*/
 		        {
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 403))?
 		}
 		})
 	}
@@ -3146,26 +3159,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerElement(&mut self,) -> Result<&'arena LexerElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerElementContext<TF::Tok>, RULE_lexerElement, 76, |_parentctx| LexerElementContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerElement(-1)
+	}
+
+	fn _lexerElement(&mut self, _invoking_state: i32) -> Result<&'arena LexerElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(417);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 417)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_LEXER_CHAR_SET |ANTLRv4Parser_STRING_LITERAL |
 		    ANTLRv4Parser_DOT |ANTLRv4Parser_NOT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(405);
-		        recog.lexerAtom()?;
-		        recog.base.set_state(407);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog._lexerAtom(405)?;
+		        recog.err_handler.sync(&mut recog.base, 407)?;
 		        _la = recog.base.input.la(1);
 		        if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 		        	{
-		        	recog.base.set_state(406);
-		        	recog.ebnfSuffix()?;
+		        	recog._ebnfSuffix(406)?;
 		        	}
 		        }
 
@@ -3173,15 +3187,12 @@ where
 		    ANTLRv4Parser_LPAREN  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(409);
-		        recog.lexerBlock()?;
-		        recog.base.set_state(411);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog._lexerBlock(409)?;
+		        recog.err_handler.sync(&mut recog.base, 411)?;
 		        _la = recog.base.input.la(1);
 		        if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 		        	{
-		        	recog.base.set_state(410);
-		        	recog.ebnfSuffix()?;
+		        	recog._ebnfSuffix(410)?;
 		        	}
 		        }
 
@@ -3189,20 +3200,17 @@ where
 		    ANTLRv4Parser_ACTION  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(413);
-		        recog.actionBlock()?;
-		        recog.base.set_state(415);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog._actionBlock(413)?;
+		        recog.err_handler.sync(&mut recog.base, 415)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.set_state(414);
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 414, &mut recog.err_handler)?;
 		        	}
 		        }
 
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 417))?
 		}
 		})
 	}
@@ -3251,17 +3259,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerBlock(&mut self,) -> Result<&'arena LexerBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerBlockContext<TF::Tok>, RULE_lexerBlock, 78, |_parentctx| LexerBlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerBlock(-1)
+	}
+
+	fn _lexerBlock(&mut self, _invoking_state: i32) -> Result<&'arena LexerBlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerBlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(419);
-		recog.base.match_token(ANTLRv4Parser_LPAREN,&mut recog.err_handler)?;
-		recog.base.set_state(420);
-		recog.lexerAltList()?;
-		recog.base.set_state(421);
-		recog.base.match_token(ANTLRv4Parser_RPAREN,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 419, &mut recog.err_handler)?;
+		recog._lexerAltList(420)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 421, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -3320,31 +3330,30 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerCommands(&mut self,) -> Result<&'arena LexerCommandsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.lexerCommands());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerCommandsContext<TF::Tok>, RULE_lexerCommands, 80, |_parentctx| LexerCommandsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerCommands(-1)
+	}
+
+	fn _lexerCommands(&mut self, _invoking_state: i32) -> Result<&'arena LexerCommandsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._lexerCommands(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerCommandsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerCommandsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(423);
-		recog.base.match_token(ANTLRv4Parser_RARROW,&mut recog.err_handler)?;
-		recog.base.set_state(424);
-		recog.lexerCommand()?;
-		recog.base.set_state(429);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_RARROW, 423, &mut recog.err_handler)?;
+		recog._lexerCommand(424)?;
+		recog.err_handler.sync(&mut recog.base, 429)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.set_state(425);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-			recog.base.set_state(426);
-			recog.lexerCommand()?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 425, &mut recog.err_handler)?;
+			recog._lexerCommand(426)?;
 			}
 			}
-			recog.base.set_state(431);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 431)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -3399,31 +3408,30 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerCommand(&mut self,) -> Result<&'arena LexerCommandContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerCommandContext<TF::Tok>, RULE_lexerCommand, 82, |_parentctx| LexerCommandContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerCommand(-1)
+	}
+
+	fn _lexerCommand(&mut self, _invoking_state: i32) -> Result<&'arena LexerCommandContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerCommandContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerCommandContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(438);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(44)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 438)?;
+		match { let _sdp = recog.base.dfa_predict(44, 438)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(432);
-				recog.lexerCommandName()?;
-				recog.base.set_state(433);
-				recog.base.match_token(ANTLRv4Parser_LPAREN,&mut recog.err_handler)?;
-				recog.base.set_state(434);
-				recog.lexerCommandExpr()?;
-				recog.base.set_state(435);
-				recog.base.match_token(ANTLRv4Parser_RPAREN,&mut recog.err_handler)?;
+				recog._lexerCommandName(432)?;
+				recog.base.match_token(ANTLRv4Parser_LPAREN, 433, &mut recog.err_handler)?;
+				recog._lexerCommandExpr(434)?;
+				recog.base.match_token(ANTLRv4Parser_RPAREN, 435, &mut recog.err_handler)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(437);
-				recog.lexerCommandName()?;
+				recog._lexerCommandName(437)?;
 				}
 			}
 
@@ -3468,25 +3476,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerCommandName(&mut self,) -> Result<&'arena LexerCommandNameContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerCommandNameContext<TF::Tok>, RULE_lexerCommandName, 84, |_parentctx| LexerCommandNameContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerCommandName(-1)
+	}
+
+	fn _lexerCommandName(&mut self, _invoking_state: i32) -> Result<&'arena LexerCommandNameContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerCommandNameContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerCommandNameContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(442);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 442)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(440);
-		        recog.identifier()?;
+		        recog._identifier(440)?;
 		        }}
 		    ANTLRv4Parser_MODE  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(441);
-		        recog.base.match_token(ANTLRv4Parser_MODE,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_MODE, 441, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 442))?
 		}
 		})
 	}
@@ -3527,25 +3537,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerCommandExpr(&mut self,) -> Result<&'arena LexerCommandExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerCommandExprContext<TF::Tok>, RULE_lexerCommandExpr, 86, |_parentctx| LexerCommandExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerCommandExpr(-1)
+	}
+
+	fn _lexerCommandExpr(&mut self, _invoking_state: i32) -> Result<&'arena LexerCommandExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerCommandExprContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerCommandExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(446);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 446)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(444);
-		        recog.identifier()?;
+		        recog._identifier(444)?;
 		        }}
 		    ANTLRv4Parser_INT  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(445);
-		        recog.base.match_token(ANTLRv4Parser_INT,&mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_INT, 445, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 446))?
 		}
 		})
 	}
@@ -3596,28 +3608,28 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn altList(&mut self,) -> Result<&'arena AltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AltListContext<TF::Tok>, RULE_altList, 88, |_parentctx| AltListContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._altList(-1)
+	}
+
+	fn _altList(&mut self, _invoking_state: i32) -> Result<&'arena AltListContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AltListContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AltListContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(448);
-		recog.alternative()?;
-		recog.base.set_state(453);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._alternative(448)?;
+		recog.err_handler.sync(&mut recog.base, 453)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.set_state(449);
-			recog.base.match_token(ANTLRv4Parser_OR,&mut recog.err_handler)?;
-			recog.base.set_state(450);
-			recog.alternative()?;
+			recog.base.match_token(ANTLRv4Parser_OR, 449, &mut recog.err_handler)?;
+			recog._alternative(450)?;
 			}
 			}
-			recog.base.set_state(455);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 455)?;
 			_la = recog.base.input.la(1);
 		}
 		}
@@ -3660,40 +3672,39 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn alternative(&mut self,) -> Result<&'arena AlternativeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AlternativeContext<TF::Tok>, RULE_alternative, 90, |_parentctx| AlternativeContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._alternative(-1)
+	}
+
+	fn _alternative(&mut self, _invoking_state: i32) -> Result<&'arena AlternativeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AlternativeContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AlternativeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(465);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 465)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF |ANTLRv4Parser_STRING_LITERAL |
 		    ANTLRv4Parser_ACTION |ANTLRv4Parser_LPAREN |ANTLRv4Parser_LT |ANTLRv4Parser_DOT |
 		    ANTLRv4Parser_NOT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(457);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.err_handler.sync(&mut recog.base, 457)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_LT {
 		        	{
-		        	recog.base.set_state(456);
-		        	recog.elementOptions()?;
+		        	recog._elementOptions(456)?;
 		        	}
 		        }
 
-		        recog.base.set_state(460); 
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.err_handler.sync(&mut recog.base, 460)?;
 		        _la = recog.base.input.la(1);
 		        loop {
 		        	{
 		        	{
-		        	recog.base.set_state(459);
-		        	recog.element()?;
+		        	recog._element(459)?;
 		        	}
 		        	}
-		        	recog.base.set_state(462); 
-		        	recog.err_handler.sync(&mut recog.base)?;
+		        	recog.err_handler.sync(&mut recog.base, 462)?;
 		        	_la = recog.base.input.la(1);
 		        	if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) {break}
 		        }
@@ -3702,7 +3713,7 @@ where
 		        /*------- Outer Most Alt 2 -------*/
 		        {
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 465))?
 		}
 		})
 	}
@@ -3763,26 +3774,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn element(&mut self,) -> Result<&'arena ElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.element());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ElementContext<TF::Tok>, RULE_element, 92, |_parentctx| ElementContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._element(-1)
+	}
+
+	fn _element(&mut self, _invoking_state: i32) -> Result<&'arena ElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._element(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(485);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(55)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 485)?;
+		match { let _sdp = recog.base.dfa_predict(55, 485)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(467);
-				recog.labeledElement()?;
-				recog.base.set_state(470);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._labeledElement(467)?;
+				recog.err_handler.sync(&mut recog.base, 470)?;
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_QUESTION |ANTLRv4Parser_STAR |ANTLRv4Parser_PLUS  => {
 				        {
-				        recog.base.set_state(468);
-				        recog.ebnfSuffix()?;
+				        recog._ebnfSuffix(468)?;
 				        }}
 				    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF |ANTLRv4Parser_STRING_LITERAL |
 				    ANTLRv4Parser_ACTION |ANTLRv4Parser_SEMI |ANTLRv4Parser_LPAREN |
@@ -3790,7 +3802,7 @@ where
 				    ANTLRv4Parser_NOT  => {
 				        {
 				        }}
-					_ => Err(ANTLRError::no_alt(&mut recog.base))?
+					_ => Err(ANTLRError::no_alt(&mut recog.base, 470))?
 				}
 				}
 			}
@@ -3798,15 +3810,12 @@ where
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(472);
-				recog.atom()?;
-				recog.base.set_state(475);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._atom(472)?;
+				recog.err_handler.sync(&mut recog.base, 475)?;
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_QUESTION |ANTLRv4Parser_STAR |ANTLRv4Parser_PLUS  => {
 				        {
-				        recog.base.set_state(473);
-				        recog.ebnfSuffix()?;
+				        recog._ebnfSuffix(473)?;
 				        }}
 				    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF |ANTLRv4Parser_STRING_LITERAL |
 				    ANTLRv4Parser_ACTION |ANTLRv4Parser_SEMI |ANTLRv4Parser_LPAREN |
@@ -3814,7 +3823,7 @@ where
 				    ANTLRv4Parser_NOT  => {
 				        {
 				        }}
-					_ => Err(ANTLRError::no_alt(&mut recog.base))?
+					_ => Err(ANTLRError::no_alt(&mut recog.base, 475))?
 				}
 				}
 			}
@@ -3822,33 +3831,27 @@ where
 			3 =>{
 				/*------- Outer Most Alt 3 -------*/
 				{
-				recog.base.set_state(477);
-				recog.ebnf()?;
+				recog._ebnf(477)?;
 				}
 			}
 		,
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.set_state(478);
-				recog.actionBlock()?;
-				recog.base.set_state(480);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._actionBlock(478)?;
+				recog.err_handler.sync(&mut recog.base, 480)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_QUESTION {
 					{
-					recog.base.set_state(479);
-					recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
+					recog.base.match_token(ANTLRv4Parser_QUESTION, 479, &mut recog.err_handler)?;
 					}
 				}
 
-				recog.base.set_state(483);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 483)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_LT {
 					{
-					recog.base.set_state(482);
-					recog.predicateOptions()?;
+					recog._predicateOptions(482)?;
 					}
 				}
 
@@ -3922,34 +3925,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn predicateOptions(&mut self,) -> Result<&'arena PredicateOptionsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PredicateOptionsContext<TF::Tok>, RULE_predicateOptions, 94, |_parentctx| PredicateOptionsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._predicateOptions(-1)
+	}
+
+	fn _predicateOptions(&mut self, _invoking_state: i32) -> Result<&'arena PredicateOptionsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PredicateOptionsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PredicateOptionsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(487);
-		recog.base.match_token(ANTLRv4Parser_LT,&mut recog.err_handler)?;
-		recog.base.set_state(488);
-		recog.predicateOption()?;
-		recog.base.set_state(493);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_LT, 487, &mut recog.err_handler)?;
+		recog._predicateOption(488)?;
+		recog.err_handler.sync(&mut recog.base, 493)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.set_state(489);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-			recog.base.set_state(490);
-			recog.predicateOption()?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 489, &mut recog.err_handler)?;
+			recog._predicateOption(490)?;
 			}
 			}
-			recog.base.set_state(495);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 495)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(496);
-		recog.base.match_token(ANTLRv4Parser_GT,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_GT, 496, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -4014,47 +4015,44 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn predicateOption(&mut self,) -> Result<&'arena PredicateOptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.predicateOption());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PredicateOptionContext<TF::Tok>, RULE_predicateOption, 96, |_parentctx| PredicateOptionContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._predicateOption(-1)
+	}
+
+	fn _predicateOption(&mut self, _invoking_state: i32) -> Result<&'arena PredicateOptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._predicateOption(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PredicateOptionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PredicateOptionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(506);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(58)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(58,&mut recog.base)? } else { _sdp } } {
+		recog.err_handler.sync(&mut recog.base, 506)?;
+		match { let _sdp = recog.base.dfa_predict(58, 506)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(58, 506, &mut recog.base)? } else { _sdp } } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(498);
-				recog.elementOption()?;
+				recog._elementOption(498)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(499);
-				recog.identifier()?;
-				recog.base.set_state(500);
-				recog.base.match_token(ANTLRv4Parser_ASSIGN,&mut recog.err_handler)?;
-				recog.base.set_state(504);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._identifier(499)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 500, &mut recog.err_handler)?;
+				recog.err_handler.sync(&mut recog.base, 504)?;
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_ACTION  => {
 				        {
-				        recog.base.set_state(501);
-				        recog.actionBlock()?;
+				        recog._actionBlock(501)?;
 				        }}
 				    ANTLRv4Parser_INT  => {
 				        {
-				        recog.base.set_state(502);
-				        recog.base.match_token(ANTLRv4Parser_INT,&mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_INT, 502, &mut recog.err_handler)?;
 				        }}
 				    ANTLRv4Parser_STRING_LITERAL  => {
 				        {
-				        recog.base.set_state(503);
-				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 503, &mut recog.err_handler)?;
 				        }}
-					_ => Err(ANTLRError::no_alt(&mut recog.base))?
+					_ => Err(ANTLRError::no_alt(&mut recog.base, 504))?
 				}
 				}
 			}
@@ -4116,40 +4114,40 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn labeledElement(&mut self,) -> Result<&'arena LabeledElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.labeledElement());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LabeledElementContext<TF::Tok>, RULE_labeledElement, 98, |_parentctx| LabeledElementContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._labeledElement(-1)
+	}
+
+	fn _labeledElement(&mut self, _invoking_state: i32) -> Result<&'arena LabeledElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._labeledElement(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LabeledElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LabeledElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(508);
-		recog.identifier()?;
-		recog.base.set_state(509);
+		recog._identifier(508)?;
 		_la = recog.base.input.la(1);
 		if { !(_la==ANTLRv4Parser_ASSIGN || _la==ANTLRv4Parser_PLUS_ASSIGN) } {
-			recog.err_handler.recover_inline(&mut recog.base)?;
+			recog.err_handler.recover_inline(&mut recog.base, 509)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
 			recog.err_handler.report_match(&mut recog.base);
 			recog.base.consume(&mut recog.err_handler)?;
 		}
-		recog.base.set_state(512);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 512)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF |ANTLRv4Parser_STRING_LITERAL |
 		    ANTLRv4Parser_DOT |ANTLRv4Parser_NOT  => {
 		        {
-		        recog.base.set_state(510);
-		        recog.atom()?;
+		        recog._atom(510)?;
 		        }}
 		    ANTLRv4Parser_LPAREN  => {
 		        {
-		        recog.base.set_state(511);
-		        recog.block()?;
+		        recog._block(511)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 512))?
 		}
 		}
 		})
@@ -4187,22 +4185,24 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ebnf(&mut self,) -> Result<&'arena EbnfContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.ebnf());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, EbnfContext<TF::Tok>, RULE_ebnf, 100, |_parentctx| EbnfContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ebnf(-1)
+	}
+
+	fn _ebnf(&mut self, _invoking_state: i32) -> Result<&'arena EbnfContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._ebnf(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| EbnfContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena EbnfContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(514);
-		recog.block()?;
-		recog.base.set_state(516);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._block(514)?;
+		recog.err_handler.sync(&mut recog.base, 516)?;
 		_la = recog.base.input.la(1);
 		if ((((_la - 40)) & !0x3f) == 0 && ((1u64 << (_la - 40)) & 11) != 0) {
 			{
-			recog.base.set_state(515);
-			recog.blockSuffix()?;
+			recog._blockSuffix(515)?;
 			}
 		}
 
@@ -4238,13 +4238,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn blockSuffix(&mut self,) -> Result<&'arena BlockSuffixContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BlockSuffixContext<TF::Tok>, RULE_blockSuffix, 102, |_parentctx| BlockSuffixContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._blockSuffix(-1)
+	}
+
+	fn _blockSuffix(&mut self, _invoking_state: i32) -> Result<&'arena BlockSuffixContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BlockSuffixContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BlockSuffixContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(518);
-		recog.ebnfSuffix()?;
+		recog._ebnfSuffix(518)?;
 		}
 		})
 	}
@@ -4303,25 +4307,26 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ebnfSuffix(&mut self,) -> Result<&'arena EbnfSuffixContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, EbnfSuffixContext<TF::Tok>, RULE_ebnfSuffix, 104, |_parentctx| EbnfSuffixContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ebnfSuffix(-1)
+	}
+
+	fn _ebnfSuffix(&mut self, _invoking_state: i32) -> Result<&'arena EbnfSuffixContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| EbnfSuffixContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena EbnfSuffixContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(532);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 532)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_QUESTION  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(520);
-		        recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
-		        recog.base.set_state(522);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.base.match_token(ANTLRv4Parser_QUESTION, 520, &mut recog.err_handler)?;
+		        recog.err_handler.sync(&mut recog.base, 522)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.set_state(521);
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 521, &mut recog.err_handler)?;
 		        	}
 		        }
 
@@ -4329,15 +4334,12 @@ where
 		    ANTLRv4Parser_STAR  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(524);
-		        recog.base.match_token(ANTLRv4Parser_STAR,&mut recog.err_handler)?;
-		        recog.base.set_state(526);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.base.match_token(ANTLRv4Parser_STAR, 524, &mut recog.err_handler)?;
+		        recog.err_handler.sync(&mut recog.base, 526)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.set_state(525);
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 525, &mut recog.err_handler)?;
 		        	}
 		        }
 
@@ -4345,20 +4347,17 @@ where
 		    ANTLRv4Parser_PLUS  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(528);
-		        recog.base.match_token(ANTLRv4Parser_PLUS,&mut recog.err_handler)?;
-		        recog.base.set_state(530);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.base.match_token(ANTLRv4Parser_PLUS, 528, &mut recog.err_handler)?;
+		        recog.err_handler.sync(&mut recog.base, 530)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.set_state(529);
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION,&mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 529, &mut recog.err_handler)?;
 		        	}
 		        }
 
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 532))?
 		}
 		})
 	}
@@ -4411,49 +4410,48 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn lexerAtom(&mut self,) -> Result<&'arena LexerAtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, LexerAtomContext<TF::Tok>, RULE_lexerAtom, 106, |_parentctx| LexerAtomContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._lexerAtom(-1)
+	}
+
+	fn _lexerAtom(&mut self, _invoking_state: i32) -> Result<&'arena LexerAtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerAtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerAtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(539);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(65)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 539)?;
+		match { let _sdp = recog.base.dfa_predict(65, 539)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(534);
-				recog.characterRange()?;
+				recog._characterRange(534)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(535);
-				recog.terminalDef()?;
+				recog._terminalDef(535)?;
 				}
 			}
 		,
 			3 =>{
 				/*------- Outer Most Alt 3 -------*/
 				{
-				recog.base.set_state(536);
-				recog.notSet()?;
+				recog._notSet(536)?;
 				}
 			}
 		,
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.set_state(537);
-				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET,&mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 537, &mut recog.err_handler)?;
 				}
 			}
 		,
 			5 =>{
 				/*------- Outer Most Alt 5 -------*/
 				{
-				recog.base.set_state(538);
-				recog.wildcard()?;
+				recog._wildcard(538)?;
 				}
 			}
 
@@ -4502,37 +4500,37 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn atom(&mut self,) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, 108, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._atom(-1)
+	}
+
+	fn _atom(&mut self, _invoking_state: i32) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(545);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 545)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_STRING_LITERAL  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(541);
-		        recog.terminalDef()?;
+		        recog._terminalDef(541)?;
 		        }}
 		    ANTLRv4Parser_RULE_REF  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(542);
-		        recog.ruleref()?;
+		        recog._ruleref(542)?;
 		        }}
 		    ANTLRv4Parser_NOT  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.set_state(543);
-		        recog.notSet()?;
+		        recog._notSet(543)?;
 		        }}
 		    ANTLRv4Parser_DOT  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.set_state(544);
-		        recog.wildcard()?;
+		        recog._wildcard(544)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 545))?
 		}
 		})
 	}
@@ -4573,21 +4571,23 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn wildcard(&mut self,) -> Result<&'arena WildcardContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildcardContext<TF::Tok>, RULE_wildcard, 110, |_parentctx| WildcardContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._wildcard(-1)
+	}
+
+	fn _wildcard(&mut self, _invoking_state: i32) -> Result<&'arena WildcardContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| WildcardContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena WildcardContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(547);
-		recog.base.match_token(ANTLRv4Parser_DOT,&mut recog.err_handler)?;
-		recog.base.set_state(549);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_DOT, 547, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 549)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_LT {
 			{
-			recog.base.set_state(548);
-			recog.elementOptions()?;
+			recog._elementOptions(548)?;
 			}
 		}
 
@@ -4635,30 +4635,30 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn notSet(&mut self,) -> Result<&'arena NotSetContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.notSet());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NotSetContext<TF::Tok>, RULE_notSet, 112, |_parentctx| NotSetContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._notSet(-1)
+	}
+
+	fn _notSet(&mut self, _invoking_state: i32) -> Result<&'arena NotSetContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._notSet(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| NotSetContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NotSetContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(555);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(68)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 555)?;
+		match { let _sdp = recog.base.dfa_predict(68, 555)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(551);
-				recog.base.match_token(ANTLRv4Parser_NOT,&mut recog.err_handler)?;
-				recog.base.set_state(552);
-				recog.setElement()?;
+				recog.base.match_token(ANTLRv4Parser_NOT, 551, &mut recog.err_handler)?;
+				recog._setElement(552)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(553);
-				recog.base.match_token(ANTLRv4Parser_NOT,&mut recog.err_handler)?;
-				recog.base.set_state(554);
-				recog.blockSet()?;
+				recog.base.match_token(ANTLRv4Parser_NOT, 553, &mut recog.err_handler)?;
+				recog._blockSet(554)?;
 				}
 			}
 
@@ -4729,34 +4729,32 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn blockSet(&mut self,) -> Result<&'arena BlockSetContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BlockSetContext<TF::Tok>, RULE_blockSet, 114, |_parentctx| BlockSetContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._blockSet(-1)
+	}
+
+	fn _blockSet(&mut self, _invoking_state: i32) -> Result<&'arena BlockSetContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BlockSetContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BlockSetContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(557);
-		recog.base.match_token(ANTLRv4Parser_LPAREN,&mut recog.err_handler)?;
-		recog.base.set_state(558);
-		recog.setElement()?;
-		recog.base.set_state(563);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 557, &mut recog.err_handler)?;
+		recog._setElement(558)?;
+		recog.err_handler.sync(&mut recog.base, 563)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.set_state(559);
-			recog.base.match_token(ANTLRv4Parser_OR,&mut recog.err_handler)?;
-			recog.base.set_state(560);
-			recog.setElement()?;
+			recog.base.match_token(ANTLRv4Parser_OR, 559, &mut recog.err_handler)?;
+			recog._setElement(560)?;
 			}
 			}
-			recog.base.set_state(565);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 565)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(566);
-		recog.base.match_token(ANTLRv4Parser_RPAREN,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 566, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -4817,25 +4815,26 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn setElement(&mut self,) -> Result<&'arena SetElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SetElementContext<TF::Tok>, RULE_setElement, 116, |_parentctx| SetElementContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._setElement(-1)
+	}
+
+	fn _setElement(&mut self, _invoking_state: i32) -> Result<&'arena SetElementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SetElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SetElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(578);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(72)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 578)?;
+		match { let _sdp = recog.base.dfa_predict(72, 578)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(568);
-				recog.base.match_token(ANTLRv4Parser_TOKEN_REF,&mut recog.err_handler)?;
-				recog.base.set_state(570);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 568, &mut recog.err_handler)?;
+				recog.err_handler.sync(&mut recog.base, 570)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_LT {
 					{
-					recog.base.set_state(569);
-					recog.elementOptions()?;
+					recog._elementOptions(569)?;
 					}
 				}
 
@@ -4845,15 +4844,12 @@ where
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(572);
-				recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
-				recog.base.set_state(574);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 572, &mut recog.err_handler)?;
+				recog.err_handler.sync(&mut recog.base, 574)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_LT {
 					{
-					recog.base.set_state(573);
-					recog.elementOptions()?;
+					recog._elementOptions(573)?;
 					}
 				}
 
@@ -4863,16 +4859,14 @@ where
 			3 =>{
 				/*------- Outer Most Alt 3 -------*/
 				{
-				recog.base.set_state(576);
-				recog.characterRange()?;
+				recog._characterRange(576)?;
 				}
 			}
 		,
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.set_state(577);
-				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET,&mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 577, &mut recog.err_handler)?;
 				}
 			}
 
@@ -4945,52 +4939,47 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn block(&mut self,) -> Result<&'arena BlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BlockContext<TF::Tok>, RULE_block, 118, |_parentctx| BlockContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._block(-1)
+	}
+
+	fn _block(&mut self, _invoking_state: i32) -> Result<&'arena BlockContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BlockContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(580);
-		recog.base.match_token(ANTLRv4Parser_LPAREN,&mut recog.err_handler)?;
-		recog.base.set_state(591);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 580, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 591)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT {
 			{
-			recog.base.set_state(582);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 582)?;
 			_la = recog.base.input.la(1);
 			if _la==ANTLRv4Parser_OPTIONS {
 				{
-				recog.base.set_state(581);
-				recog.optionsSpec()?;
+				recog._optionsSpec(581)?;
 				}
 			}
 
-			recog.base.set_state(587);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 587)?;
 			_la = recog.base.input.la(1);
 			while _la==ANTLRv4Parser_AT {
 				{
 				{
-				recog.base.set_state(584);
-				recog.ruleAction()?;
+				recog._ruleAction(584)?;
 				}
 				}
-				recog.base.set_state(589);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog.err_handler.sync(&mut recog.base, 589)?;
 				_la = recog.base.input.la(1);
 			}
-			recog.base.set_state(590);
-			recog.base.match_token(ANTLRv4Parser_COLON,&mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COLON, 590, &mut recog.err_handler)?;
 			}
 		}
 
-		recog.base.set_state(593);
-		recog.altList()?;
-		recog.base.set_state(594);
-		recog.base.match_token(ANTLRv4Parser_RPAREN,&mut recog.err_handler)?;
+		recog._altList(593)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 594, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -5035,31 +5024,31 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn ruleref(&mut self,) -> Result<&'arena RulerefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RulerefContext<TF::Tok>, RULE_ruleref, 120, |_parentctx| RulerefContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._ruleref(-1)
+	}
+
+	fn _ruleref(&mut self, _invoking_state: i32) -> Result<&'arena RulerefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RulerefContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RulerefContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(596);
-		recog.base.match_token(ANTLRv4Parser_RULE_REF,&mut recog.err_handler)?;
-		recog.base.set_state(598);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_RULE_REF, 596, &mut recog.err_handler)?;
+		recog.err_handler.sync(&mut recog.base, 598)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_BEGIN_ARGUMENT {
 			{
-			recog.base.set_state(597);
-			recog.argActionBlock()?;
+			recog._argActionBlock(597)?;
 			}
 		}
 
-		recog.base.set_state(601);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 601)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_LT {
 			{
-			recog.base.set_state(600);
-			recog.elementOptions()?;
+			recog._elementOptions(600)?;
 			}
 		}
 
@@ -5113,17 +5102,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn characterRange(&mut self,) -> Result<&'arena CharacterRangeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CharacterRangeContext<TF::Tok>, RULE_characterRange, 122, |_parentctx| CharacterRangeContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._characterRange(-1)
+	}
+
+	fn _characterRange(&mut self, _invoking_state: i32) -> Result<&'arena CharacterRangeContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| CharacterRangeContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CharacterRangeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(603);
-		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
-		recog.base.set_state(604);
-		recog.base.match_token(ANTLRv4Parser_RANGE,&mut recog.err_handler)?;
-		recog.base.set_state(605);
-		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 603, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RANGE, 604, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 605, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -5172,25 +5163,26 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn terminalDef(&mut self,) -> Result<&'arena TerminalDefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TerminalDefContext<TF::Tok>, RULE_terminalDef, 124, |_parentctx| TerminalDefContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._terminalDef(-1)
+	}
+
+	fn _terminalDef(&mut self, _invoking_state: i32) -> Result<&'arena TerminalDefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| TerminalDefContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TerminalDefContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.base.set_state(615);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 615)?;
 		match recog.base.input.la(1) {
 		    ANTLRv4Parser_TOKEN_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(607);
-		        recog.base.match_token(ANTLRv4Parser_TOKEN_REF,&mut recog.err_handler)?;
-		        recog.base.set_state(609);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 607, &mut recog.err_handler)?;
+		        recog.err_handler.sync(&mut recog.base, 609)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_LT {
 		        	{
-		        	recog.base.set_state(608);
-		        	recog.elementOptions()?;
+		        	recog._elementOptions(608)?;
 		        	}
 		        }
 
@@ -5198,20 +5190,17 @@ where
 		    ANTLRv4Parser_STRING_LITERAL  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(611);
-		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
-		        recog.base.set_state(613);
-		        recog.err_handler.sync(&mut recog.base)?;
+		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 611, &mut recog.err_handler)?;
+		        recog.err_handler.sync(&mut recog.base, 613)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_LT {
 		        	{
-		        	recog.base.set_state(612);
-		        	recog.elementOptions()?;
+		        	recog._elementOptions(612)?;
 		        	}
 		        }
 
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 615))?
 		}
 		})
 	}
@@ -5278,35 +5267,33 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn elementOptions(&mut self,) -> Result<&'arena ElementOptionsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.elementOptions());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ElementOptionsContext<TF::Tok>, RULE_elementOptions, 126, |_parentctx| ElementOptionsContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._elementOptions(-1)
+	}
+
+	fn _elementOptions(&mut self, _invoking_state: i32) -> Result<&'arena ElementOptionsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._elementOptions(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ElementOptionsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ElementOptionsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(617);
-		recog.base.match_token(ANTLRv4Parser_LT,&mut recog.err_handler)?;
-		recog.base.set_state(618);
-		recog.elementOption()?;
-		recog.base.set_state(623);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.base.match_token(ANTLRv4Parser_LT, 617, &mut recog.err_handler)?;
+		recog._elementOption(618)?;
+		recog.err_handler.sync(&mut recog.base, 623)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.set_state(619);
-			recog.base.match_token(ANTLRv4Parser_COMMA,&mut recog.err_handler)?;
-			recog.base.set_state(620);
-			recog.elementOption()?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 619, &mut recog.err_handler)?;
+			recog._elementOption(620)?;
 			}
 			}
-			recog.base.set_state(625);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 625)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(626);
-		recog.base.match_token(ANTLRv4Parser_GT,&mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_GT, 626, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -5367,46 +5354,43 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn elementOption(&mut self,) -> Result<&'arena ElementOptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ElementOptionContext<TF::Tok>, RULE_elementOption, 128, |_parentctx| ElementOptionContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._elementOption(-1)
+	}
+
+	fn _elementOption(&mut self, _invoking_state: i32) -> Result<&'arena ElementOptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ElementOptionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ElementOptionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(636);
-		recog.err_handler.sync(&mut recog.base)?;
-		match { let _sdp = recog.base.dfa_predict(83)?; _sdp } {
+		recog.err_handler.sync(&mut recog.base, 636)?;
+		match { let _sdp = recog.base.dfa_predict(83, 636)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.set_state(628);
-				recog.qualifiedIdentifier()?;
+				recog._qualifiedIdentifier(628)?;
 				}
 			}
 		,
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.set_state(629);
-				recog.identifier()?;
-				recog.base.set_state(630);
-				recog.base.match_token(ANTLRv4Parser_ASSIGN,&mut recog.err_handler)?;
-				recog.base.set_state(634);
-				recog.err_handler.sync(&mut recog.base)?;
+				recog._identifier(629)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 630, &mut recog.err_handler)?;
+				recog.err_handler.sync(&mut recog.base, 634)?;
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
 				        {
-				        recog.base.set_state(631);
-				        recog.qualifiedIdentifier()?;
+				        recog._qualifiedIdentifier(631)?;
 				        }}
 				    ANTLRv4Parser_STRING_LITERAL  => {
 				        {
-				        recog.base.set_state(632);
-				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL,&mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 632, &mut recog.err_handler)?;
 				        }}
 				    ANTLRv4Parser_INT  => {
 				        {
-				        recog.base.set_state(633);
-				        recog.base.match_token(ANTLRv4Parser_INT,&mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_INT, 633, &mut recog.err_handler)?;
 				        }}
-					_ => Err(ANTLRError::no_alt(&mut recog.base))?
+					_ => Err(ANTLRError::no_alt(&mut recog.base, 634))?
 				}
 				}
 			}
@@ -5456,16 +5440,20 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn identifier(&mut self,) -> Result<&'arena IdentifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, IdentifierContext<TF::Tok>, RULE_identifier, 130, |_parentctx| IdentifierContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._identifier(-1)
+	}
+
+	fn _identifier(&mut self, _invoking_state: i32) -> Result<&'arena IdentifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| IdentifierContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena IdentifierContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(638);
 		_la = recog.base.input.la(1);
 		if { !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) } {
-			recog.err_handler.recover_inline(&mut recog.base)?;
+			recog.err_handler.recover_inline(&mut recog.base, 638)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
@@ -5522,28 +5510,28 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn qualifiedIdentifier(&mut self,) -> Result<&'arena QualifiedIdentifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, QualifiedIdentifierContext<TF::Tok>, RULE_qualifiedIdentifier, 132, |_parentctx| QualifiedIdentifierContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._qualifiedIdentifier(-1)
+	}
+
+	fn _qualifiedIdentifier(&mut self, _invoking_state: i32) -> Result<&'arena QualifiedIdentifierContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| QualifiedIdentifierContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena QualifiedIdentifierContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(640);
-		recog.identifier()?;
-		recog.base.set_state(645);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._identifier(640)?;
+		recog.err_handler.sync(&mut recog.base, 645)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_DOT {
 			{
 			{
-			recog.base.set_state(641);
-			recog.base.match_token(ANTLRv4Parser_DOT,&mut recog.err_handler)?;
-			recog.base.set_state(642);
-			recog.identifier()?;
+			recog.base.match_token(ANTLRv4Parser_DOT, 641, &mut recog.err_handler)?;
+			recog._identifier(642)?;
 			}
 			}
-			recog.base.set_state(647);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 647)?;
 			_la = recog.base.input.la(1);
 		}
 		}

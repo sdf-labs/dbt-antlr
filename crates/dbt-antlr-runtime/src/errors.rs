@@ -174,7 +174,7 @@ impl ANTLRError {
         ANTLRErrorKind::FallThrough(Arc::new(NestingLimitExceededError)).into()
     }
 
-    pub fn no_alt<'input, 'arena, TF, P>(recog: &mut P) -> Self
+    pub fn no_alt<'input, 'arena, TF, P>(recog: &mut P, state: i32) -> Self
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
@@ -184,18 +184,18 @@ impl ANTLRError {
             base: BaseRecognitionError {
                 message: "".to_owned(),
                 offending_token: OwningToken::from(recog.get_current_token() as &dyn Token),
-                offending_state: recog.get_state(),
-                // ctx: recog.get_parser_rule_context().clone(),
+                offending_state: state,
+                recovery_state: state,
                 states_stack: rule_stack(recog),
             },
             start_token: OwningToken::from(recog.get_current_token() as &dyn Token),
-            //            ctx: recog.get_parser_rule_context().clone()
         })
         .into()
     }
 
     pub fn no_alt_full<'input, 'arena, TF, P>(
         recog: &mut P,
+        state: i32,
         start_token: OwningToken,
         offending_token: OwningToken,
     ) -> Self
@@ -208,29 +208,30 @@ impl ANTLRError {
             base: BaseRecognitionError {
                 message: "".to_owned(),
                 offending_token,
-                offending_state: recog.get_state(),
-                states_stack: rule_stack(recog), // ctx: recog.get_parser_rule_context().clone(),
+                offending_state: state,
+                recovery_state: state,
+                states_stack: rule_stack(recog),
             },
             start_token,
-            //            ctx
         })
         .into()
     }
 
-    pub fn input_mismatch<'input, 'arena, TF, P>(recognizer: &mut P) -> Self
+    pub fn input_mismatch<'input, 'arena, TF, P>(recognizer: &mut P, state: i32) -> Self
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
     {
         ANTLRErrorKind::InputMismatchError(InputMisMatchError {
-            base: BaseRecognitionError::new(recognizer),
+            base: BaseRecognitionError::new(recognizer, state),
         })
         .into()
     }
 
     pub fn input_mismatch_with_state<'input, 'arena, TF, P>(
         recognizer: &mut P,
+        recovery_state: i32,
         offending_state: i32,
         ctx: &'arena TreeNode<'input, 'arena, P::Node, TF::Tok>,
     ) -> Self
@@ -240,9 +241,8 @@ impl ANTLRError {
         P: Parser<'input, 'arena, TF>,
     {
         let mut a = InputMisMatchError {
-            base: BaseRecognitionError::new(recognizer),
+            base: BaseRecognitionError::new(recognizer, recovery_state),
         };
-        // a.base.ctx = ctx;
         a.base.offending_state = offending_state;
         a.base.states_stack = states_stack(ctx).collect();
         ANTLRErrorKind::InputMismatchError(a).into()
@@ -250,6 +250,7 @@ impl ANTLRError {
 
     pub fn failed_predicate<'input, 'arena, TF, P>(
         recog: &mut P,
+        state: i32,
         predicate: Option<String>,
         msg: Option<String>,
     ) -> Self
@@ -261,7 +262,7 @@ impl ANTLRError {
         let tr = recog
             .get_interpreter()
             .atn()
-            .get_state(recog.get_state())
+            .get_state(state)
             .get_transitions()
             .first()
             .unwrap();
@@ -280,8 +281,9 @@ impl ANTLRError {
                     )
                 }),
                 offending_token: OwningToken::from(recog.get_current_token() as &dyn Token),
-                offending_state: recog.get_state(),
-                states_stack: rule_stack(recog), // ctx: recog.get_parser_rule_context().clone()
+                offending_state: state,
+                recovery_state: state,
+                states_stack: rule_stack(recog),
             },
             rule_index,
             predicate: predicate.unwrap_or_default(),
@@ -299,6 +301,16 @@ impl ANTLRError {
             ANTLRErrorKind::NoAltError(e) => &e.base.offending_token,
             ANTLRErrorKind::InputMismatchError(e) => &e.base.offending_token,
             ANTLRErrorKind::PredicateError(e) => &e.base.offending_token,
+            _ => return None,
+        })
+    }
+
+    /// Returns the ATN state at the failure site for error-recovery loop detection.
+    pub fn get_recovery_state(&self) -> Option<i32> {
+        Some(match self.0.as_ref() {
+            ANTLRErrorKind::NoAltError(e) => e.base.recovery_state,
+            ANTLRErrorKind::InputMismatchError(e) => e.base.recovery_state,
+            ANTLRErrorKind::PredicateError(e) => e.base.recovery_state,
             _ => return None,
         })
     }
@@ -364,11 +376,10 @@ impl Error for NestingLimitExceededError {}
 #[allow(missing_docs)]
 pub struct BaseRecognitionError {
     pub message: String,
-    //    recognizer: Box<Recognizer>,
     pub offending_token: OwningToken,
     pub offending_state: i32,
-    states_stack: Vec<i32>, // ctx: Rc<dyn ParserRuleContext>
-                            //    input: Box<IntStream>
+    pub recovery_state: i32,
+    states_stack: Vec<i32>,
 }
 
 impl BaseRecognitionError {
@@ -388,7 +399,7 @@ impl BaseRecognitionError {
             .get_expected_tokens::<TF::Tok>(self.offending_state, self.states_stack.iter().copied())
     }
 
-    fn new<'input, 'arena, TF, P>(recog: &mut P) -> BaseRecognitionError
+    fn new<'input, 'arena, TF, P>(recog: &mut P, state: i32) -> BaseRecognitionError
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
@@ -397,8 +408,8 @@ impl BaseRecognitionError {
         BaseRecognitionError {
             message: "".to_owned(),
             offending_token: OwningToken::from(recog.get_current_token() as &dyn Token),
-            offending_state: recog.get_state(),
-            // ctx: recog.get_parser_rule_context().clone(),
+            offending_state: state,
+            recovery_state: state,
             states_stack: rule_stack(recog),
         }
     }

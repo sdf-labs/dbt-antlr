@@ -182,16 +182,19 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn start(&mut self,) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.start());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StartContext<TF::Tok>, RULE_start, 0, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._start(-1)
+	}
+
+	fn _start(&mut self, _invoking_state: i32) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._start(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(6);
-		recog.nest(0, String::from("top"))?;
-		recog.base.set_state(7);
-		recog.base.match_token(DeepArgs_EOF,&mut recog.err_handler)?;
+		recog._nest(6, 0, String::from("top"))?;
+		recog.base.match_token(DeepArgs_EOF, 7, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -260,30 +263,30 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn nest(&mut self,depth: i32,label: String) -> Result<&'arena NestContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.nest(depth, label));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NestContext<TF::Tok>, RULE_nest, 2, |_parentctx| NestContextExt::create(recog.get_arena(), _parentctx, recog.get_state(), depth, label); {
+		self._nest(-1, depth, label)
+	}
+
+	fn _nest(&mut self, _invoking_state: i32, depth: i32, label: String) -> Result<&'arena NestContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._nest(_invoking_state, depth, label));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| NestContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth, label); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NestContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(14);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 14)?;
 		match recog.base.input.la(1) {
 		    DeepArgs_T__0  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(9);
-		        recog.base.match_token(DeepArgs_T__0,&mut recog.err_handler)?;
-		        recog.base.set_state(10);
-		        recog.nest(*recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_depth() + 1, (*recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_label()).clone())?;
-		        recog.base.set_state(11);
-		        recog.base.match_token(DeepArgs_T__1,&mut recog.err_handler)?;
+		        recog.base.match_token(DeepArgs_T__0, 9, &mut recog.err_handler)?;
+		        recog._nest(10, *recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_depth() + 1, (*recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_label()).clone())?;
+		        recog.base.match_token(DeepArgs_T__1, 11, &mut recog.err_handler)?;
 		        }}
 		    DeepArgs_ID  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(13);
-		        recog.expr_rec(0)?;
+		        recog.expr_rec(0, 13)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 14))?
 		}
 		})
 	}
@@ -330,26 +333,24 @@ where
 {
     #[inline]
 	pub fn  expr(&mut self,) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-		self.expr_rec(0)
+		self.expr_rec(0, -1)
 	}
 
-	fn expr_rec(&mut self, _p: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, _parentState, ExprContext<TF::Tok>, RULE_expr, 4, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); _p; {
+	fn expr_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p, _parentState));
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
 		{
-		recog.base.set_state(17);
-		recog.base.match_token(DeepArgs_ID,&mut recog.err_handler)?;
+		recog.base.match_token(DeepArgs_ID, 17, &mut recog.err_handler)?;
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.base.set_state(24);
-		recog.err_handler.sync(&mut recog.base)?;
-		_alt = recog.get_interpreter().adaptive_predict(1,&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 24)?;
+		_alt = recog.get_interpreter().adaptive_predict(1, 24, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
@@ -357,22 +358,18 @@ where
 				{
 				/*recRuleAltStartAction*/
 				let tmp = ExprContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-				let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_expr)?;
+				let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
-				recog.base.set_state(19);
 				if !({recog.precpred(None, 2)}) {
-					Err(ANTLRError::failed_predicate(&mut recog.base, Some("recog.precpred(None, 2)".to_owned()), None))?;
+					Err(ANTLRError::failed_predicate(&mut recog.base, 19, Some("recog.precpred(None, 2)".to_owned()), None))?;
 				}
-				recog.base.set_state(20);
-				recog.base.match_token(DeepArgs_T__2,&mut recog.err_handler)?;
-				recog.base.set_state(21);
-				recog.expr_rec(3)?;
+				recog.base.match_token(DeepArgs_T__2, 20, &mut recog.err_handler)?;
+				recog.expr_rec(3, 21)?;
 				}
 				} 
 			}
-			recog.base.set_state(26);
-			recog.err_handler.sync(&mut recog.base)?;
-			_alt = recog.get_interpreter().adaptive_predict(1,&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 26)?;
+			_alt = recog.get_interpreter().adaptive_predict(1, 26, &mut recog.base)?;
 		}
 		}
 		})

@@ -169,27 +169,28 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn csvFile(&mut self,) -> Result<&'arena CsvFileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::check_thread_stack!(self.csvFile());
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CsvFileContext<TF::Tok>, RULE_csvFile, 0, |_parentctx| CsvFileContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._csvFile(-1)
+	}
+
+	fn _csvFile(&mut self, _invoking_state: i32) -> Result<&'arena CsvFileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::check_thread_stack!(self._csvFile(_invoking_state));
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| CsvFileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CsvFileContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(8);
-		recog.hdr()?;
-		recog.base.set_state(10); 
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._hdr(8)?;
+		recog.err_handler.sync(&mut recog.base, 10)?;
 		_la = recog.base.input.la(1);
 		loop {
 			{
 			{
-			recog.base.set_state(9);
-			recog.row()?;
+			recog._row(9)?;
 			}
 			}
-			recog.base.set_state(12); 
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 12)?;
 			_la = recog.base.input.la(1);
 			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 110) != 0)) {break}
 		}
@@ -225,13 +226,17 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn hdr(&mut self,) -> Result<&'arena HdrContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, HdrContext<TF::Tok>, RULE_hdr, 2, |_parentctx| HdrContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._hdr(-1)
+	}
+
+	fn _hdr(&mut self, _invoking_state: i32) -> Result<&'arena HdrContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| HdrContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena HdrContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(14);
-		recog.row()?;
+		recog._row(14)?;
 		}
 		})
 	}
@@ -268,42 +273,39 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn row(&mut self,) -> Result<&'arena RowContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RowContext<TF::Tok>, RULE_row, 4, |_parentctx| RowContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._row(-1)
+	}
+
+	fn _row(&mut self, _invoking_state: i32) -> Result<&'arena RowContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RowContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RowContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.set_state(16);
-		recog.field()?;
-		recog.base.set_state(21);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog._field(16)?;
+		recog.err_handler.sync(&mut recog.base, 21)?;
 		_la = recog.base.input.la(1);
 		while _la==CSV_T__0 {
 			{
 			{
-			recog.base.set_state(17);
-			recog.base.match_token(CSV_T__0,&mut recog.err_handler)?;
-			recog.base.set_state(18);
-			recog.field()?;
+			recog.base.match_token(CSV_T__0, 17, &mut recog.err_handler)?;
+			recog._field(18)?;
 			}
 			}
-			recog.base.set_state(23);
-			recog.err_handler.sync(&mut recog.base)?;
+			recog.err_handler.sync(&mut recog.base, 23)?;
 			_la = recog.base.input.la(1);
 		}
-		recog.base.set_state(25);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 25)?;
 		_la = recog.base.input.la(1);
 		if _la==CSV_T__1 {
 			{
-			recog.base.set_state(24);
-			recog.base.match_token(CSV_T__1,&mut recog.err_handler)?;
+			recog.base.match_token(CSV_T__1, 24, &mut recog.err_handler)?;
 			}
 		}
 
-		recog.base.set_state(27);
-		recog.base.match_token(CSV_T__2,&mut recog.err_handler)?;
+		recog.base.match_token(CSV_T__2, 27, &mut recog.err_handler)?;
 		}
 		})
 	}
@@ -348,29 +350,31 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
+    #[inline]
 	pub fn field(&mut self,) -> Result<&'arena FieldContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FieldContext<TF::Tok>, RULE_field, 6, |_parentctx| FieldContextExt::create(recog.get_arena(), _parentctx, recog.get_state()); {
+		self._field(-1)
+	}
+
+	fn _field(&mut self, _invoking_state: i32) -> Result<&'arena FieldContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| FieldContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FieldContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.base.set_state(32);
-		recog.err_handler.sync(&mut recog.base)?;
+		recog.err_handler.sync(&mut recog.base, 32)?;
 		match recog.base.input.la(1) {
 		    CSV_TEXT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.set_state(29);
-		        recog.base.match_token(CSV_TEXT,&mut recog.err_handler)?;
+		        recog.base.match_token(CSV_TEXT, 29, &mut recog.err_handler)?;
 		        }}
 		    CSV_STRING  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.set_state(30);
-		        recog.base.match_token(CSV_STRING,&mut recog.err_handler)?;
+		        recog.base.match_token(CSV_STRING, 30, &mut recog.err_handler)?;
 		        }}
 		    CSV_T__0 |CSV_T__1 |CSV_T__2  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base))?
+			_ => Err(ANTLRError::no_alt(&mut recog.base, 32))?
 		}
 		})
 	}

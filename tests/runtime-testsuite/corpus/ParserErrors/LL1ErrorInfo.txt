@@ -17,7 +17,7 @@ SOFTWARE: 'software';
 WS : ' ' -> skip ;
 acClass
 @init
-{println!("{}", recog.base.get_expected_tokens().to_token_string(recog.get_vocabulary()) );}
+{println!("{}", recog.base.get_expected_tokens_at_rule_start().to_token_string(recog.get_vocabulary()) );}
   : ;
 
 [start]

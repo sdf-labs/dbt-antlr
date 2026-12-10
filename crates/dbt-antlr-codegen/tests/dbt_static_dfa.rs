@@ -909,7 +909,7 @@ fn static_parser_dfa_emits_table_prediction_for_hybrid_decisions() {
     });
     let parser = lexer_content(&output, "referencetoatnparser.rs");
     assert!(
-        parser.contains("recog.base.dfa_predict(0)?"),
+        parser.contains("recog.base.dfa_predict(0, "),
         "decision 0 has a table, so its block predicts from it"
     );
     assert_eq!(
@@ -932,16 +932,16 @@ fn shared_descent_groups_emit_descent_blocks_and_resume_hooks() {
         1,
         "the primary block of `e` has one group"
     );
-    assert!(parser.contains("recog.base.dfa_predict_virtual(1)?"));
+    assert!(parser.contains("recog.base.dfa_predict_virtual(1, "));
     assert!(parser.contains("prefix: 1,"), "the group skips '('");
-    assert!(parser.contains("invoke: e_rec(0),"));
-    assert!(parser.contains("fallback: recog.get_interpreter().adaptive_predict(1,"));
+    assert!(parser.contains("invoke: e_rec(0, "));
+    assert!(parser.contains("fallback: recog.get_interpreter().adaptive_predict(1, "));
     assert_eq!(
         parser.matches("self.base.resume_take(RULE_").count(),
         1,
         "only the shared rule `e` takes a kept subtree"
     );
-    assert!(parser.contains("self.base.resume_take(RULE_e)?"));
+    assert!(parser.contains("self.base.resume_take(RULE_e, _parentState)?"));
 
     // Without the flag, nothing of the protocol is emitted.
     let plain = emit_grammar("parser/ParenExpr.g4", |_| {});
@@ -1131,7 +1131,7 @@ fn static_dfa_only_resolves_hybrid_tables_without_adaptive_predict() {
     let output = emit_static_only(&grammars_dir().join("ReferenceToATN.g4"), false)
         .expect("the hybrid table resolves");
     let parser = lexer_content(&output, "referencetoatnparser.rs");
-    assert!(parser.contains("recog.base.dfa_predict(0)?"));
+    assert!(parser.contains("recog.base.dfa_predict(0, "));
     assert_eq!(
         parser.matches("adaptive_predict(").count(),
         0,

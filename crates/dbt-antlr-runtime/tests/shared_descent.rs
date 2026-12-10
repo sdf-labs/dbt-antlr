@@ -119,12 +119,14 @@ fn neutral_parse_is_muted_and_resumes_its_subtree() {
         assert!(!parser.descent_ready(), "the re-descent is pending");
 
         // Another rule is not the shared rule.
-        assert!(parser.resume_take(RULE_value + 1).unwrap().is_none());
+        assert_eq!(node.as_node().get_invoking_state(), -1);
+        assert!(parser.resume_take(RULE_value + 1, 42).unwrap().is_none());
         let taken = parser
-            .resume_take(RULE_value)
+            .resume_take(RULE_value, 42)
             .unwrap()
             .expect("the shared rule takes the kept subtree");
         assert!(std::ptr::eq(taken, node.as_node()));
+        assert_eq!(taken.get_invoking_state(), 42);
         assert_eq!(parser.input.index(), tail, "the stream moves to the tail");
         assert!(parser.descent_ready());
         assert_eq!(
@@ -152,7 +154,7 @@ fn resume_at_another_position_parses_normally() {
         // The re-descent reaches the shared rule one token later: the kept
         // subtree of `a` does not belong there.
         parser.input.consume();
-        assert!(parser.resume_take(RULE_value).unwrap().is_none());
+        assert!(parser.resume_take(RULE_value, -1).unwrap().is_none());
         assert!(parser.descent_ready(), "the re-descent is over");
         let value = parser.value().unwrap();
         assert_eq!(
@@ -185,7 +187,7 @@ fn neutral_parse_skips_the_prefix_by_consuming() {
         parser.resume_neutral_parse(neutral, node.as_node(), RULE_value);
         assert_eq!(parser.input.la(1), GuardExpr_T__3, "rewound to `NOT`");
         parser.input.consume();
-        let taken = parser.resume_take(RULE_value).unwrap().unwrap();
+        let taken = parser.resume_take(RULE_value, -1).unwrap().unwrap();
         assert!(std::ptr::eq(taken, node.as_node()));
     });
 }
@@ -208,7 +210,9 @@ fn left_recursive_shared_rule_resumes_like_a_live_parse() {
         let node = parser.expr().unwrap();
         assert_eq!(parser.input.la(1), GuardExpr_T__2);
         parser.resume_neutral_parse(neutral, node.as_node(), RULE_expr);
-        let taken = parser.resume_take(RULE_expr).unwrap().unwrap();
+        assert_eq!(node.as_node().get_invoking_state(), -1);
+        let taken = parser.resume_take(RULE_expr, 77).unwrap().unwrap();
+        assert_eq!(taken.get_invoking_state(), 77);
         assert_eq!(string_tree(taken, parser.get_rule_names()), live_tree);
         assert_eq!(parser.input.la(1), GuardExpr_T__2);
         // The replay fires the events in the order of the live parse, which
@@ -228,7 +232,7 @@ fn replay_dispatches_each_event_to_every_listener_in_order() {
         let neutral = parser.begin_neutral_parse(&[], 0);
         let node = parser.value().unwrap();
         parser.resume_neutral_parse(neutral, node.as_node(), RULE_value);
-        parser.resume_take(RULE_value).unwrap().unwrap();
+        parser.resume_take(RULE_value, -1).unwrap().unwrap();
         let events = events.borrow().clone();
         assert_eq!(
             events[..4],
@@ -250,7 +254,7 @@ fn stale_resume_is_dropped_once_the_stream_passes_it() {
             parser.descent_ready(),
             "the re-descent passed the shared rule"
         );
-        assert!(parser.resume_take(RULE_value).unwrap().is_none());
+        assert!(parser.resume_take(RULE_value, -1).unwrap().is_none());
     });
 }
 
@@ -278,7 +282,7 @@ fn nested_neutral_parses_replay_every_event_once() {
             "outer neutral parse is still muted"
         );
         parser.resume_neutral_parse(outer, outer_node.as_node(), RULE_value);
-        let taken = parser.resume_take(RULE_value).unwrap().unwrap();
+        let taken = parser.resume_take(RULE_value, -1).unwrap().unwrap();
         assert!(std::ptr::eq(taken, outer_node.as_node()));
         assert_eq!(*events.borrow(), live_events);
         let enters = events
