@@ -12,6 +12,7 @@ use super::*;
 use crate::arena::Arena;
 use crate::atn::atn_state::{ATNState, BaseATNState, BasicState, ATNSTATE_BASIC};
 use crate::atn::parser_atn_simulator::MergeCache;
+use crate::bump_pool;
 use crate::parser_rule_context::BaseParserRuleContext;
 use crate::rule_context::{EmptyCustomRuleContext, EmptyNodeKind};
 
@@ -1104,81 +1105,95 @@ fn build_rule_transition_atn(follow_by_site: &[(i32, i32)]) -> ATN {
 fn test_from_rule_context_with_neutral_cases() {
     let atn = build_rule_transition_atn(&[(1, 10), (2, 20), (3, 30), (4, 15), (5, 20)]);
 
-    Arena::with(|tree_arena| {
-        let scratch = bumpalo::Bump::new();
+    bump_pool::with_isolated_pool(|_| {
+        Arena::with(|tree_arena| {
+            let scratch = bumpalo::Bump::new();
 
-        let root: &TreeNode<'_, '_, EmptyNodeKind> =
-            BaseParserRuleContext::create(tree_arena, None, 1, EmptyCustomRuleContext(PhantomData))
-                .expect("create root");
-        assert!(
-            PredictionContext::from_rule_context_with_neutral(&atn, root, &[], &scratch).is_empty()
-        );
+            let root: &TreeNode<'_, '_, EmptyNodeKind> = BaseParserRuleContext::create(
+                tree_arena,
+                None,
+                1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create root");
+            assert!(
+                PredictionContext::from_rule_context_with_neutral(&atn, root, &[], &scratch)
+                    .is_empty()
+            );
 
-        let neg_state = BaseParserRuleContext::create(
-            tree_arena,
-            Some(root),
-            -1,
-            EmptyCustomRuleContext(PhantomData),
-        )
-        .expect("create neg_state");
-        assert!(
-            PredictionContext::from_rule_context_with_neutral(&atn, neg_state, &[], &scratch)
-                .is_empty()
-        );
+            let neg_state = BaseParserRuleContext::create(
+                tree_arena,
+                Some(root),
+                -1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create neg_state");
+            assert!(PredictionContext::from_rule_context_with_neutral(
+                &atn,
+                neg_state,
+                &[],
+                &scratch
+            )
+            .is_empty());
 
-        let n1 = BaseParserRuleContext::create(
-            tree_arena,
-            Some(&*neg_state),
-            1,
-            EmptyCustomRuleContext(PhantomData),
-        )
-        .expect("create n1");
-        let n2 = BaseParserRuleContext::create(
-            tree_arena,
-            Some(&*n1),
-            2,
-            EmptyCustomRuleContext(PhantomData),
-        )
-        .expect("create n2");
-        let n3 = BaseParserRuleContext::create(
-            tree_arena,
-            Some(&*n2),
-            3,
-            EmptyCustomRuleContext(PhantomData),
-        )
-        .expect("create n3");
+            let n1 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*neg_state),
+                1,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n1");
+            let n2 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*n1),
+                2,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n2");
+            let n3 = BaseParserRuleContext::create(
+                tree_arena,
+                Some(&*n2),
+                3,
+                EmptyCustomRuleContext(PhantomData),
+            )
+            .expect("create n3");
 
-        let neg_state_ptr = &*neg_state as *const _ as *const ();
-        let n1_ptr = &*n1 as *const _ as *const ();
-        let n2_ptr = &*n2 as *const _ as *const ();
-        let neutral_sites: [(*const (), &[i32]); 3] = [
-            (neg_state_ptr, &[4, 1]),
-            (n1_ptr, &[2, 5]),
-            (n2_ptr, &[3, 4, 1]),
-        ];
+            let neg_state_ptr = &*neg_state as *const _ as *const ();
+            let n1_ptr = &*n1 as *const _ as *const ();
+            let n2_ptr = &*n2 as *const _ as *const ();
+            let neutral_sites: [(*const (), &[i32]); 3] = [
+                (neg_state_ptr, &[4, 1]),
+                (n1_ptr, &[2, 5]),
+                (n2_ptr, &[3, 4, 1]),
+            ];
 
-        let ctx =
-            PredictionContext::from_rule_context_with_neutral(&atn, n3, &neutral_sites, &scratch);
+            let ctx = PredictionContext::from_rule_context_with_neutral(
+                &atn,
+                n3,
+                &neutral_sites,
+                &scratch,
+            );
 
-        assert_eq!(ctx.length(), 3);
-        let return_states: Vec<i32> = (0..ctx.length())
-            .map(|i| ctx.get_return_state(i).get_state_number())
-            .collect();
-        assert_eq!(return_states, vec![10, 15, 30]);
+            assert_eq!(ctx.length(), 3);
+            let return_states: Vec<i32> = (0..ctx.length())
+                .map(|i| ctx.get_return_state(i).get_state_number())
+                .collect();
+            assert_eq!(return_states, vec![10, 15, 30]);
 
-        let p2 = ctx.get_parent(0).unwrap();
-        assert_eq!(ctx.get_parent(1), Some(p2));
-        assert_eq!(ctx.get_parent(2), Some(p2));
+            let p2 = ctx.get_parent(0).unwrap();
+            assert_eq!(ctx.get_parent(1), Some(p2));
+            assert_eq!(ctx.get_parent(2), Some(p2));
 
-        assert_eq!(p2.length(), 1);
-        assert_eq!(p2.get_return_state(0).get_state_number(), 20);
+            assert_eq!(p2.length(), 1);
+            assert_eq!(p2.get_return_state(0).get_state_number(), 20);
 
-        let p1 = p2.get_parent(0).unwrap();
-        assert_eq!(p1.length(), 1);
-        assert_eq!(p1.get_return_state(0).get_state_number(), 10);
+            let p1 = p2.get_parent(0).unwrap();
+            assert_eq!(p1.length(), 1);
+            assert_eq!(p1.get_return_state(0).get_state_number(), 10);
 
-        let p0 = p1.get_parent(0).unwrap();
-        assert!(p0.is_empty());
+            let p0 = p1.get_parent(0).unwrap();
+            assert!(p0.is_empty());
+        });
     });
 }
 
@@ -1186,11 +1201,10 @@ fn test_from_rule_context_with_neutral_cases() {
 fn test_from_rule_context_with_neutral_deep_chain_no_stack_overflow() {
     const DEPTH: usize = 100_000;
 
-    let handle = std::thread::Builder::new()
-        .stack_size(512 * 1024)
-        .spawn(|| {
-            let atn = build_rule_transition_atn(&[(1, 11), (2, 12), (3, 13), (4, 14)]);
+    let run = || {
+        let atn = build_rule_transition_atn(&[(1, 11), (2, 12), (3, 13), (4, 14)]);
 
+        bump_pool::with_isolated_pool(|_| {
             Arena::with(|tree_arena| {
                 let scratch = bumpalo::Bump::new();
 
@@ -1244,10 +1258,16 @@ fn test_from_rule_context_with_neutral_deep_chain_no_stack_overflow() {
 
                 assert!(ctx.is_empty());
             });
-        })
-        .expect("spawn thread");
+        });
+    };
 
-    handle
+    #[cfg(target_family = "wasm")]
+    run();
+    #[cfg(not(target_family = "wasm"))]
+    std::thread::Builder::new()
+        .stack_size(512 * 1024)
+        .spawn(run)
+        .expect("spawn thread")
         .join()
         .expect("deep from_rule_context_with_neutral thread should not panic");
 }
