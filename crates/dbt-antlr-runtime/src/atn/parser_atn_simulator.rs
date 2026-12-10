@@ -20,7 +20,7 @@ use crate::atn::atn_state::{
     ATNState, ATNStateRef, ATNStateType, StarLoopEntryState, ATNSTATE_BLOCK_END,
 };
 use crate::atn::{ATN, INVALID_ALT};
-use crate::dfa::{DFAState, PredPrediction, ProposedDFAState, ScopeExt, DFA};
+use crate::dfa::{DFAState, PredPrediction, ProposedDFAState, DFA};
 use crate::errors::ANTLRError;
 use crate::int_stream::EOF;
 use crate::parser::Parser;
@@ -235,7 +235,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                     PredictionContextRef::new_empty(),
                     false,
                     &mut local,
-                );
+                )?;
 
                 if local.dfa_ref.is_precedence_dfa() {
                     let dfa_ref = local.dfa_ref;
@@ -336,7 +336,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             outer_context,
             true,
             &mut local,
-        );
+        )?;
         // Unlike `exec_atn`, this path does not report
         // `report_attempting_full_context`: the table state carries the
         // conflicting alternatives but not the config set that report prints,
@@ -547,7 +547,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                     },
                     true,
                     local,
-                );
+                )?;
 
                 return self.exec_atn_with_full_context(local, s0_closure);
             }
@@ -607,7 +607,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         //        println!("source config {:?}",dfa.states.read()[previousD].configs.as_ref());
         let reach = {
             let closure = previousD.configs();
-            self.compute_reach_set(closure.get_items(), t, false, local)
+            self.compute_reach_set(closure.get_items(), t, false, local)?
         };
 
         let Some(reach) = reach else {
@@ -729,7 +729,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         loop {
             //            println!("full_ctx loop");
 
-            let reach = self.compute_reach_set(prev.get_items(), t, full_ctx, local);
+            let reach = self.compute_reach_set(prev.get_items(), t, full_ctx, local)?;
             prev = match reach {
                 None => {
                     local.input().seek(self.start_index.get());
@@ -804,7 +804,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         t: i32,
         full_ctx: bool,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
-    ) -> Option<MutableATNConfigSet<'scratch>>
+    ) -> Result<Option<MutableATNConfigSet<'scratch>>, ANTLRError>
     where
         'scratch: 'a,
         'input: 'arena,
@@ -858,7 +858,7 @@ impl<'sim> ParserATNSimulator<'sim> {
                     full_ctx,
                     treat_eofas_epsilon,
                     local,
-                );
+                )?;
             }
             //            println!("calc reach {:?}",reach);
             reach
@@ -881,11 +881,11 @@ impl<'sim> ParserATNSimulator<'sim> {
         }
         //        println!("result?");
         if reach.is_empty() {
-            return None;
+            return Ok(None);
         }
 
         //        println!("result {:?}",&reach);
-        Some(reach)
+        Ok(Some(reach))
     }
 
     fn has_config_in_rule_stop_state(configs: &MutableATNConfigSet) -> bool {
@@ -939,7 +939,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         initial_ctx: PredictionContextRef<'scratch>,
         full_ctx: bool,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
-    ) -> MutableATNConfigSet<'scratch>
+    ) -> Result<MutableATNConfigSet<'scratch>, ANTLRError>
     where
         'input: 'arena,
         'sim: 'scratch,
@@ -963,11 +963,11 @@ impl<'sim> ParserATNSimulator<'sim> {
                 full_ctx,
                 false,
                 local,
-            );
+            )?;
         }
         //        println!("start state {:?}",configs);
 
-        configs
+        Ok(configs)
     }
 
     fn apply_precedence_filter<'input, 'arena, 'scratch, 'cache, TF, P>(
@@ -1252,7 +1252,8 @@ impl<'sim> ParserATNSimulator<'sim> {
         full_ctx: bool,
         treat_eofas_epsilon: bool,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
-    ) where
+    ) -> Result<(), ANTLRError>
+    where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
@@ -1270,8 +1271,9 @@ impl<'sim> ParserATNSimulator<'sim> {
             initial_depth,
             treat_eofas_epsilon,
             local,
-        );
-        assert!(!full_ctx || !configs.get_dips_into_outer_context())
+        )?;
+        assert!(!full_ctx || !configs.get_dips_into_outer_context());
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1285,35 +1287,45 @@ impl<'sim> ParserATNSimulator<'sim> {
         depth: i32,
         treat_eofas_epsilon: bool,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
-    ) where
+    ) -> Result<(), ANTLRError>
+    where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
     {
+        crate::check_thread_stack!(self.closure_checking_stop_state(
+            config,
+            configs,
+            closure_busy,
+            collect_predicates,
+            full_ctx,
+            depth,
+            treat_eofas_epsilon,
+            local,
+        ));
         if config.get_state().state_type() == ATNStateType::RuleStop {
             if !config.get_context().unwrap().is_empty() {
-                config.get_context().unwrap().run(|temp| {
-                    if temp.get_return_state(temp.length() - 1) == ATNStateRef::empty_return() {
-                        if full_ctx {
-                            let new_config = config
-                                .clone()
-                                .with_state(config.get_state())
-                                .with_prediction_context(Some(PredictionContextRef::new_empty()));
-                            configs.add_cached(new_config, local.merge_cache);
-                        } else {
-                            self.closure_work(
-                                config.clone(),
-                                configs,
-                                closure_busy,
-                                collect_predicates,
-                                full_ctx,
-                                depth,
-                                treat_eofas_epsilon,
-                                local,
-                            )
-                        }
+                let temp = config.get_context().unwrap();
+                if temp.get_return_state(temp.length() - 1) == ATNStateRef::empty_return() {
+                    if full_ctx {
+                        let new_config = config
+                            .clone()
+                            .with_state(config.get_state())
+                            .with_prediction_context(Some(PredictionContextRef::new_empty()));
+                        configs.add_cached(new_config, local.merge_cache);
+                    } else {
+                        self.closure_work(
+                            config.clone(),
+                            configs,
+                            closure_busy,
+                            collect_predicates,
+                            full_ctx,
+                            depth,
+                            treat_eofas_epsilon,
+                            local,
+                        )?;
                     }
-                });
+                }
                 let context = config.take_context();
                 for i in 0..context.length() {
                     if context.get_return_state(i) == ATNStateRef::empty_return() {
@@ -1338,12 +1350,12 @@ impl<'sim> ParserATNSimulator<'sim> {
                         depth - 1,
                         treat_eofas_epsilon,
                         local,
-                    )
+                    )?;
                 }
-                return;
+                return Ok(());
             } else if full_ctx {
                 configs.add_cached(config, local.merge_cache);
-                return;
+                return Ok(());
             }
         }
         self.closure_work(
@@ -1369,7 +1381,8 @@ impl<'sim> ParserATNSimulator<'sim> {
         depth: i32,
         treat_eofas_epsilon: bool,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
-    ) where
+    ) -> Result<(), ANTLRError>
+    where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
@@ -1437,9 +1450,10 @@ impl<'sim> ParserATNSimulator<'sim> {
                     new_depth,
                     treat_eofas_epsilon,
                     local,
-                )
+                )?;
             };
         }
+        Ok(())
     }
 
     fn can_drop_loop_entry_edge_in_left_recursive_rule(&self, _config: &ATNConfig) -> bool {
@@ -1965,5 +1979,223 @@ fn return_state_ref(atn: &ATN, return_state: i32) -> ATNStateRef {
         ATNStateRef::empty_return()
     } else {
         atn.make_state_ref(return_state)
+    }
+}
+
+#[cfg(all(test, feature = "deep-recursion"))]
+mod tests {
+    use std::error::Error as _;
+    use std::sync::LazyLock;
+
+    use super::*;
+    use crate::arena::Arena;
+    use crate::atn::atn_state::{
+        BaseATNState, BasicState, PlusLoopBackState, RuleStopState, ATNSTATE_BASIC,
+        ATNSTATE_PLUS_LOOP_BACK, ATNSTATE_RULE_STOP,
+    };
+    use crate::atn::atn_type::ATNType;
+    use crate::atn::transition::{AtomTransition, EpsilonTransition};
+    use crate::atn::ParserATNSimulatorManager;
+    use crate::bump_pool;
+    use crate::common_token_stream::CommonTokenStream;
+    use crate::errors::NestingLimitExceededError;
+    use crate::int_stream::IntStream;
+    use crate::parser_interpreter::ParserInterpreter;
+    use crate::token_factory::CommonTokenFactory;
+    use crate::token_source::TokenSource;
+    use crate::vocabulary::VocabularyImpl;
+
+    const STOP_STATE: i32 = 0;
+    const STEP_STATE: i32 = 1;
+    const TERMINAL_STATE: i32 = 2;
+    const DECISION_STATE: i32 = 3;
+    const LOOP_STATE: i32 = 4;
+
+    static TEST_ATN: LazyLock<&'static ATN> = LazyLock::new(|| {
+        let mut atn = ATN::new(ATNType::Parser, 1);
+        atn.alloc_states(5);
+
+        atn.add_state(RuleStopState::create(BaseATNState::new(
+            STOP_STATE,
+            0,
+            ATNSTATE_RULE_STOP,
+        )));
+        atn.add_state(BasicState::create(BaseATNState::new(
+            STEP_STATE,
+            0,
+            ATNSTATE_BASIC,
+        )));
+        atn.add_state(BasicState::create(BaseATNState::new(
+            TERMINAL_STATE,
+            0,
+            ATNSTATE_BASIC,
+        )));
+        atn.add_state(PlusLoopBackState::create(
+            BaseATNState::new(DECISION_STATE, 0, ATNSTATE_PLUS_LOOP_BACK),
+            0,
+            false,
+        ));
+        atn.add_state(BasicState::create(BaseATNState::new(
+            LOOP_STATE,
+            0,
+            ATNSTATE_BASIC,
+        )));
+
+        let stop_ref = atn.make_state_ref(STOP_STATE);
+        let terminal_ref = atn.make_state_ref(TERMINAL_STATE);
+        let decision_ref = atn.make_state_ref(DECISION_STATE);
+        let loop_ref = atn.make_state_ref(LOOP_STATE);
+
+        atn.get_state_mut(STEP_STATE)
+            .add_transition(EpsilonTransition::create(stop_ref, -1));
+        atn.get_state_mut(TERMINAL_STATE)
+            .add_transition(AtomTransition::create(terminal_ref, 1));
+        atn.get_state_mut(LOOP_STATE)
+            .add_transition(EpsilonTransition::create(loop_ref, -1));
+        atn.decision_to_state.push(decision_ref);
+
+        atn.into_static()
+    });
+
+    struct EmptyTokenSource<'input, 'arena> {
+        factory: CommonTokenFactory<'input, 'arena>,
+    }
+
+    impl<'input, 'arena> TokenSource<'input, 'arena, CommonTokenFactory<'input, 'arena>>
+        for EmptyTokenSource<'input, 'arena>
+    where
+        'input: 'arena,
+    {
+        fn next_token(
+            &mut self,
+        ) -> &'arena mut <CommonTokenFactory<'input, 'arena> as TokenFactory<'input, 'arena>>::Tok
+        {
+            self.factory
+                .create::<crate::input_stream::InputStream<'input>>(
+                    None, TOKEN_EOF, None, 0, -1, -1,
+                )
+        }
+
+        fn get_input_stream(&mut self) -> Option<&mut dyn IntStream> {
+            None
+        }
+
+        fn get_source_name(&self) -> String {
+            String::from("test")
+        }
+
+        fn get_token_factory(&self) -> &CommonTokenFactory<'input, 'arena> {
+            &self.factory
+        }
+
+        fn get_dfa_string(&self) -> String {
+            String::new()
+        }
+    }
+
+    fn run_closure_on_small_stack(
+        build_start: impl for<'a> FnOnce(&'static ATN, &'a bumpalo::Bump) -> ATNConfig<'a>
+            + Send
+            + 'static,
+    ) -> Result<Vec<i32>, ANTLRError> {
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                bump_pool::with_isolated_pool(|_| {
+                    let atn = *TEST_ATN;
+                    let manager = ParserATNSimulatorManager::new(atn);
+                    Arena::with(|arena| {
+                        let sim = ParserATNSimulator::new(manager.get_simulator(arena));
+                        let source = EmptyTokenSource {
+                            factory: CommonTokenFactory::new(arena),
+                        };
+                        let mut parser = ParserInterpreter::new(
+                            arena,
+                            "test.g4",
+                            Box::new(VocabularyImpl::new::<&str, _>([].iter(), [].iter(), None)),
+                            &["r0"],
+                            atn,
+                            CommonTokenStream::new(source),
+                        );
+
+                        let scratch = bumpalo::Bump::new();
+                        let mut merge_cache = MergeCache::new(&scratch);
+                        let start_config = build_start(atn, &scratch);
+                        let mut configs = MutableATNConfigSet::new(&scratch, true);
+                        let mut closure_busy = HashSet::new_in(&scratch);
+                        let mut local = Local {
+                            outer_context: None,
+                            dfa_ref: sim.decision_to_dfa(0).expect("decision 0"),
+                            merge_cache: &mut merge_cache,
+                            precedence: 0,
+                            state: 0,
+                            parser: &mut *parser,
+                            pd: PhantomData,
+                        };
+
+                        sim.closure(
+                            start_config,
+                            &mut configs,
+                            &mut closure_busy,
+                            false,
+                            true,
+                            false,
+                            &mut local,
+                        )?;
+
+                        Ok(configs
+                            .get_items()
+                            .map(|c| c.get_state().get_state_number())
+                            .collect())
+                    })
+                })
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    }
+
+    #[test]
+    fn closure_grows_thread_stack_on_deep_chain() {
+        const DEPTH: usize = 10_000;
+
+        let states = run_closure_on_small_stack(|atn, scratch| {
+            let stop_ref = atn.make_state_ref(STOP_STATE);
+            let step_ref = atn.make_state_ref(STEP_STATE);
+            let terminal_ref = atn.make_state_ref(TERMINAL_STATE);
+
+            let mut ctx =
+                PredictionContextRef::from(scratch.alloc(PredictionContext::new_singleton(
+                    Some(PredictionContextRef::new_empty()),
+                    terminal_ref,
+                )));
+            for _ in 0..DEPTH {
+                ctx = PredictionContextRef::from(
+                    scratch.alloc(PredictionContext::new_singleton(Some(ctx), step_ref)),
+                );
+            }
+            ATNConfig::new(stop_ref, 1, Some(ctx))
+        })
+        .expect("closure should grow the thread stack instead of overflowing");
+
+        assert_eq!(states, vec![TERMINAL_STATE]);
+    }
+
+    #[test]
+    fn closure_returns_nesting_limit_exceeded_on_unbounded_recursion() {
+        let err = run_closure_on_small_stack(|atn, _scratch| {
+            ATNConfig::new(
+                atn.make_state_ref(LOOP_STATE),
+                1,
+                Some(PredictionContextRef::new_empty()),
+            )
+        })
+        .expect_err("unbounded epsilon cycle should hit the nesting limit");
+
+        assert!(
+            err.source()
+                .is_some_and(|source| source.is::<NestingLimitExceededError>()),
+            "expected NestingLimitExceededError, got {err:?}"
+        );
     }
 }
