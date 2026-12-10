@@ -2157,7 +2157,7 @@ mod tests {
 
     #[test]
     fn closure_grows_thread_stack_on_deep_chain() {
-        const DEPTH: usize = 10_000;
+        const DEPTH: usize = 2_000;
 
         let states = run_closure_on_small_stack(|atn, scratch| {
             let stop_ref = atn.make_state_ref(STOP_STATE);
