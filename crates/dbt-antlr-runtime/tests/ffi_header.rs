@@ -83,6 +83,7 @@ fn header_declares_every_entry_point() {
         "antlr_token_text_fallback",
         "antlr_string_free",
         "antlr_set_arena_allocation_limit",
+        "antlr_set_nesting_limits",
     ] {
         assert!(
             header.contains(&format!("{function}(")),

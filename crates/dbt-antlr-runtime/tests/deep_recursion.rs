@@ -49,6 +49,7 @@ fn rule_arguments_reach_the_innermost_context() {
 // stack.
 #[cfg(feature = "deep-recursion")]
 #[test]
+#[serial_test::serial(nesting_limits)]
 fn rule_with_arguments_grows_the_thread_stack() {
     const DEPTH: usize = 10_000;
 
@@ -65,6 +66,7 @@ fn rule_with_arguments_grows_the_thread_stack() {
 // give, in debug and in release builds.
 #[cfg(feature = "deep-recursion")]
 #[test]
+#[serial_test::serial(nesting_limits)]
 fn rule_fails_past_the_nesting_limit() {
     use dbt_antlr_runtime::errors::NestingLimitExceededError;
     use std::error::Error as _;
@@ -82,4 +84,47 @@ fn rule_fails_past_the_nesting_limit() {
         .join()
         .unwrap();
     assert_eq!(result, (true, Some((3, String::from("top")))));
+}
+
+#[cfg(feature = "deep-recursion")]
+#[test]
+#[serial_test::serial(nesting_limits)]
+fn rule_respects_runtime_nesting_limits() {
+    use dbt_antlr_runtime::errors::NestingLimitExceededError;
+    use dbt_antlr_runtime::{get_nesting_limits, set_nesting_limits};
+    use std::error::Error as _;
+
+    struct ResetNestingLimits((usize, usize));
+    impl Drop for ResetNestingLimits {
+        fn drop(&mut self) {
+            set_nesting_limits(self.0 .0, self.0 .1);
+        }
+    }
+
+    const DEPTH: usize = 10_000;
+    let saved = get_nesting_limits();
+    let _guard = ResetNestingLimits(saved);
+
+    set_nesting_limits(0, saved.1);
+    let failed = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let error = innermost_nest(DEPTH).unwrap_err();
+            error
+                .source()
+                .is_some_and(|err| err.is::<NestingLimitExceededError>())
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(failed);
+
+    set_nesting_limits(saved.0, saved.1);
+    let succeeded = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| innermost_nest(DEPTH).map_err(|err| err.to_string()))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(succeeded, Ok((DEPTH as i32, String::from("top"))));
 }

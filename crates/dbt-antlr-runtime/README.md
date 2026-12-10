@@ -57,8 +57,9 @@ runtime dependency or generate the parser again.
   process of the foreign-language host.
 - `deep-recursion` — enable parsing of deeply nested input. Automatically grows
   the thread stack at 1 MiB incremental segments to accommodate deeply nested
-  grammatical constructs, up to 64 segments, at which point parsing fails with a
-  `NestingLimitExceededError`. Without this feature, deeply nested input can
+  grammatical constructs, up to 16 segments (16 MiB) by default, at which point
+  parsing fails with a `NestingLimitExceededError`. Use `set_nesting_limits` to
+  change the limit at runtime. Without this feature, deeply nested input can
   overflow the thread stack and stop the process. This feature only works on
   platforms supported by [`stacker`](https://crates.io/crates/stacker). Most
   notably, this feature is incompatible with wasm targets.

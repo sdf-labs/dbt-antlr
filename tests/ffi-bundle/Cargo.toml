@@ -14,6 +14,7 @@ crate-type = ["rlib", "staticlib"]
 
 [features]
 arena-allocation-limit = ["dbt-antlr-runtime/arena-allocation-limit"]
+deep-recursion = ["dbt-antlr-runtime/deep-recursion"]
 
 [dependencies]
 dbt-antlr-runtime = { workspace = true, features = ["ffi"] }
