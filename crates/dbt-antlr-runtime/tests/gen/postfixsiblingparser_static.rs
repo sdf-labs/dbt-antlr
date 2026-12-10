@@ -213,7 +213,7 @@ where
 	}
 
 	fn _start(&mut self, _invoking_state: i32) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, StartContext<TF::Tok>, RULE_start, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 44)?;
@@ -304,7 +304,7 @@ where
 	}
 
 	fn _r(&mut self, _invoking_state: i32) -> Result<&'arena RContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, RContext<TF::Tok>, RULE_r, |_parentctx| RContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 52)?;
 		match recog.base.input.la(1) {
@@ -364,7 +364,7 @@ where
 	}
 
 	fn _y(&mut self, _invoking_state: i32) -> Result<&'arena YContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, YContext<TF::Tok>, RULE_y, |_parentctx| YContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| YContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena YContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -417,7 +417,7 @@ where
 
 	fn _q(&mut self, _invoking_state: i32) -> Result<&'arena QContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._q(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, QContext<TF::Tok>, RULE_q, |_parentctx| QContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| QContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena QContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 69)?;
 		match recog.base.input.la(1) {
@@ -486,7 +486,7 @@ where
 	}
 
 	fn _z(&mut self, _invoking_state: i32) -> Result<&'arena ZContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ZContext<TF::Tok>, RULE_z, |_parentctx| ZContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ZContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ZContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -535,7 +535,7 @@ where
 
 	fn _c(&mut self, _invoking_state: i32) -> Result<&'arena CContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._c(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CContext<TF::Tok>, RULE_c, |_parentctx| CContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| CContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 86)?;
@@ -606,7 +606,7 @@ where
 	}
 
 	fn _w(&mut self, _invoking_state: i32) -> Result<&'arena WContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WContext<TF::Tok>, RULE_w, |_parentctx| WContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| WContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena WContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -659,7 +659,7 @@ where
 
 	fn _m(&mut self, _invoking_state: i32) -> Result<&'arena MContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._m(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, MContext<TF::Tok>, RULE_m, |_parentctx| MContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| MContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena MContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
@@ -728,7 +728,7 @@ where
 	}
 
 	fn _v(&mut self, _invoking_state: i32) -> Result<&'arena VContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, VContext<TF::Tok>, RULE_v, |_parentctx| VContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| VContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena VContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{

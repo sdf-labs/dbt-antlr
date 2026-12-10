@@ -432,9 +432,9 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         let left_recursive = is_left_recursive_rule(start_state.as_ref());
         let root = self.create_context(None, -1, start_rule)?;
         if left_recursive {
-            self.enter_recursion_rule(root, start_state.get_state_number(), start_rule, 0)?;
+            self.enter_recursion_rule(root, start_state.get_state_number(), 0)?;
         } else {
-            self.base.enter_rule(root, start_rule)?;
+            self.base.enter_rule(root)?;
             self.state = start_state.get_state_number();
         }
         self.depth = 1;
@@ -497,7 +497,6 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                     self.base.push_new_recursion_context(
                         context,
                         self.atn.rule_to_start_state[rule].get_state_number(),
-                        rule,
                     )?;
                 }
             }
@@ -580,9 +579,9 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         // simulation; the raw read does not hold the `&mut` borrow.
         let node = unsafe { &*std::ptr::from_ref(&*context) };
         if is_left_recursive_rule(rule_start.as_ref()) {
-            self.enter_recursion_rule(context, rule_start.get_state_number(), rule, precedence)?;
+            self.enter_recursion_rule(context, rule_start.get_state_number(), precedence)?;
         } else {
-            self.base.enter_rule(context, rule)?;
+            self.base.enter_rule(context)?;
             self.state = rule_start.get_state_number();
         }
         self.depth += 1;
@@ -593,13 +592,12 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
         &mut self,
         context: &'arena mut ExplainNode<'input, 'arena>,
         state: i32,
-        rule: usize,
         precedence: i32,
     ) -> Result<(), ANTLRError> {
         let pair = (self.base.ctx(), context.get_invoking_state());
         self.parent_context_stack.push(pair);
         self.state = state;
-        self.base.enter_recursion_rule(context, rule, precedence)
+        self.base.enter_recursion_rule(context, precedence)
     }
 
     fn visit_rule_stop_state(&mut self, state: &'static ATNState) -> Result<(), ANTLRError> {

@@ -176,7 +176,7 @@ where
 
 	fn _s(&mut self, _invoking_state: i32) -> Result<&'arena SContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._s(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SContext<TF::Tok>, RULE_s, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -229,7 +229,7 @@ where
 	}
 
 	fn a_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena AContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, AContext<TF::Tok>, RULE_a, |_parentctx| AContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| AContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena AContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
         let mut _alt: i32;
@@ -249,7 +249,7 @@ where
 				{
 				/*recRuleAltStartAction*/
 				let tmp = AContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-				let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_a)?;
+				let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
 				if !({recog.precpred(None, 2)}) {
 					Err(ANTLRError::failed_predicate(&mut recog.base, 9, Some("recog.precpred(None, 2)".to_owned()), None))?;

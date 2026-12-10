@@ -242,7 +242,7 @@ where
 	}
 
 	fn _file(&mut self, _invoking_state: i32) -> Result<&'arena FileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FileContext<TF::Tok>, RULE_file, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FileContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
@@ -864,7 +864,7 @@ where
 
 	fn _item(&mut self, _invoking_state: i32) -> Result<&'arena ItemContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._item(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 72)?;
@@ -1159,7 +1159,7 @@ where
 
 	fn expr_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena ExprContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self.expr_rec(_p, _parentState));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, ExprContext<TF::Tok>, RULE_expr, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| ExprContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena ExprContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;
         let mut _alt: i32;
@@ -1183,7 +1183,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = ExprContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_expr)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().left = Some(_prevctx.as_rule_context().unwrap());
 						});
@@ -1202,7 +1202,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = ExprContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_expr)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 						let arena = recog.get_arena();
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<ExprContext<TF::Tok>>().unwrap().operands.push(_prevctx.as_rule_context().unwrap(), arena);
@@ -1297,7 +1297,7 @@ where
 	}
 
 	fn _atom(&mut self, _invoking_state: i32) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 94)?;
 		match recog.base.input.la(1) {
@@ -1380,7 +1380,7 @@ where
 
 	fn _typeRef(&mut self, _invoking_state: i32) -> Result<&'arena TypeRefContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._typeRef(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TypeRefContext<TF::Tok>, RULE_typeRef, |_parentctx| TypeRefContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| TypeRefContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TypeRefContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -1460,7 +1460,7 @@ where
 	}
 
 	fn _call(&mut self, _invoking_state: i32, depth: i32) -> Result<&'arena CallContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, CallContext<TF::Tok>, RULE_call, |_parentctx| CallContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| CallContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CallContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
@@ -1509,7 +1509,7 @@ where
 	}
 
 	fn _property(&mut self, _invoking_state: i32) -> Result<&'arena PropertyContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, PropertyContext<TF::Tok>, RULE_property, |_parentctx| PropertyContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PropertyContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PropertyContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -1569,7 +1569,7 @@ where
 	}
 
 	fn _wildcards(&mut self, _invoking_state: i32) -> Result<&'arena WildcardsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildcardsContext<TF::Tok>, RULE_wildcards, |_parentctx| WildcardsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| WildcardsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena WildcardsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{

@@ -286,7 +286,7 @@ where
     }
 
     fn get_expected_tokens<'r>(&self, recognizer: &'r P, state: i32) -> Cow<'r, IntervalSet> {
-        recognizer.get_expected_tokens_at(state)
+        recognizer.get_expected_tokens(state)
     }
 
     fn get_token_error_display(&self, t: &dyn Token) -> String {
@@ -339,6 +339,8 @@ where
         self.end_error_condition(recognizer)
     }
 
+    #[cold]
+    #[inline(never)]
     fn recover_inline(
         &mut self,
         recognizer: &mut P,
@@ -368,6 +370,7 @@ where
         }
     }
 
+    #[cold]
     fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
         let recovery_state = e.get_recovery_state().unwrap_or_else(|| {
             recognizer
@@ -435,7 +438,7 @@ where
             }
             ATNSTATE_PLUS_LOOP_BACK | ATNSTATE_STAR_LOOP_BACK => {
                 self.report_unwanted_token(recognizer, state);
-                let mut expecting = recognizer.get_expected_tokens_at(state).into_owned();
+                let mut expecting = recognizer.get_expected_tokens(state).into_owned();
                 expecting.add_set(&self.get_error_recovery_set(recognizer));
                 self.consume_until(recognizer, &expecting)?;
             }

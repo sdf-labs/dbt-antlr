@@ -243,7 +243,7 @@ where
 	}
 
 	fn _s(&mut self, _invoking_state: i32) -> Result<&'arena SContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SContext<TF::Tok>, RULE_s, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 45)?;
@@ -340,7 +340,7 @@ where
 	}
 
 	fn _item(&mut self, _invoking_state: i32) -> Result<&'arena ItemContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 52)?;
 		match recog.get_interpreter().adaptive_predict(3, 52, &mut recog.base)? {
@@ -403,7 +403,7 @@ where
 	}
 
 	fn _alias(&mut self, _invoking_state: i32) -> Result<&'arena AliasContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AliasContext<TF::Tok>, RULE_alias, |_parentctx| AliasContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AliasContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AliasContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 59)?;
 		match recog.get_interpreter().adaptive_predict(4, 59, &mut recog.base)? {
@@ -466,7 +466,7 @@ where
 	}
 
 	fn _binding(&mut self, _invoking_state: i32) -> Result<&'arena BindingContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BindingContext<TF::Tok>, RULE_binding, |_parentctx| BindingContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BindingContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BindingContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 66)?;
 		match recog.get_interpreter().adaptive_predict(5, 66, &mut recog.base)? {
@@ -525,7 +525,7 @@ where
 	}
 
 	fn _target(&mut self, _invoking_state: i32) -> Result<&'arena TargetContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, TargetContext<TF::Tok>, RULE_target, |_parentctx| TargetContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| TargetContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena TargetContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
@@ -572,7 +572,7 @@ where
 	}
 
 	fn _name(&mut self, _invoking_state: i32) -> Result<&'arena NameContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, NameContext<TF::Tok>, RULE_name, |_parentctx| NameContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| NameContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NameContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
@@ -628,7 +628,7 @@ where
 	}
 
 	fn _q(&mut self, _invoking_state: i32) -> Result<&'arena QContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, QContext<TF::Tok>, RULE_q, |_parentctx| QContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| QContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena QContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
@@ -695,7 +695,7 @@ where
 
 	fn e_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena EContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self.e_rec(_p, _parentState));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, EContext<TF::Tok>, RULE_e, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena EContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 14;
 		let mut _la: i32 = -1;
@@ -729,7 +729,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
 						if !({recog.precpred(None, 6)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 86, Some("recog.precpred(None, 6)".to_owned()), None))?;
@@ -744,7 +744,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 91, Some("recog.precpred(None, 4)".to_owned()), None))?;
@@ -758,7 +758,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 94, Some("recog.precpred(None, 3)".to_owned()), None))?;
@@ -780,7 +780,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 
 						if !({recog.precpred(None, 2)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 97, Some("recog.precpred(None, 2)".to_owned()), None))?;
@@ -867,7 +867,7 @@ where
 	}
 
 	fn _atom(&mut self, _invoking_state: i32) -> Result<&'arena AtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, AtomContext<TF::Tok>, RULE_atom, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 124)?;

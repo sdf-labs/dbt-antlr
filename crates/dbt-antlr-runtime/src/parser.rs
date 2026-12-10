@@ -63,10 +63,12 @@ where
     fn get_input_stream_mut(&mut self) -> &mut dyn TokenStream<'input, 'arena, TF>;
     fn get_input_stream(&self) -> &dyn TokenStream<'input, 'arena, TF>;
     fn get_current_token(&self) -> &'arena TF::Tok;
+
     /// Returns the tokens that can occur at the start state of the current rule.
-    fn get_expected_tokens<'a>(&'a self) -> Cow<'a, IntervalSet>;
+    fn get_expected_tokens_at_rule_start<'a>(&'a self) -> Cow<'a, IntervalSet>;
+
     /// Returns the tokens that can occur at `state`.
-    fn get_expected_tokens_at<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet>;
+    fn get_expected_tokens<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet>;
 
     fn add_error_listener(
         &mut self,
@@ -421,14 +423,14 @@ where
         self.input.current_token()
     }
 
-    fn get_expected_tokens<'a>(&'a self) -> Cow<'a, IntervalSet> {
+    fn get_expected_tokens_at_rule_start<'a>(&'a self) -> Cow<'a, IntervalSet> {
         let ctx = self.ctx().unwrap();
         let state = self.interp.as_ref().unwrap().atn().rule_to_start_state[ctx.get_rule_index()]
             .get_state_number();
-        self.get_expected_tokens_at(state)
+        self.get_expected_tokens(state)
     }
 
-    fn get_expected_tokens_at<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet> {
+    fn get_expected_tokens<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet> {
         let states_stack = states_stack(self.ctx().unwrap());
         self.interp
             .as_ref()
@@ -1390,7 +1392,6 @@ where
     pub fn enter_rule(
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
-        _rule_index: usize,
     ) -> Result<(), ANTLRError> {
         debug_assert!(localctx.node_tag().is_context());
 
@@ -1443,7 +1444,6 @@ where
     pub fn enter_recursion_rule(
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
-        _rule_index: usize,
         precedence: i32,
     ) -> Result<(), ANTLRError> {
         debug_assert!(localctx.node_tag().is_context());
@@ -1464,7 +1464,6 @@ where
         &mut self,
         localctx: &'arena mut TreeNode<'input, 'arena, Node, TF::Tok>,
         state: i32,
-        _rule_index: usize,
     ) -> Result<&'arena TreeNode<'input, 'arena, Node, TF::Tok>, ANTLRError> {
         debug_assert!(self.ctx().is_some());
         debug_assert!(localctx.node_tag().is_context());

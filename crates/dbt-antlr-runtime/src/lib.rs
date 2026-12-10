@@ -1084,13 +1084,13 @@ macro_rules! impl_ctx {
 // the arm, not from the rule function.
 #[macro_export]
 macro_rules! parse_rule {
-    (catch rec $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
+    (catch rec $recog:ident = $self:expr, $parentctx:ident, $create:expr; $prec:ident; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog
                 .base
-                .enter_recursion_rule(($create)($parentctx)?, $rule, $prec)?;
+                .enter_recursion_rule(($create)($parentctx)?, $prec)?;
             #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
@@ -1111,11 +1111,11 @@ macro_rules! parse_rule {
         }
     };
 
-    (catch $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $create:expr; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
+    (catch $recog:ident = $self:expr, $parentctx:ident, $create:expr; $body:block; [$($exceptions:tt)*]; [$($finally:tt)*]) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
-            $recog.base.enter_rule(($create)($parentctx)?, $rule)?;
+            $recog.base.enter_rule(($create)($parentctx)?)?;
             #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
@@ -1136,13 +1136,13 @@ macro_rules! parse_rule {
         }
     };
 
-    (rec $recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $create:expr; $prec:ident; $body:block) => {
+    (rec $recog:ident = $self:expr, $parentctx:ident, $create:expr; $prec:ident; $body:block) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
             $recog
                 .base
-                .enter_recursion_rule(($create)($parentctx)?, $rule, $prec)?;
+                .enter_recursion_rule(($create)($parentctx)?, $prec)?;
             #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
@@ -1158,11 +1158,11 @@ macro_rules! parse_rule {
         }
     };
 
-    ($recog:ident = $self:expr, $parentctx:ident, $ctx:ty, $rule:expr, $create:expr; $body:block) => {
+    ($recog:ident = $self:expr, $parentctx:ident, $create:expr; $body:block) => {
         {
             let $recog = $self;
             let $parentctx = $recog.base.ctx();
-            $recog.base.enter_rule(($create)($parentctx)?, $rule)?;
+            $recog.base.enter_rule(($create)($parentctx)?)?;
             #[allow(clippy::redundant_closure_call)]
             let result: ::std::result::Result<(), $crate::errors::ANTLRError> = (|| {
                 $body;
@@ -1410,7 +1410,7 @@ mod parse_rule_tests {
     }
 
     struct MockBase {
-        entered: Vec<(usize, usize, Option<i32>)>,
+        entered: Vec<(usize, Option<i32>)>,
         exited: usize,
         unrolled: usize,
     }
@@ -1428,18 +1428,13 @@ mod parse_rule_tests {
             Some(MockCtx(1))
         }
 
-        fn enter_rule(&mut self, ctx: MockCtx, rule: usize) -> Result<(), ANTLRError> {
-            self.entered.push((ctx.0, rule, None));
+        fn enter_rule(&mut self, ctx: MockCtx) -> Result<(), ANTLRError> {
+            self.entered.push((ctx.0, None));
             Ok(())
         }
 
-        fn enter_recursion_rule(
-            &mut self,
-            ctx: MockCtx,
-            rule: usize,
-            prec: i32,
-        ) -> Result<(), ANTLRError> {
-            self.entered.push((ctx.0, rule, Some(prec)));
+        fn enter_recursion_rule(&mut self, ctx: MockCtx, prec: i32) -> Result<(), ANTLRError> {
+            self.entered.push((ctx.0, Some(prec)));
             Ok(())
         }
 
@@ -1486,7 +1481,7 @@ mod parse_rule_tests {
         }
 
         fn plain(&mut self, fail: bool) -> Result<usize, ANTLRError> {
-            crate::parse_rule!(recog = self, _parentctx, MockCtx, 0, |_parentctx| Ok::<_, ANTLRError>(MockCtx(2)); {
+            crate::parse_rule!(recog = self, _parentctx, |_parentctx| Ok::<_, ANTLRError>(MockCtx(2)); {
                 let _ = recog.base.ctx();
                 if fail {
                     return Err(ANTLRError::custom_error(String::from("err")));
@@ -1495,7 +1490,7 @@ mod parse_rule_tests {
         }
 
         fn rec(&mut self, _p: i32, fail: bool) -> Result<usize, ANTLRError> {
-            crate::parse_rule!(rec recog = self, _parentctx, MockCtx, 1, |_parentctx| Ok::<_, ANTLRError>(MockCtx(3)); _p; {
+            crate::parse_rule!(rec recog = self, _parentctx, |_parentctx| Ok::<_, ANTLRError>(MockCtx(3)); _p; {
                 if fail {
                     return Err(ANTLRError::custom_error(String::from("err")));
                 }
@@ -1508,7 +1503,7 @@ mod parse_rule_tests {
             finally_ran: &mut bool,
             fail: bool,
         ) -> Result<usize, ANTLRError> {
-            crate::parse_rule!(catch recog = self, _parentctx, MockCtx, 2, |_parentctx| Ok::<_, ANTLRError>(MockCtx(4)); {
+            crate::parse_rule!(catch recog = self, _parentctx, |_parentctx| Ok::<_, ANTLRError>(MockCtx(4)); {
                 if fail {
                     return Err(ANTLRError::custom_error(String::from("err")));
                 }
@@ -1521,7 +1516,7 @@ mod parse_rule_tests {
             finally_ran: &mut bool,
             fail: bool,
         ) -> Result<usize, ANTLRError> {
-            crate::parse_rule!(catch rec recog = self, _parentctx, MockCtx, 3, |_parentctx| Ok::<_, ANTLRError>(MockCtx(5)); _p; {
+            crate::parse_rule!(catch rec recog = self, _parentctx, |_parentctx| Ok::<_, ANTLRError>(MockCtx(5)); _p; {
                 if fail {
                     return Err(ANTLRError::custom_error(String::from("err")));
                 }
@@ -1530,7 +1525,7 @@ mod parse_rule_tests {
 
         fn checked(&mut self, name: String) -> Result<usize, ANTLRError> {
             crate::check_thread_stack!(self.checked(name));
-            crate::parse_rule!(recog = self, _parentctx, MockCtx, 4, |_parentctx| Ok::<_, ANTLRError>(MockCtx(name.len())); {
+            crate::parse_rule!(recog = self, _parentctx, |_parentctx| Ok::<_, ANTLRError>(MockCtx(name.len())); {
                 let _ = recog.base.ctx();
             })
         }
@@ -1556,7 +1551,7 @@ mod parse_rule_tests {
         assert!(fin2);
 
         assert_eq!(p.checked(String::from("rule")).unwrap(), 42);
-        assert_eq!(p.base.entered.last(), Some(&(4, 4, None)));
+        assert_eq!(p.base.entered.last(), Some(&(4, None)));
 
         assert_eq!(p.base.exited, 4);
         assert_eq!(p.base.unrolled, 3);

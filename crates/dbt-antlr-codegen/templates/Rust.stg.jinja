@@ -446,7 +446,7 @@ where
 {% if currentRule.recursionGuard %}
         dbt_antlr_runtime::check_thread_stack!(self._{{ currentRule.name }}(_invoking_state{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}));
 {% endif %}
-        dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}recog = self, _parentctx, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, _invoking_state{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); {
+        dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}recog = self, _parentctx, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, _invoking_state{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 {% if namedActions.init %}{{ Chunks(namedActions.init) | st_indent("\t\t") }}
 {% endif %}{% if locals %}{{ Decls(locals, parser) | st_indent("\t\t") }}
@@ -487,7 +487,7 @@ where
 {% if currentRule.recursionGuard %}
         dbt_antlr_runtime::check_thread_stack!(self.{{ currentRule.escapedName }}_rec(_p, _parentState{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}));
 {% endif %}
-        dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}rec recog = self, _parentctx, {{ currentRule.ctxType }}<TF::Tok>, RULE_{{ currentRule.name }}, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, _parentState{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); _p; {
+        dbt_antlr_runtime::parse_rule!({% if exceptions or finallyAction %}catch {% endif %}rec recog = self, _parentctx, |_parentctx| {{ currentRule.ctxType }}Ext::create(recog.get_arena(), _parentctx, _parentState{% for a in currentRule.args %}, {{ a.escapedName }}{% endfor %}); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentRule.ctxType }}<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = {{ currentRule.startState }};
 {% if namedActions.init %}{{ Chunks(namedActions.init) | st_indent("\t\t") }}
@@ -1187,7 +1187,7 @@ let tmp = {{ self() }}.input.lt(-1);
 {%- macro recRuleAltStartAction(ruleName, ctxName, label, isListLabel) -%}
 /*recRuleAltStartAction*/
 let tmp = {{ ctxName }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
-let _prevctx = {{ self() }}.push_new_recursion_context(tmp.into(), _startState, RULE_{{ ruleName }})?;
+let _prevctx = {{ self() }}.push_new_recursion_context(tmp.into(), _startState)?;
 {% if label %}{% if isListLabel %}let arena = {{ self() }}.get_arena();
 {% endif %}{{ self() }}.base.with_mut_ctx(|ctx| {
 {% if isListLabel %}ctx.as_rule_context_mut::<{{ ctxName }}Context<TF::Tok>>().unwrap().{{ label }}.push(_prevctx.as_rule_context().unwrap(), arena);
@@ -1199,7 +1199,7 @@ let _prevctx = {{ self() }}.push_new_recursion_context(tmp.into(), _startState, 
 /*recRuleLabeledAltStartAction*/
 let tmp = {{ ruleName | cap }}ContextExt::create({{ self() }}.get_arena(), _parentctx, _parentState)?;
 {{ currentAltLabel | cap }}ContextExt::copy_from(tmp);
-let _prevctx = {{ self() }}.push_new_recursion_context(tmp, _startState, RULE_{{ ruleName }})?;
+let _prevctx = {{ self() }}.push_new_recursion_context(tmp, _startState)?;
 let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentAltLabel | cap }}Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 {% if label %}{% if isListLabel %}let arena = {{ self() }}.get_arena();
 {% endif %}{{ self() }}.base.with_mut_ctx(|ctx| {

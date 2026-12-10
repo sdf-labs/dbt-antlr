@@ -269,7 +269,7 @@ where
 
 	fn _file(&mut self, _invoking_state: i32) -> Result<&'arena FileContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._file(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, FileContext<TF::Tok>, RULE_file, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| FileContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FileContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
         let mut _alt: i32;
@@ -587,7 +587,7 @@ where
 
 	fn _item(&mut self, _invoking_state: i32) -> Result<&'arena ItemContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._item(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, ItemContext<TF::Tok>, RULE_item, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 50)?;
@@ -745,7 +745,7 @@ where
 
 	fn sum_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena SumContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self.sum_rec(_p, _parentState));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, SumContext<TF::Tok>, RULE_sum, |_parentctx| SumContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| SumContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena SumContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 4;
         let mut _alt: i32;
@@ -768,7 +768,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = SumContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_sum)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 						let arena = recog.get_arena();
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<SumContext<TF::Tok>>().unwrap().operands.push(_prevctx.as_rule_context().unwrap(), arena);
@@ -790,7 +790,7 @@ where
 						{
 						/*recRuleAltStartAction*/
 						let tmp = SumContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
-						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState, RULE_sum)?;
+						let _prevctx = recog.push_new_recursion_context(tmp.into(), _startState)?;
 						let arena = recog.get_arena();
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<SumContext<TF::Tok>>().unwrap().operands.push(_prevctx.as_rule_context().unwrap(), arena);
@@ -1017,7 +1017,7 @@ where
 
 	fn power_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena PowerContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self.power_rec(_p, _parentState));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, PowerContext<TF::Tok>, RULE_power, |_parentctx| PowerContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| PowerContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena PowerContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 6;
         let mut _alt: i32;
@@ -1041,7 +1041,7 @@ where
 				/*recRuleLabeledAltStartAction*/
 				let tmp = PowerContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
 				RaiseContextExt::copy_from(tmp);
-				let _prevctx = recog.push_new_recursion_context(tmp, _startState, RULE_power)?;
+				let _prevctx = recog.push_new_recursion_context(tmp, _startState)?;
 				let _local_ctx_fn = |recog: &Self| -> &'arena RaiseContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 				let arena = recog.get_arena();
 				recog.base.with_mut_ctx(|ctx| {
@@ -1124,7 +1124,7 @@ where
 	}
 
 	fn _wilds(&mut self, _invoking_state: i32) -> Result<&'arena WildsContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, WildsContext<TF::Tok>, RULE_wilds, |_parentctx| WildsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| WildsContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena WildsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
 		recog.err_handler.sync(&mut recog.base, 90)?;

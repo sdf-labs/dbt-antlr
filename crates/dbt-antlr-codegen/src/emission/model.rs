@@ -323,16 +323,16 @@ pub struct ChoiceModel {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DescentGroupModel {
-    /// The virtual alternative the table accepts with for the group.
+    /// The virtual altnum for the group.
     pub virtual_alt: i32,
     /// The call-site states of the members' calls of the shared rule.
     pub call_sites: Vec<i32>,
     /// The number of leading tokens before the shared rule.
     pub prefix_len: usize,
-    /// The shared rule name, as `RULE_<name>` spells it.
+    /// The shared rule name
     pub rule_name: String,
-    /// The call of the shared rule: `<name>()`, or `<name>_rec(<p>)` for a
-    /// left-recursive rule.
+    /// The call expression of the shared rule: `_<name>(<neutral_state>)`, or
+    /// `<name>_rec(<p>, <neutral_state>)` for a left-recursive rule.
     pub invoke: String,
     /// The tail arms.
     pub tails: Vec<DescentTailModel>,

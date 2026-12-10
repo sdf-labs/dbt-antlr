@@ -220,7 +220,7 @@ where
 
 	fn _s(&mut self, _invoking_state: i32) -> Result<&'arena SContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self._s(_invoking_state));
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, SContext<TF::Tok>, RULE_s, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		recog.err_handler.sync(&mut recog.base, 11)?;
 		match recog.base.input.la(1) {
@@ -769,7 +769,7 @@ where
 
 	fn e_rec(&mut self, _p: i32, _parentState: i32) -> Result<&'arena EContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::check_thread_stack!(self.e_rec(_p, _parentState));
-        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, EContext<TF::Tok>, RULE_e, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
+        dbt_antlr_runtime::parse_rule!(rec recog = self, _parentctx, |_parentctx| EContextExt::create(recog.get_arena(), _parentctx, _parentState); _p; {
         let _local_ctx_fn = |recog: &Self| -> &'arena EContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let _startState = 2;
         let mut _alt: i32;
@@ -824,7 +824,7 @@ where
 						/*recRuleLabeledAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
 						MultContextExt::copy_from(tmp);
-						let _prevctx = recog.push_new_recursion_context(tmp, _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp, _startState)?;
 						let _local_ctx_fn = |recog: &Self| -> &'arena MultContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<MultContext<TF::Tok>>().unwrap().a = Some(_prevctx.as_rule_context().unwrap());
@@ -847,7 +847,7 @@ where
 						/*recRuleLabeledAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
 						AddContextExt::copy_from(tmp);
-						let _prevctx = recog.push_new_recursion_context(tmp, _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp, _startState)?;
 						let _local_ctx_fn = |recog: &Self| -> &'arena AddContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<AddContext<TF::Tok>>().unwrap().a = Some(_prevctx.as_rule_context().unwrap());
@@ -869,7 +869,7 @@ where
 						/*recRuleLabeledAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
 						IncContextExt::copy_from(tmp);
-						let _prevctx = recog.push_new_recursion_context(tmp, _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp, _startState)?;
 						let _local_ctx_fn = |recog: &Self| -> &'arena IncContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<IncContext<TF::Tok>>().unwrap().x = Some(_prevctx.as_rule_context().unwrap());
@@ -889,7 +889,7 @@ where
 						/*recRuleLabeledAltStartAction*/
 						let tmp = EContextExt::create(recog.get_arena(), _parentctx, _parentState)?;
 						DecContextExt::copy_from(tmp);
-						let _prevctx = recog.push_new_recursion_context(tmp, _startState, RULE_e)?;
+						let _prevctx = recog.push_new_recursion_context(tmp, _startState)?;
 						let _local_ctx_fn = |recog: &Self| -> &'arena DecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 						recog.base.with_mut_ctx(|ctx| {
 						ctx.as_rule_context_mut::<DecContext<TF::Tok>>().unwrap().x = Some(_prevctx.as_rule_context().unwrap());
@@ -949,7 +949,7 @@ where
 	}
 
 	fn _blk(&mut self, _invoking_state: i32) -> Result<&'arena BlkContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
-        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, BlkContext<TF::Tok>, RULE_blk, |_parentctx| BlkContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
+        dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BlkContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BlkContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{

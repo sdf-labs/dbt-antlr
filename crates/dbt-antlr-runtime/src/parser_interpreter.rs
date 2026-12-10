@@ -341,14 +341,9 @@ where
         // `&'arena mut` used below.
         self.root_context = Some(unsafe { &*(root_context as *const _) });
         if is_left_recursive {
-            self.enter_recursion_rule(
-                root_context,
-                start_rule_start_state.get_state_number(),
-                start_rule_index,
-                0,
-            )?;
+            self.enter_recursion_rule(root_context, start_rule_start_state.get_state_number(), 0)?;
         } else {
-            self.base.enter_rule(root_context, start_rule_index)?;
+            self.base.enter_rule(root_context)?;
             self.state = start_rule_start_state.get_state_number();
         }
 
@@ -399,14 +394,12 @@ where
         &mut self,
         localctx: &'arena mut InterpreterNode<'input, 'arena, TF::Tok>,
         state: i32,
-        rule_index: usize,
         precedence: i32,
     ) -> Result<(), ANTLRError> {
         let pair = (self.base.ctx(), localctx.get_invoking_state());
         self.parent_context_stack.push(pair);
         self.state = state;
-        self.base
-            .enter_recursion_rule(localctx, rule_index, precedence)
+        self.base.enter_recursion_rule(localctx, precedence)
     }
 
     fn visit_state(&mut self, p: &'static ATNState) -> Result<(), ANTLRError> {
@@ -440,7 +433,6 @@ where
                     self.base.push_new_recursion_context(
                         localctx,
                         atn.rule_to_start_state[p.get_rule_index() as usize].get_state_number(),
-                        rule_index,
                     )?;
                 }
             }
@@ -482,11 +474,10 @@ where
                     self.enter_recursion_rule(
                         newctx,
                         rule_start_state.get_state_number(),
-                        rule_index,
                         rule_transition.precedence(),
                     )?;
                 } else {
-                    self.base.enter_rule(newctx, rule_index)?;
+                    self.base.enter_rule(newctx)?;
                 }
             }
             TransitionType::Predicate => {
