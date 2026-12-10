@@ -2049,9 +2049,8 @@ mod tests {
 
         const DEPTH: usize = 100_000;
 
-        let handle = std::thread::Builder::new()
-            .stack_size(512 * 1024)
-            .spawn(|| {
+        let run = || {
+            crate::bump_pool::with_isolated_pool(|_| {
                 Arena::with(|arena| {
                     let source =
                         arena.alloc_source_info(crate::token::SourceInfo::new_stream("0123456789"));
@@ -2136,10 +2135,16 @@ mod tests {
                     }
                     assert_eq!(ParseTree::get_text(&*right_root), expected_right);
                 });
-            })
-            .expect("spawn thread");
+            });
+        };
 
-        handle
+        #[cfg(target_family = "wasm")]
+        run();
+        #[cfg(not(target_family = "wasm"))]
+        std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(run)
+            .expect("spawn thread")
             .join()
             .expect("deep get_text thread should not panic");
     }
