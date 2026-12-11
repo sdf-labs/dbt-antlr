@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -243,6 +243,46 @@ impl Drop for ScratchGuard<'_> {
     }
 }
 
+/// A scratch guard that takes the bump from its slot at the first call to
+/// [`LazyScratch::get`]. If no code calls `get`, the slot and the pool stay
+/// unchanged.
+pub(crate) struct LazyScratch<'a> {
+    slot: &'a ScratchSlot,
+    guard: ManuallyDrop<OnceCell<ScratchGuard<'a>>>,
+}
+
+impl<'a> LazyScratch<'a> {
+    #[inline]
+    pub(crate) const fn new(slot: &'a ScratchSlot) -> Self {
+        Self {
+            slot,
+            guard: ManuallyDrop::new(OnceCell::new()),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn get(&self) -> &bumpalo::Bump {
+        self.guard.get_or_init(|| self.slot.acquire())
+    }
+}
+
+// The release is out of line, so the drop of an unused scratch is one inline
+// test. The default drop glue of `OnceCell<ScratchGuard>` is an out-of-line call.
+impl Drop for LazyScratch<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        if let Some(guard) = self.guard.take() {
+            release_scratch(guard);
+        }
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn release_scratch(guard: ScratchGuard<'_>) {
+    drop(guard);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,6 +467,70 @@ mod tests {
                 {
                     let inner = slot.acquire();
                     let inner_val = inner.alloc(22u64);
+                    assert_ne!(outer_val as *const u64, inner_val as *const u64);
+                    assert_eq!(*inner_val, 22);
+                }
+                assert_eq!(*outer_val, 11);
+            }
+            assert_eq!(pool.cached_count(), 1);
+            drop(slot);
+            assert_eq!(pool.cached_count(), 2);
+        });
+    }
+
+    #[test]
+    fn lazy_scratch_leaves_slot_and_pool_unchanged_when_unused() {
+        with_isolated_pool(|pool| {
+            let spare = bumpalo::Bump::new();
+            let _ = spare.alloc(1u64);
+            return_spare(spare);
+            assert_eq!(pool.cached_count(), 1);
+
+            let empty = ScratchSlot::new();
+            drop(LazyScratch::new(&empty));
+            assert_eq!(pool.cached_count(), 1);
+            assert!(empty.0.take().is_none());
+
+            let filled = ScratchSlot::new();
+            let first_ptr = {
+                let scratch = filled.acquire();
+                scratch.alloc(2u64) as *const u64
+            };
+            assert_eq!(pool.cached_count(), 0);
+            drop(LazyScratch::new(&filled));
+            assert_eq!(pool.cached_count(), 0);
+            let scratch = filled.acquire();
+            assert_eq!(scratch.alloc(3u64) as *const u64, first_ptr);
+        });
+    }
+
+    #[test]
+    fn lazy_scratch_acquires_once_and_returns_bump_to_slot() {
+        with_isolated_pool(|pool| {
+            let slot = ScratchSlot::new();
+            let first_ptr = {
+                let scratch = LazyScratch::new(&slot);
+                assert!(std::ptr::eq(scratch.get(), scratch.get()));
+                scratch.get().alloc(1u64) as *const u64
+            };
+            assert_eq!(pool.cached_count(), 0);
+
+            let scratch = slot.acquire();
+            assert_eq!(bump_used_bytes(&scratch), 0);
+            assert_eq!(scratch.alloc(2u64) as *const u64, first_ptr);
+        });
+    }
+
+    #[test]
+    fn lazy_scratch_reentrancy_handles_nested_get_safely() {
+        with_isolated_pool(|pool| {
+            let slot = ScratchSlot::new();
+            {
+                let outer = LazyScratch::new(&slot);
+                let outer_val = outer.get().alloc(11u64);
+                {
+                    let inner = LazyScratch::new(&slot);
+                    let inner_val = inner.get().alloc(22u64);
                     assert_ne!(outer_val as *const u64, inner_val as *const u64);
                     assert_eq!(*inner_val, 22);
                 }

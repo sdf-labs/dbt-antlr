@@ -148,6 +148,7 @@ impl<'sim, CS: ConfigSet<'sim>> IATNSimulator<'sim, CS> for BaseATNSimulator<'si
         }
     }
 
+    #[inline]
     fn decision_to_dfa(&self, decision: usize) -> Option<&'sim DFA<'sim, CS>> {
         self.caches()
             .decision_to_dfa
