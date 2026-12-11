@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.17.0...dbt-antlr-codegen-v0.17.1) - 2026-12-11
+
+### Other
+
+- *(runtime)* skip the redundant bounds check in CommonToken::get_text ([#207](https://github.com/sdf-labs/dbt-antlr/pull/207))
+
 ## [0.17.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.16.0...dbt-antlr-codegen-v0.17.0) - 2026-12-10
 
 ### Other

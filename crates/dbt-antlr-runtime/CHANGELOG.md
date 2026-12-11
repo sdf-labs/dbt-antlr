@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.1](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.17.0...dbt-antlr-runtime-v0.17.1) - 2026-12-11
+
+### Fixed
+
+- *(runtime)* lower THREAD_STACK_MAX_SEGMENTS from 64 to 16 ([#202](https://github.com/sdf-labs/dbt-antlr/pull/202))
+- *(runtime)* guard ParserATNSimulator closure recursion with check_thread_stack! ([#200](https://github.com/sdf-labs/dbt-antlr/pull/200))
+- *(runtime)* make PredictionContext::from_rule_context_with_neutral iterative ([#198](https://github.com/sdf-labs/dbt-antlr/pull/198))
+- *(runtime)* make ParseTree::get_text iterative to prevent stack overflow ([#197](https://github.com/sdf-labs/dbt-antlr/pull/197))
+
+### Other
+
+- *(runtime)* skip the redundant bounds check in CommonToken::get_text ([#207](https://github.com/sdf-labs/dbt-antlr/pull/207))
+- *(runtime)* store lexer DFA edge targets as pointers ([#206](https://github.com/sdf-labs/dbt-antlr/pull/206))
+- *(runtime)* cut the per-token overhead of the adaptive lexer ([#203](https://github.com/sdf-labs/dbt-antlr/pull/203))
+
 ## [0.17.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.16.0...dbt-antlr-runtime-v0.17.0) - 2026-12-10
 
 ### Other
