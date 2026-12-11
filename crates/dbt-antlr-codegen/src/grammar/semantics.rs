@@ -697,8 +697,6 @@ fn check_options(
     }
 }
 
-/// The `G4S015` warnings of the budget options with a value that is not
-/// correct. The static parser DFA pass ignores these options.
 fn check_budget_values(options: &[super::model::OptionDecl], diagnostics: &mut Vec<Diagnostic>) {
     for option in options {
         if let Some(problem) = budget_option_problem(&option.name.value, &option.value.value) {

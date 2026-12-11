@@ -419,6 +419,10 @@ impl Token for CommonToken<'_> {
             return "";
         }
         let start = start as usize;
+        assert!(
+            input.is_char_boundary(start),
+            "token start {start} is not on a char boundary"
+        );
         let end = (stop + 1) as usize;
         let end = if end < input_len {
             if input.is_char_boundary(end) {
@@ -429,8 +433,11 @@ impl Token for CommonToken<'_> {
         } else {
             input_len
         };
-        &input[start..end]
+        // SAFETY: `start` and `end` are on char boundaries, and
+        // `start < end <= input_len`.
+        unsafe { input.get_unchecked(start..end) }
     }
+
     #[inline(always)]
     fn get_token_index(&self) -> isize {
         self.token_index as isize
@@ -627,6 +634,18 @@ mod tests {
                 (2, 6)
             );
             assert_eq!(conjured.to_string(), "[@-1,-1:-1='<missing ';'>',<4>,2:6]");
+        });
+    }
+
+    #[test]
+    #[should_panic(expected = "token start 12 is not on a char boundary")]
+    fn test_common_token_get_text_panics_on_non_boundary_start() {
+        let input_text = "alpha\nbeta は!\ngamma";
+        Arena::with(|arena| {
+            let mut stream = InputStream::new(input_text);
+            let factory = CommonTokenFactory::new(arena);
+            let token = factory.create(Some(&mut stream), 1, None, 0, 12, 13);
+            token.get_text();
         });
     }
 }
