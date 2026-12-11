@@ -120,6 +120,7 @@ impl<'sim> IATNSimulator<'sim, LexerATNConfigSet<'sim>> for LexerATNSimulator<'s
         self.base.atn()
     }
 
+    #[inline]
     fn decision_to_dfa(&self, decision: usize) -> Option<&'sim DFA<'sim, LexerATNConfigSet<'sim>>> {
         self.base.decision_to_dfa(decision)
     }
@@ -163,7 +164,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.static_modes = tables.mode_slice();
     }
 
-    #[inline(never)]
+    #[inline(always)]
     fn match_token_atn_entry<'input, 'arena, Input, TF>(
         &self,
         mode: usize,
@@ -182,6 +183,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.match_token_atn(lexer, &scratch).map(|t| t as isize)
     }
 
+    #[inline(always)]
     fn match_token_atn<'scratch, 'input, 'arena, Input, TF>(
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
@@ -192,14 +194,38 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
+        let (dfa, s0) = self.start_dfa_state(lexer, scratch)?;
+        self.exec_atn(s0, lexer, dfa, scratch)
+    }
+
+    /// Returns the DFA of the current mode and its start state. If the DFA
+    /// has no `s0`, this function computes the start state.
+    #[inline(always)]
+    fn start_dfa_state<'scratch, 'input, 'arena, Input, TF>(
+        &self,
+        lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
+        scratch: &'scratch LazyScratch<'_>,
+    ) -> Result<
+        (
+            &'sim DFA<'sim, LexerATNConfigSet<'sim>>,
+            &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
+        ),
+        ANTLRError,
+    >
+    where
+        'input: 'arena,
+        Input: CharStream<'input>,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
         let dfa = self
             .decision_to_dfa(self.mode.get())
             .ok_or_else(|| ANTLRError::illegal_state("invalid mode".into()))?;
 
-        match dfa.s0() {
-            None => self.match_atn(lexer, dfa, scratch),
-            Some(s0) => self.exec_atn(s0, lexer, dfa, scratch),
-        }
+        let s0 = match dfa.s0() {
+            Some(s0) => s0,
+            None => self.add_start_state(lexer, dfa, scratch)?,
+        };
+        Ok((dfa, s0))
     }
 
     #[inline(never)]
@@ -847,7 +873,10 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.restart_count.set(self.restart_count.get() + 1);
         lexer.input().seek(self.start_index.get());
         self.prev_accept.set(None);
-        self.match_token_atn(lexer, scratch)
+        let (dfa, s0) = self.start_dfa_state(lexer, scratch)?;
+        self.capture_sim_state(lexer.input(), s0);
+        let symbol = lexer.input().la(1);
+        self.exec_atn_loop_cold(s0, symbol, lexer, dfa, scratch)
     }
 
     fn match_token_from_continuation<'scratch, 'input, 'arena, Input, TF>(
@@ -959,16 +988,19 @@ impl<'sim> LexerATNSimulator<'sim> {
             return self.fail_or_accept(escape_symbol, lexer);
         }
         let symbol = lexer.input().la(1);
-        self.exec_atn_loop(to, symbol, lexer, dfa, scratch)
+        self.exec_atn_loop_cold(to, symbol, lexer, dfa, scratch)
     }
 
+    /// Computes the start state of the current mode, and adds it to the DFA.
+    /// If the start state has no semantic context, the DFA also keeps it as
+    /// `s0`.
     #[cold]
-    fn match_atn<'scratch, 'input, 'arena, Input, TF>(
+    fn add_start_state<'scratch, 'input, 'arena, Input, TF>(
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
         dfa: &'sim DFA<LexerATNConfigSet<'sim>>,
         scratch: &'scratch LazyScratch<'_>,
-    ) -> Result<i32, ANTLRError>
+    ) -> Result<&'sim DFAState<'sim, LexerATNConfigSet<'sim>>, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -989,9 +1021,10 @@ impl<'sim> LexerATNSimulator<'sim> {
             dfa.set_s0(next_state);
         }
 
-        self.exec_atn(next_state, lexer, dfa, scratch)
+        Ok(next_state)
     }
 
+    #[inline(always)]
     fn exec_atn<'scratch, 'input, 'arena, Input, TF>(
         &self,
         ds0: &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
@@ -1010,9 +1043,30 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.exec_atn_loop(ds0, symbol, lexer, dfa, scratch)
     }
 
+    /// The one out-of-line copy of `exec_atn_loop`, for the cold callers.
+    /// Without it, each cold caller gets an inline copy of the loop.
+    #[cold]
+    #[inline(never)]
+    fn exec_atn_loop_cold<'scratch, 'input, 'arena, Input, TF>(
+        &self,
+        s: &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
+        symbol: i32,
+        lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
+        dfa: &'sim DFA<'sim, LexerATNConfigSet<'sim>>,
+        scratch: &'scratch LazyScratch<'_>,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        Input: CharStream<'input>,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        self.exec_atn_loop(s, symbol, lexer, dfa, scratch)
+    }
+
     /// The inner loop of `exec_atn`: from state `s` with `symbol` the
     /// (unconsumed) lookahead. Also the tail of the continuation resume
     /// path, which has already consumed the escape symbol.
+    #[inline(always)]
     fn exec_atn_loop<'scratch, 'input, 'arena, Input, TF>(
         &self,
         mut s: &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
