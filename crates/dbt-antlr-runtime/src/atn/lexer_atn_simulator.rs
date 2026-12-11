@@ -55,6 +55,7 @@ pub(crate) enum FastMatch {
     Emit { ttype: i32, accept_index: isize },
     Slow(Result<i32, ANTLRError>),
 }
+
 /// Simple DFA implementation enough for lexer.
 #[derive(Debug)]
 pub struct LexerATNSimulator<'sim> {
@@ -204,7 +205,7 @@ impl<'sim> LexerATNSimulator<'sim> {
 
         let s0 = match dfa.s0() {
             Some(s0) => s0,
-            None => self.add_start_state(lexer, dfa, scratch)?,
+            None => self.add_start_state(lexer, dfa, scratch.get())?,
         };
         Ok((dfa, s0))
     }
@@ -883,7 +884,8 @@ impl<'sim> LexerATNSimulator<'sim> {
         // Rebuild the singleton context chains bottom-up: local id 0 is the
         // empty context, entry i has local id i + 1 with parents that refer
         // to smaller ids.
-        let mut contexts = Vec::with_capacity(continuation.ctxs().len() + 1);
+        let mut contexts =
+            bumpalo::collections::Vec::with_capacity_in(continuation.ctxs().len() + 1, bump);
         contexts.push(PredictionContextRef::new_empty());
         for ctx in continuation.ctxs() {
             let ctx = PredictionContext::new_singleton(
@@ -992,7 +994,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
         dfa: &'sim DFA<LexerATNConfigSet<'sim>>,
-        scratch: &'scratch LazyScratch<'_>,
+        scratch: &'scratch bumpalo::Bump,
     ) -> Result<&'sim DFAState<'sim, LexerATNConfigSet<'sim>>, ANTLRError>
     where
         'input: 'arena,
@@ -1005,7 +1007,7 @@ impl<'sim> LexerATNSimulator<'sim> {
             .get(self.mode.get())
             .ok_or_else(|| ANTLRError::illegal_state("invalid mode".into()))?;
 
-        let mut s0_closure = self.compute_start_state(start_state.as_ref(), lexer, scratch.get());
+        let mut s0_closure = self.compute_start_state(start_state.as_ref(), lexer, scratch);
         let _supress_edge = s0_closure.has_semantic_context();
         s0_closure.set_has_semantic_context(false);
 
