@@ -948,8 +948,8 @@ fn eof_chain_accepts_match_lazy() {
     // The builder computes EOF edges with the lazy `treat_eofas_epsilon`
     // closure semantics: the closure follows the rest of an EOF epsilon
     // chain as epsilon, so every EOF-edge target is an accept state. The
-    // walk breaks at the first EOF accept (like the lazy simulator's
-    // `capture_sim_state && symbol == EOF` break).
+    // walk breaks at the first EOF accept, like `exec_atn_loop` on an EOF
+    // accept state.
     assert_eq!(
         restarts, 0,
         "every EOF-edge target accepts; the walk breaks at the first EOF accept"

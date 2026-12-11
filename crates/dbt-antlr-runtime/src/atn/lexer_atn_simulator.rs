@@ -180,8 +180,6 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.exec_atn(s0, lexer, dfa, scratch)
     }
 
-    /// Returns the DFA of the current mode and its start state. If the DFA
-    /// has no `s0`, this function computes the start state.
     #[inline(always)]
     fn start_dfa_state<'scratch, 'input, 'arena, Input, TF>(
         &self,
@@ -986,9 +984,6 @@ impl<'sim> LexerATNSimulator<'sim> {
         self.exec_atn_loop_cold(to, symbol, initial_accept, lexer, dfa, scratch)
     }
 
-    /// Computes the start state of the current mode, and adds it to the DFA.
-    /// If the start state has no semantic context, the DFA also keeps it as
-    /// `s0`.
     #[cold]
     fn add_start_state<'scratch, 'input, 'arena, Input, TF>(
         &self,
