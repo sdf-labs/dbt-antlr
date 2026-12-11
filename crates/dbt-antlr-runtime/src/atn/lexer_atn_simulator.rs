@@ -1080,6 +1080,9 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
+        // The walk keeps the last accept in locals. It does not write
+        // `prev_accept` for each accept state.
+        let mut last_accept = None;
         loop {
             let target = if let Some(target) = dfa.get_edge(s, (symbol - MIN_DFA_EDGE) as usize) {
                 target
@@ -1090,23 +1093,33 @@ impl<'sim> LexerATNSimulator<'sim> {
             if target.is_error_state() {
                 break;
             }
-            //            println!(" --- target computed {:?}", self.get_dfa().states.read().unwrap()[target].configs.configs.iter().map(|it|it.get_state()).collect::<Vec<_>>());
 
             if symbol != EOF {
                 self.consume(lexer.input());
             }
 
-            if self.capture_sim_state(lexer.input(), target) && symbol == EOF {
-                break;
+            if target.is_accept_state() {
+                last_accept = Some((lexer.input().index(), target));
+                if symbol == EOF {
+                    break;
+                }
             }
 
             symbol = lexer.input().la(1);
 
             s = target;
         }
-        // let _last = self.get_dfa().states.read().get(s).unwrap();
 
-        self.fail_or_accept(symbol, lexer)
+        // `prev_accept` can hold an accept from before the walk: the start
+        // state, the accept of a static escape, or the resumed continuation
+        // state. An accept in the walk is always later, so it wins. If it
+        // wins, `prev_accept` keeps a stale value. This is safe, because each
+        // token match sets `prev_accept` before it reads it.
+        let accept = match last_accept {
+            Some((index, state)) => Some(ResolvedAccept::lazy(index, state)),
+            None => self.prev_accept.take(),
+        };
+        self.accept_or_fail(accept, symbol, lexer)
     }
 
     #[cold]
@@ -1191,8 +1204,23 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
+        self.accept_or_fail(self.prev_accept.take(), _t, lexer)
+    }
+
+    #[inline(always)]
+    fn accept_or_fail<'input, 'arena, Input, TF>(
+        &self,
+        accept: Option<ResolvedAccept<'sim>>,
+        _t: i32,
+        lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        Input: CharStream<'input>,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
         let start_index = self.start_index.get();
-        if let Some(accept) = self.prev_accept.take() {
+        if let Some(accept) = accept {
             lexer.input().seek(accept.index);
 
             match accept.executor {
@@ -1273,11 +1301,8 @@ impl<'sim> LexerATNSimulator<'sim> {
             // Resolve the DFAState into a ResolvedAccept here, so the
             // accept slot has one form for lazy states and for the table
             // accepts the static walker carries.
-            self.prev_accept.set(Some(ResolvedAccept {
-                index: input.index(),
-                prediction: dfa_state.prediction(),
-                executor: dfa_state.lexer_action_executor().map(AcceptExecutor::Lazy),
-            }));
+            self.prev_accept
+                .set(Some(ResolvedAccept::lazy(input.index(), dfa_state)));
             return true;
         }
         false
@@ -1330,14 +1355,26 @@ impl<'sim> LexerATNSimulator<'sim> {
 }
 
 /// The best accept seen so far in a token match, with the action source
-/// resolved. The lazy path resolves a DFAState into this form at capture
-/// time; the table walker carries it directly, so table accepts and lazy
-/// accepts share `fail_or_accept`.
+/// resolved. The lazy path resolves a DFAState into this form when it
+/// captures the state, or at the end of the DFA walk. On a static escape,
+/// `static_escape` converts the table accept into this form, so escaped
+/// table accepts and lazy accepts share `accept_or_fail`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ResolvedAccept<'sim> {
     index: isize,
     prediction: i32,
     executor: Option<AcceptExecutor<'sim>>,
+}
+
+impl<'sim> ResolvedAccept<'sim> {
+    #[inline(always)]
+    fn lazy(index: isize, state: &'sim DFAState<'sim, LexerATNConfigSet<'sim>>) -> Self {
+        ResolvedAccept {
+            index,
+            prediction: state.prediction(),
+            executor: state.lexer_action_executor().map(AcceptExecutor::Lazy),
+        }
+    }
 }
 
 /// The lexer actions of a resolved accept.
