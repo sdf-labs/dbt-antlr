@@ -9,6 +9,7 @@ use crate::atn::lexer_action_executor::LexerActionExecutor;
 use crate::atn::prediction_context::PredictionContextRef;
 use crate::atn::prediction_context::{PredictionContext, PredictionContextCache};
 use crate::atn::ATN;
+use crate::bump_pool::LazyScratch;
 use crate::char_stream::CharStream;
 use crate::dfa::static_lexer_dfa::{
     Accel, ContinuationView, StaticLexerDFA, StaticLexerTables, ACCEPT_BIT, ASCII_ROW,
@@ -174,7 +175,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        let scratch = self.base.scratch.acquire();
+        let scratch = LazyScratch::new(&self.base.scratch);
         self.mode.set(mode);
         self.start_index.set(start_index);
         self.prev_accept.set(None);
@@ -184,7 +185,7 @@ impl<'sim> LexerATNSimulator<'sim> {
     fn match_token_atn<'scratch, 'input, 'arena, Input, TF>(
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -796,7 +797,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        let scratch = self.base.scratch.acquire();
+        let scratch = LazyScratch::new(&self.base.scratch);
         self.escape_count.set(self.escape_count.get() + 1);
         self.mode.set(mode);
         self.start_index.set(start_index);
@@ -836,7 +837,7 @@ impl<'sim> LexerATNSimulator<'sim> {
     fn restart_token_lazy<'scratch, 'input, 'arena, Input, TF>(
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -854,7 +855,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         continuation: ContinuationView<'_>,
         escape_symbol: i32,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -863,6 +864,7 @@ impl<'sim> LexerATNSimulator<'sim> {
     {
         let atn = self.atn();
         let start_index = self.start_index.get();
+        let bump = scratch.get();
         // Rebuild the singleton context chains bottom-up: local id 0 is the
         // empty context, entry i has local id i + 1 with parents that refer
         // to smaller ids.
@@ -873,7 +875,7 @@ impl<'sim> LexerATNSimulator<'sim> {
                 Some(contexts[ctx.parent as usize]),
                 atn.make_state_ref(ctx.return_state),
             );
-            contexts.push(PredictionContextRef::from(scratch.alloc(ctx)));
+            contexts.push(PredictionContextRef::from(bump.alloc(ctx)));
         }
 
         let configs: Vec<LexerATNConfig> = continuation
@@ -890,15 +892,15 @@ impl<'sim> LexerATNSimulator<'sim> {
                 for &action_index in continuation.config_actions(c) {
                     let action: crate::atn::lexer_action::LexerAction =
                         atn.lexer_actions[action_index as usize];
-                    executor = Some(&*scratch.alloc(LexerActionExecutor::new_copy_append(
-                        scratch, executor, action,
-                    )));
+                    executor = Some(
+                        &*bump.alloc(LexerActionExecutor::new_copy_append(bump, executor, action)),
+                    );
                 }
                 config.with_lexer_executor(executor)
             })
             .collect();
 
-        let mut reach = MutableLexerATNConfigSet::new(scratch);
+        let mut reach = MutableLexerATNConfigSet::new(bump);
         match continuation.kind() {
             CONTINUATION_MOVED_CONFIGS => {
                 // The configs are post-move, pre-closure: replay the
@@ -914,7 +916,7 @@ impl<'sim> LexerATNSimulator<'sim> {
                         true,
                         escape_symbol == EOF,
                         &mut env,
-                        scratch,
+                        bump,
                     );
                 }
             }
@@ -931,7 +933,7 @@ impl<'sim> LexerATNSimulator<'sim> {
                     escape_symbol,
                     &mut env,
                     None,
-                    scratch,
+                    bump,
                 );
             }
             _ => unreachable!("continuation kinds are validated at load"),
@@ -965,7 +967,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         &self,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
         dfa: &'sim DFA<LexerATNConfigSet<'sim>>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -978,7 +980,7 @@ impl<'sim> LexerATNSimulator<'sim> {
             .get(self.mode.get())
             .ok_or_else(|| ANTLRError::illegal_state("invalid mode".into()))?;
 
-        let mut s0_closure = self.compute_start_state(start_state.as_ref(), lexer, scratch);
+        let mut s0_closure = self.compute_start_state(start_state.as_ref(), lexer, scratch.get());
         let _supress_edge = s0_closure.has_semantic_context();
         s0_closure.set_has_semantic_context(false);
 
@@ -995,7 +997,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         ds0: &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
         dfa: &'sim DFA<LexerATNConfigSet<'sim>>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -1017,7 +1019,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         mut symbol: i32,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
         dfa: &'sim DFA<'sim, LexerATNConfigSet<'sim>>,
-        scratch: &'scratch bumpalo::Bump,
+        scratch: &'scratch LazyScratch<'_>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -1028,7 +1030,7 @@ impl<'sim> LexerATNSimulator<'sim> {
             let target = if let Some(target) = dfa.get_edge(s, (symbol - MIN_DFA_EDGE) as usize) {
                 target
             } else {
-                self.compute_target_state(dfa, s, symbol, lexer, scratch)?
+                self.compute_target_state(dfa, s, symbol, lexer, scratch.get())?
             };
 
             if target.is_error_state() {
