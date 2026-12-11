@@ -33,6 +33,7 @@ pub use dfa_serializer::DFASerializer;
 pub use dfa_state::DFAState;
 pub use dfa_state::PredPrediction;
 pub use dfa_state::ProposedDFAState;
+pub(crate) use dfa_state::{ERROR_DFA_STATE_REF, ERROR_LEXER_DFA_STATE_REF};
 use hashbrown::{Equivalent, HashSet};
 
 pub type LexerDFA<'sim> = DFA<'sim, LexerATNConfigSet<'sim>>;
@@ -169,6 +170,21 @@ where
         from_state.edges.set(symbol, to_state);
     }
 
+    #[inline]
+    pub fn get_edge(
+        &self,
+        from_state: &'sim DFAState<'sim, CS>,
+        symbol: usize,
+    ) -> Option<&'sim DFAState<'sim, CS>> {
+        let slot = from_state.edges.get(symbol)?;
+        unsafe { slot.resolve(self) }
+    }
+
+    #[inline]
+    pub fn get_error_state(&self) -> &'sim DFAState<'sim, CS> {
+        CS::error_state()
+    }
+
     pub fn is_precedence_dfa(&self) -> bool {
         self.precedence_state.is_some()
     }
@@ -194,15 +210,17 @@ where
             .flat_map(|state| {
                 state
                     .edges
+                    .slots_if_init()
+                    .iter()
                     .enumerate()
-                    .into_iter()
-                    .map(move |(symbol, target)| (state, symbol, target))
-            })
-            .map(|(state, symbol, target)| {
-                let target = unsafe {
-                    (*DFAStateId::new(target).deref_unchecked(self.chunks)).assume_init_ref()
-                };
-                (state, symbol, target)
+                    .filter_map(move |(symbol, slot)| {
+                        let target = unsafe { slot.resolve(self)? };
+                        if target.is_error_state() {
+                            None
+                        } else {
+                            Some((state, symbol, target))
+                        }
+                    })
             })
             .collect()
     }
@@ -438,34 +456,6 @@ impl<'sim> DFA<'sim, ATNConfigSet<'sim>> {
         );
     }
 
-    #[inline]
-    pub fn get_edge(
-        &self,
-        from_state: &'sim ParserDFAState<'sim>,
-        symbol: usize,
-    ) -> Option<&'sim ParserDFAState<'sim>> {
-        if from_state.is_error_state() {
-            return None;
-        }
-        let target = from_state.edges.get(symbol)?;
-        if target == -1 {
-            return Some(self.get_error_state());
-        }
-        let target =
-            unsafe { (*DFAStateId::new(target).deref_unchecked(self.chunks)).assume_init_ref() };
-        Some(target)
-    }
-
-    #[inline]
-    pub fn get_error_state(&self) -> &'sim DFAState<'sim, ATNConfigSet<'sim>> {
-        unsafe {
-            std::mem::transmute::<
-                &DFAState<'static, ATNConfigSet<'_>>,
-                &'sim DFAState<'sim, ATNConfigSet<'sim>>,
-            >(&*dfa_state::ERROR_DFA_STATE_REF)
-        }
-    }
-
     pub fn get_state(&self, state_number: i32) -> Option<&'sim ParserDFAState<'sim>> {
         if state_number == -1 {
             return Some(self.get_error_state());
@@ -521,36 +511,6 @@ impl<'sim> DFA<'sim, ATNConfigSet<'sim>> {
 
 /// Slot value of a continuation that was not materialized yet.
 const UNMATERIALIZED_CONTINUATION: i32 = i32::MIN;
-
-impl<'sim> DFA<'sim, LexerATNConfigSet<'sim>> {
-    #[inline]
-    pub fn get_edge(
-        &self,
-        from_state: &'sim LexerDFAState<'sim>,
-        symbol: usize,
-    ) -> Option<&'sim LexerDFAState<'sim>> {
-        if from_state.is_error_state() {
-            return None;
-        }
-        let target = from_state.edges.get(symbol)?;
-        if target == -1 {
-            return Some(self.get_error_state());
-        }
-        let target =
-            unsafe { (*DFAStateId::new(target).deref_unchecked(self.chunks)).assume_init_ref() };
-        Some(target)
-    }
-
-    #[inline]
-    pub fn get_error_state(&self) -> &'sim DFAState<'sim, LexerATNConfigSet<'sim>> {
-        unsafe {
-            std::mem::transmute::<
-                &DFAState<'static, LexerATNConfigSet<'_>>,
-                &'sim DFAState<'sim, LexerATNConfigSet<'sim>>,
-            >(&*dfa_state::ERROR_LEXER_DFA_STATE_REF)
-        }
-    }
-}
 
 fn is_precedence_atn_state(atn_start_state: ATNStateRef) -> bool {
     matches!(
@@ -1046,14 +1006,92 @@ mod dfa_state_id_tests {
     }
 }
 
-type EdgeRepr = AtomicI32;
+pub trait EdgeSlot: Debug + Send + Sync {
+    fn empty() -> Self;
+
+    fn store_target<'sim, CS>(&self, target: &'sim DFAState<'sim, CS>)
+    where
+        CS: ConfigSet<'sim> + 'sim;
+
+    /// # Safety
+    ///
+    /// The slot must be empty or hold a target that `store_target` stored with
+    /// the `'sim` and `CS` of `dfa`. That target must be a state in `dfa` or
+    /// `dfa.get_error_state()`.
+    unsafe fn resolve<'sim, CS>(&self, dfa: &DFA<'sim, CS>) -> Option<&'sim DFAState<'sim, CS>>
+    where
+        CS: ConfigSet<'sim> + 'sim;
+}
+
+impl EdgeSlot for AtomicI32 {
+    #[inline(always)]
+    fn empty() -> Self {
+        AtomicI32::new(i32::MIN)
+    }
+
+    #[inline(always)]
+    fn store_target<'sim, CS>(&self, target: &'sim DFAState<'sim, CS>)
+    where
+        CS: ConfigSet<'sim> + 'sim,
+    {
+        self.store(target.state_number(), Ordering::Release);
+    }
+
+    #[inline(always)]
+    unsafe fn resolve<'sim, CS>(&self, dfa: &DFA<'sim, CS>) -> Option<&'sim DFAState<'sim, CS>>
+    where
+        CS: ConfigSet<'sim> + 'sim,
+    {
+        let target = self.load(Ordering::Acquire);
+        if target == i32::MIN {
+            return None;
+        }
+        if target == -1 {
+            return Some(dfa.get_error_state());
+        }
+        let target =
+            unsafe { (*DFAStateId::new(target).deref_unchecked(dfa.chunks)).assume_init_ref() };
+        Some(target)
+    }
+}
+
+impl EdgeSlot for AtomicPtr<()> {
+    #[inline(always)]
+    fn empty() -> Self {
+        AtomicPtr::new(std::ptr::null_mut())
+    }
+
+    #[inline(always)]
+    fn store_target<'sim, CS>(&self, target: &'sim DFAState<'sim, CS>)
+    where
+        CS: ConfigSet<'sim> + 'sim,
+    {
+        self.store(
+            target as *const DFAState<'sim, CS> as *mut (),
+            Ordering::Release,
+        );
+    }
+
+    #[inline(always)]
+    unsafe fn resolve<'sim, CS>(&self, _dfa: &DFA<'sim, CS>) -> Option<&'sim DFAState<'sim, CS>>
+    where
+        CS: ConfigSet<'sim> + 'sim,
+    {
+        let ptr = self.load(Ordering::Acquire);
+        if ptr.is_null() {
+            None
+        } else {
+            Some(unsafe { &*(ptr as *const DFAState<'sim, CS>) })
+        }
+    }
+}
 
 #[derive(Debug)]
 struct EdgeSet<'sim, CS>
 where
     CS: ConfigSet<'sim> + 'sim,
 {
-    edges: OnceLock<Box<[EdgeRepr]>>,
+    edges: OnceLock<Box<[CS::EdgeSlot]>>,
     store: *const EdgeSetStore<'sim, CS>,
 }
 
@@ -1077,7 +1115,7 @@ where
     }
 
     #[inline(always)]
-    fn as_ref(&self) -> &[EdgeRepr] {
+    fn as_ref(&self) -> &[CS::EdgeSlot] {
         self.edges.get_or_init(|| {
             assert!(
                 !self.store.is_null(),
@@ -1087,51 +1125,21 @@ where
         })
     }
 
-    #[inline]
-    fn get(&self, index: usize) -> Option<i32> {
-        self.as_ref().get(index).and_then(|n| {
-            let value = n.load(Ordering::Acquire);
-            if value == i32::MIN {
-                None
-            } else {
-                Some(value)
-            }
-        })
+    #[inline(always)]
+    fn get(&self, index: usize) -> Option<&CS::EdgeSlot> {
+        self.edges.get()?.get(index)
     }
 
     fn set(&self, index: usize, target: &'sim DFAState<'sim, CS>) {
         if let Some(slot) = self.as_ref().get(index) {
-            slot.store(target.state_number(), Ordering::Release);
+            slot.store_target(target);
         } else {
             panic!("Invalid token index for edge set");
         }
     }
 
-    fn enumerate(&self) -> Vec<(usize, i32)> {
-        self.as_ref()
-            .iter()
-            .enumerate()
-            .filter_map(|(index, n)| {
-                let value = n.load(Ordering::Acquire);
-                if value == i32::MIN {
-                    None
-                } else {
-                    Some((index, value))
-                }
-            })
-            .filter(|(_, state_number)| *state_number != -1)
-            .collect()
-    }
-}
-
-impl<'sim, CS> Deref for EdgeSet<'sim, CS>
-where
-    CS: ConfigSet<'sim> + 'sim,
-{
-    type Target = [EdgeRepr];
-
-    fn deref(&self) -> &Self::Target {
-        self.as_ref()
+    fn slots_if_init(&self) -> &[CS::EdgeSlot] {
+        self.edges.get().map_or(&[], |edges| edges)
     }
 }
 
@@ -1165,13 +1173,13 @@ where
         EdgeSet::new(self)
     }
 
-    fn alloc_edge_set(&self) -> Box<[EdgeRepr]> {
+    fn alloc_edge_set(&self) -> Box<[CS::EdgeSlot]> {
         let mut edge_set = Box::new_uninit_slice(self.set_size);
         edge_set.iter_mut().for_each(|slot| {
-            slot.write(AtomicI32::new(i32::MIN));
+            slot.write(CS::EdgeSlot::empty());
         });
         self.allocated_bytes
-            .fetch_add(size_of::<EdgeRepr>() * self.set_size, Ordering::Relaxed);
+            .fetch_add(size_of::<CS::EdgeSlot>() * self.set_size, Ordering::Relaxed);
         unsafe { edge_set.assume_init() }
     }
 
@@ -1186,7 +1194,244 @@ where
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EdgeSetStore")
-            .field("store", &"Vec<RwLock<FxHashMap<i32, &'sim DFAState>>>")
+            .field("set_size", &self.set_size)
+            .field(
+                "allocated_bytes",
+                &self.allocated_bytes.load(Ordering::Relaxed),
+            )
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod edge_slot_tests {
+    use std::sync::LazyLock;
+
+    use super::*;
+    use crate::atn::atn_config::{ATNConfig, LexerATNConfig};
+    use crate::atn::atn_config_set::{MutableATNConfigSet, MutableLexerATNConfigSet};
+    use crate::atn::atn_state::{ATNState, BaseATNState, BasicState};
+    use crate::atn::atn_type::ATNType;
+    use crate::atn::lexer_atn_simulator::LEXER_DFA_EDGE_SET_SIZE;
+    use crate::atn::prediction_context::{PredictionContextCache, PredictionContextRef};
+
+    fn build_test_atn(grammar_type: ATNType, max_token_type: i32, num_states: usize) -> ATN {
+        let mut atn = ATN::new(grammar_type, max_token_type);
+        atn.alloc_states(num_states);
+        for i in 0..num_states {
+            let state: ATNState =
+                BasicState::create(BaseATNState::new(i as i32, 0, ATNStateType::Basic as i32));
+            atn.add_state(state);
+        }
+        atn
+    }
+
+    fn add_parser_state<'sim>(
+        dfa: &ParserDFA<'sim>,
+        cache: &'sim PredictionContextCache<'sim>,
+        atn_state: ATNStateRef,
+        alt: i32,
+    ) -> &'sim ParserDFAState<'sim> {
+        let scratch = bumpalo::Bump::new();
+        let mut configs = MutableATNConfigSet::new(&scratch, false);
+        configs.add(ATNConfig::new(
+            atn_state,
+            alt,
+            Some(PredictionContextRef::new_empty()),
+        ));
+        let proposed = ProposedDFAState::new(configs);
+        let mut store = dfa.states.lock().unwrap();
+        let state = proposed.finalize(cache, &store, dfa.edge_store().make_edge_set());
+        store.add(state)
+    }
+
+    fn add_lexer_state<'sim>(
+        dfa: &LexerDFA<'sim>,
+        cache: &'sim PredictionContextCache<'sim>,
+        atn_state: ATNStateRef,
+        alt: i32,
+    ) -> &'sim LexerDFAState<'sim> {
+        let scratch = bumpalo::Bump::new();
+        let mut configs = MutableLexerATNConfigSet::new(&scratch);
+        configs.add(LexerATNConfig::new(
+            atn_state,
+            alt,
+            PredictionContextRef::new_empty(),
+        ));
+        let proposed = ProposedDFAState::new(configs);
+        let mut store = dfa.states.lock().unwrap();
+        let state = proposed.finalize(cache, &store, dfa.edge_store().make_edge_set());
+        store.add(state)
+    }
+
+    #[test]
+    fn edge_set_and_edge_slot_sizes() {
+        assert_eq!(
+            size_of::<EdgeSet<'_, ATNConfigSet<'_>>>(),
+            size_of::<EdgeSet<'_, LexerATNConfigSet<'_>>>()
+        );
+        assert_eq!(
+            size_of::<<ATNConfigSet<'_> as ConfigSet<'_>>::EdgeSlot>(),
+            size_of::<AtomicI32>()
+        );
+        assert_eq!(
+            size_of::<<LexerATNConfigSet<'_> as ConfigSet<'_>>::EdgeSlot>(),
+            size_of::<AtomicPtr<()>>()
+        );
+    }
+
+    #[test]
+    fn atomic_ptr_edge_slot_roundtrip() {
+        static ATN_INSTANCE: LazyLock<ATN> =
+            LazyLock::new(|| build_test_atn(ATNType::Lexer, 10, 1));
+        let atn: &'static ATN = &ATN_INSTANCE;
+        let edge_store = Arc::new(EdgeSetStore::<LexerATNConfigSet<'_>>::new(atn));
+        let state = Box::new(DFAState::new(
+            0,
+            LexerATNConfigSet::new_empty(),
+            EdgeSet::new(&edge_store),
+            &[],
+        ));
+        let dfa = LexerDFA::new(atn.make_state_ref(0), 0, Arc::clone(&edge_store));
+
+        let slot = <AtomicPtr<()> as EdgeSlot>::empty();
+        assert!(unsafe { slot.resolve(&dfa) }.is_none());
+
+        let err = dfa.get_error_state();
+        slot.store_target(err);
+        let resolved_err = unsafe { slot.resolve(&dfa) }.unwrap();
+        assert!(std::ptr::eq(resolved_err, err));
+        assert!(resolved_err.is_error_state());
+
+        let state_ref: &LexerDFAState<'_> = &state;
+        slot.store_target(state_ref);
+        let resolved = unsafe { slot.resolve(&dfa) }.unwrap();
+        assert!(std::ptr::eq(resolved, state_ref));
+        assert_eq!(resolved.state_number(), 0);
+
+        dfa.set_edge(state_ref, b'a' as usize, state_ref);
+        dfa.set_edge(state_ref, b'b' as usize, err);
+        assert!(std::ptr::eq(
+            dfa.get_edge(state_ref, b'a' as usize).unwrap(),
+            state_ref
+        ));
+        assert!(std::ptr::eq(
+            dfa.get_edge(state_ref, b'b' as usize).unwrap(),
+            err
+        ));
+    }
+
+    #[test]
+    fn parser_dfa_edges_use_state_numbers() {
+        static ATN_INSTANCE: LazyLock<ATN> =
+            LazyLock::new(|| build_test_atn(ATNType::Parser, 10, 40));
+        let atn: &'static ATN = &ATN_INSTANCE;
+        static CACHE: LazyLock<PredictionContextCache<'static>> =
+            LazyLock::new(PredictionContextCache::new);
+        let cache: &'static PredictionContextCache<'static> = &CACHE;
+        let edge_store = Arc::new(EdgeSetStore::<ATNConfigSet<'_>>::new(atn));
+        let dfa = ParserDFA::new(atn.make_state_ref(0), 0, edge_store);
+
+        let states: Vec<_> = (0..40)
+            .map(|i| add_parser_state(&dfa, cache, atn.make_state_ref(i), 1))
+            .collect();
+        let (s0, s1, s2, s35) = (states[0], states[1], states[2], states[35]);
+
+        assert!(dfa.get_edge(s0, 1).is_none());
+        assert_eq!(dfa.edge_set_bytes(), 0);
+
+        let err = dfa.get_error_state();
+        assert!(err.is_error_state());
+        assert!(dfa.get_edge(err, 0).is_none());
+
+        dfa.set_edge(s0, 1, s1);
+        dfa.set_edge(s0, 2, s35);
+        dfa.set_edge(s0, 3, err);
+        dfa.set_edge(s35, 4, s2);
+
+        assert!(std::ptr::eq(dfa.get_edge(s0, 1).unwrap(), s1));
+        assert!(std::ptr::eq(dfa.get_edge(s0, 2).unwrap(), s35));
+        let got_err = dfa.get_edge(s0, 3).unwrap();
+        assert!(got_err.is_error_state());
+        assert!(std::ptr::eq(got_err, err));
+        assert!(std::ptr::eq(dfa.get_edge(s35, 4).unwrap(), s2));
+        assert!(dfa.get_edge(s0, 0).is_none());
+        assert!(dfa.get_edge(s0, 999).is_none());
+        assert!(dfa.get_edge(s2, 0).is_none());
+
+        let enumerated: Vec<_> = dfa
+            .enumerate_edges()
+            .into_iter()
+            .map(|(from, sym, to)| (from.state_number(), sym, to.state_number()))
+            .collect();
+        assert_eq!(enumerated, vec![(0, 1, 1), (0, 2, 35), (35, 4, 2)]);
+
+        assert_eq!(dfa.edge_set_bytes(), 2 * (10 + 2) * size_of::<AtomicI32>());
+    }
+
+    #[test]
+    fn lexer_dfa_edges_use_pointers() {
+        static ATN_INSTANCE: LazyLock<ATN> =
+            LazyLock::new(|| build_test_atn(ATNType::Lexer, 10, 40));
+        let atn: &'static ATN = &ATN_INSTANCE;
+        static CACHE: LazyLock<PredictionContextCache<'static>> =
+            LazyLock::new(PredictionContextCache::new);
+        let cache: &'static PredictionContextCache<'static> = &CACHE;
+        let edge_store = Arc::new(EdgeSetStore::<LexerATNConfigSet<'_>>::new(atn));
+        let dfa = LexerDFA::new(atn.make_state_ref(0), 0, edge_store);
+
+        let states: Vec<_> = (0..40)
+            .map(|i| add_lexer_state(&dfa, cache, atn.make_state_ref(i), 1))
+            .collect();
+        let (s0, s1, s2, s35) = (states[0], states[1], states[2], states[35]);
+        dfa.set_s0(s0);
+
+        assert!(dfa.get_edge(s0, b'a' as usize).is_none());
+        assert_eq!(dfa.edge_set_bytes(), 0);
+
+        let err = dfa.get_error_state();
+        assert!(err.is_error_state());
+        assert!(dfa.get_edge(err, b'a' as usize).is_none());
+
+        dfa.set_edge(s0, b'a' as usize, s1);
+        dfa.set_edge(s0, b'b' as usize, s35);
+        dfa.set_edge(s0, b'c' as usize, err);
+        dfa.set_edge(s35, b'z' as usize, s2);
+
+        assert!(std::ptr::eq(dfa.get_edge(s0, b'a' as usize).unwrap(), s1));
+        assert!(std::ptr::eq(dfa.get_edge(s0, b'b' as usize).unwrap(), s35));
+        let got_err = dfa.get_edge(s0, b'c' as usize).unwrap();
+        assert!(got_err.is_error_state());
+        assert!(std::ptr::eq(got_err, err));
+        assert!(std::ptr::eq(dfa.get_edge(s35, b'z' as usize).unwrap(), s2));
+        assert!(dfa.get_edge(s0, b'd' as usize).is_none());
+        assert!(dfa.get_edge(s0, LEXER_DFA_EDGE_SET_SIZE).is_none());
+        assert!(dfa.get_edge(s2, b'a' as usize).is_none());
+
+        dfa.set_edge(s0, b'a' as usize, s2);
+        assert!(std::ptr::eq(dfa.get_edge(s0, b'a' as usize).unwrap(), s2));
+
+        let enumerated: Vec<_> = dfa
+            .enumerate_edges()
+            .into_iter()
+            .map(|(from, sym, to)| (from.state_number(), sym, to.state_number()))
+            .collect();
+        assert_eq!(
+            enumerated,
+            vec![
+                (0, b'a' as usize, 2),
+                (0, b'b' as usize, 35),
+                (35, b'z' as usize, 2),
+            ]
+        );
+        assert_eq!(
+            dfa.to_lexer_string(),
+            "s0-'a'->s2\ns0-'b'->s35\ns35-'z'->s2\n"
+        );
+
+        assert_eq!(
+            dfa.edge_set_bytes(),
+            2 * LEXER_DFA_EDGE_SET_SIZE * size_of::<AtomicPtr<()>>()
+        );
     }
 }

@@ -236,7 +236,7 @@ impl<'sim> LexerDFAState<'sim> {
     }
 }
 
-pub(super) static ERROR_DFA_STATE_REF: LazyLock<DFAState<'static, ATNConfigSet>> =
+pub(crate) static ERROR_DFA_STATE_REF: LazyLock<DFAState<'static, ATNConfigSet>> =
     LazyLock::new(|| DFAState {
         state_number: ERROR_STATE_MASK,
         configs: ATNConfigSet::new_empty(),
@@ -246,7 +246,7 @@ pub(super) static ERROR_DFA_STATE_REF: LazyLock<DFAState<'static, ATNConfigSet>>
         predicates: &EMPTY_PREDICATES,
     });
 
-pub(super) static ERROR_LEXER_DFA_STATE_REF: LazyLock<DFAState<'static, LexerATNConfigSet>> =
+pub(crate) static ERROR_LEXER_DFA_STATE_REF: LazyLock<DFAState<'static, LexerATNConfigSet>> =
     LazyLock::new(|| DFAState {
         state_number: ERROR_STATE_MASK,
         configs: LexerATNConfigSet::new_empty(),

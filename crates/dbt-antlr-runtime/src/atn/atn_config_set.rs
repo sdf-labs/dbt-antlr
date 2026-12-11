@@ -1,5 +1,6 @@
 use std::fmt::{Debug, Error, Formatter};
 use std::hash::Hash;
+use std::sync::atomic::{AtomicI32, AtomicPtr};
 
 use bit_set::BitSet;
 use fxhash::hash64;
@@ -7,22 +8,29 @@ use fxhash::hash64;
 use crate::atn::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
 use crate::atn::lexer_atn_simulator::LEXER_DFA_EDGE_SET_SIZE;
 use crate::atn::ATN;
-use crate::dfa::PredPrediction;
+use crate::dfa::{
+    DFAState, EdgeSlot, PredPrediction, ERROR_DFA_STATE_REF, ERROR_LEXER_DFA_STATE_REF,
+};
 
 mod mutable;
 pub use mutable::{MutableATNConfigSet, MutableConfigSet, MutableLexerATNConfigSet};
 
 pub trait ConfigSet<'ephemeral>: PartialEq + Eq {
     type ConfigType: ATNConfigType<'ephemeral>;
-    type TransmutedType<'x>: ConfigSet<'x>;
+    type TransmutedType<'x>: ConfigSet<'x, EdgeSlot = Self::EdgeSlot>;
     type LexerActionExecutorType: Default;
     type PredicatesType: FromProposed<&'ephemeral [PredPrediction<'ephemeral>]>;
+    type EdgeSlot: EdgeSlot;
 
     fn new_empty() -> Self;
 
     fn hash_code(&self) -> u64;
 
     fn calc_edge_set_size(_atn: &'static ATN) -> usize;
+
+    fn error_state() -> &'ephemeral DFAState<'ephemeral, Self>
+    where
+        Self: Sized + 'ephemeral;
 
     fn set_lexer_action_executor(
         target: &mut Self::LexerActionExecutorType,
@@ -96,6 +104,7 @@ impl<'ephemeral> ConfigSet<'ephemeral> for ATNConfigSet<'ephemeral> {
     type TransmutedType<'x> = ATNConfigSet<'x>;
     type LexerActionExecutorType = ();
     type PredicatesType = &'ephemeral [PredPrediction<'ephemeral>];
+    type EdgeSlot = AtomicI32;
 
     fn new_empty() -> Self {
         ATNConfigSet {
@@ -116,6 +125,16 @@ impl<'ephemeral> ConfigSet<'ephemeral> for ATNConfigSet<'ephemeral> {
 
     fn calc_edge_set_size(atn: &'static ATN) -> usize {
         atn.max_token_type as usize + 2
+    }
+
+    #[inline]
+    fn error_state() -> &'ephemeral DFAState<'ephemeral, Self> {
+        unsafe {
+            std::mem::transmute::<
+                &DFAState<'static, ATNConfigSet<'_>>,
+                &'ephemeral DFAState<'ephemeral, ATNConfigSet<'ephemeral>>,
+            >(&*ERROR_DFA_STATE_REF)
+        }
     }
 }
 
@@ -197,6 +216,7 @@ impl<'ephemeral> ConfigSet<'ephemeral> for LexerATNConfigSet<'ephemeral> {
     type LexerActionExecutorType =
         Option<&'ephemeral crate::atn::lexer_action_executor::LexerActionExecutor<'ephemeral>>;
     type PredicatesType = ();
+    type EdgeSlot = AtomicPtr<()>;
 
     fn new_empty() -> Self {
         LexerATNConfigSet {
@@ -216,6 +236,16 @@ impl<'ephemeral> ConfigSet<'ephemeral> for LexerATNConfigSet<'ephemeral> {
 
     fn calc_edge_set_size(_atn: &'static ATN) -> usize {
         LEXER_DFA_EDGE_SET_SIZE
+    }
+
+    #[inline]
+    fn error_state() -> &'ephemeral DFAState<'ephemeral, Self> {
+        unsafe {
+            std::mem::transmute::<
+                &DFAState<'static, LexerATNConfigSet<'_>>,
+                &'ephemeral DFAState<'ephemeral, LexerATNConfigSet<'ephemeral>>,
+            >(&*ERROR_LEXER_DFA_STATE_REF)
+        }
     }
 }
 
