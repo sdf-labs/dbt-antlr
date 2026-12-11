@@ -392,7 +392,6 @@ where
                     None => {
                         self.token_type = TOKEN_INVALID_TYPE;
                         sim.match_token_continuing(self.mode, self)
-                            .map(|t| t as i32)
                     }
                 };
 

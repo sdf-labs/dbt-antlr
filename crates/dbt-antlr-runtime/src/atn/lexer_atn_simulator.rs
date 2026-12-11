@@ -74,6 +74,7 @@ pub struct LexerATNSimulator<'sim> {
 impl<'sim> ILexerATNSimulator<'sim> for LexerATNSimulator<'sim> {
     fn reset(&self) {}
 
+    #[inline]
     fn match_token<'input, 'arena, Input, TF>(
         &self,
         mode: usize,
@@ -84,22 +85,7 @@ impl<'sim> ILexerATNSimulator<'sim> for LexerATNSimulator<'sim> {
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        if let Some(Some(table)) = self.static_modes.get(mode).map(Option::as_deref) {
-            if let Some(hay) = lexer.input().bytes_at(0) {
-                return self.match_static_random_access(table, hay, lexer);
-            }
-
-            let mark = lexer.input().mark();
-            let start_index = lexer.input().index();
-            let result = self.match_static_cursor(table, mode, start_index, lexer);
-            lexer.input().release(mark);
-            return result.map(|t| t as i32);
-        }
-        let mark = lexer.input().mark();
-        let start_index = lexer.input().index();
-        let result = self.match_token_atn_entry(mode, start_index, lexer);
-        lexer.input().release(mark);
-        result.map(|t| t as i32)
+        self.match_token_continuing(mode, lexer)
     }
 
     #[inline]
@@ -166,7 +152,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         mode: usize,
         start_index: isize,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -175,7 +161,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         let scratch = LazyScratch::new(&self.base.scratch);
         self.mode.set(mode);
         self.start_index.set(start_index);
-        self.match_token_atn(lexer, &scratch).map(|t| t as isize)
+        self.match_token_atn(lexer, &scratch)
     }
 
     #[inline(always)]
@@ -228,13 +214,28 @@ impl<'sim> LexerATNSimulator<'sim> {
         &self,
         mode: usize,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
-        self.match_token(mode, lexer).map(|t| t as isize)
+        if let Some(Some(table)) = self.static_modes.get(mode).map(Option::as_deref) {
+            if let Some(hay) = lexer.input().bytes_at(0) {
+                return self.match_static_random_access(table, hay, lexer);
+            }
+
+            let mark = lexer.input().mark();
+            let start_index = lexer.input().index();
+            let result = self.match_static_cursor(table, mode, start_index, lexer);
+            lexer.input().release(mark);
+            return result;
+        }
+        let mark = lexer.input().mark();
+        let start_index = lexer.input().index();
+        let result = self.match_token_atn_entry(mode, start_index, lexer);
+        lexer.input().release(mark);
+        result
     }
 
     #[inline(always)]
@@ -342,18 +343,15 @@ impl<'sim> LexerATNSimulator<'sim> {
                     }
                 }
 
-                return FastMatch::Slow(
-                    self.match_static_slow(
-                        table,
-                        cursor,
-                        s,
-                        accept_index,
-                        accept_state,
-                        pending_wtag,
-                        lexer,
-                    )
-                    .map(|t| t as i32),
-                );
+                return FastMatch::Slow(self.match_static_slow(
+                    table,
+                    cursor,
+                    s,
+                    accept_index,
+                    accept_state,
+                    pending_wtag,
+                    lexer,
+                ));
             }
 
             let acc = unsafe { table.walker_accept_at(accept_state) };
@@ -480,17 +478,15 @@ impl<'sim> LexerATNSimulator<'sim> {
                 }
             }
 
-            return self
-                .match_static_slow(
-                    table,
-                    cursor,
-                    s,
-                    accept_index,
-                    accept_state,
-                    pending_wtag,
-                    lexer,
-                )
-                .map(|t| t as i32);
+            return self.match_static_slow(
+                table,
+                cursor,
+                s,
+                accept_index,
+                accept_state,
+                pending_wtag,
+                lexer,
+            );
         }
 
         let acc = unsafe { table.walker_accept_at(accept_state) };
@@ -516,7 +512,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         mut accept_state: u16,
         pending_wtag: u16,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -652,7 +648,7 @@ impl<'sim> LexerATNSimulator<'sim> {
             }
             if accept_index < 0 {
                 if symbol == EOF && cursor == start_index as usize {
-                    return Ok(TOKEN_EOF as isize);
+                    return Ok(TOKEN_EOF);
                 }
                 lexer.input().seek(cursor as isize);
                 return Err(ANTLRError::lexer_no_alt(start_index));
@@ -662,13 +658,13 @@ impl<'sim> LexerATNSimulator<'sim> {
         lexer.input().seek(accept_index);
         let acc = unsafe { table.walker_accept_at(accept_state) };
         if acc.action == WALKER_ACTION_NONE {
-            return Ok(acc.ttype as isize);
+            return Ok(acc.ttype);
         }
         if acc.action == WALKER_ACTION_SKIP {
             lexer.skip();
-            return Ok(acc.ttype as isize);
+            return Ok(acc.ttype);
         }
-        Ok(execute_accept_actions(table, accept_state, lexer) as isize)
+        Ok(execute_accept_actions(table, accept_state, lexer))
     }
 
     /// Token matching with a precomputed [`StaticLexerDFA`] over a cursor-only
@@ -680,7 +676,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         mode: usize,
         start_index: isize,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -762,7 +758,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         prev_accept: Option<(isize, u16)>,
         symbol: i32,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -775,17 +771,17 @@ impl<'sim> LexerATNSimulator<'sim> {
                 // so it is a valid state number.
                 let acc = unsafe { table.walker_accept_at(state) };
                 if acc.action == WALKER_ACTION_NONE {
-                    return Ok(acc.ttype as isize);
+                    return Ok(acc.ttype);
                 }
                 if acc.action == WALKER_ACTION_SKIP {
                     lexer.skip();
-                    return Ok(acc.ttype as isize);
+                    return Ok(acc.ttype);
                 }
-                Ok(execute_accept_actions(table, state, lexer) as isize)
+                Ok(execute_accept_actions(table, state, lexer))
             }
             None => {
                 if symbol == EOF && lexer.input().index() == start_index {
-                    return Ok(TOKEN_EOF as isize);
+                    return Ok(TOKEN_EOF);
                 }
                 Err(ANTLRError::lexer_no_alt(start_index))
             }
@@ -813,7 +809,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         cursor: isize,
         prev_accept: Option<(isize, u16)>,
         lexer: &mut impl Lexer<'input, 'arena, Input, TF>,
-    ) -> Result<isize, ANTLRError>
+    ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         Input: CharStream<'input>,
@@ -829,7 +825,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         // `escape_continuation`, so it is a valid continuation index.
         let continuation = unsafe { table.escape_continuation(state, symbol) };
         if continuation == NO_CONTINUATION {
-            return self.restart_token_lazy(lexer, &scratch).map(|t| t as isize);
+            return self.restart_token_lazy(lexer, &scratch);
         }
         let escaped_accept = prev_accept.map(|(index, state)| StaticAccept {
             table,
@@ -843,7 +839,6 @@ impl<'sim> LexerATNSimulator<'sim> {
             lexer,
             &scratch,
         )
-        .map(|t| t as isize)
     }
 
     /// Restarts the current token on the lazy path from the token start.
