@@ -439,6 +439,7 @@ impl<'ephemeral> PredictionContext<'ephemeral> {
         });
     }
 
+    #[inline]
     pub fn from_rule_context<'input, 'arena, Node, Tok>(
         atn: &ATN,
         outer_context: &'arena TreeNode<'input, 'arena, Node, Tok>,

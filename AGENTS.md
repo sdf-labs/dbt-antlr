@@ -6,7 +6,7 @@ If you're touching the main Rust code base (including FFI), do
 - `cargo test --workspace`
 - `cargo fmt`
 - `cargo clippy --workspace`
-- Full e2e testsuite: `cargo run -p runtime-testsuite`
+- Full e2e testsuite: `cargo run -p runtime-testsuite -- -q`
 
 If you're touching feature-gated code, run test/clippy again with
 `--all-features`. (And I trust you'll use e.g. `-q` to cut down output noise as
