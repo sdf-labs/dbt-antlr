@@ -156,6 +156,7 @@ impl<'sim> ParserATNSimulator<'sim> {
 
     /// Called by generated parser to choose an alternative when LL(1) parsing
     /// is not enough
+    #[inline(never)]
     pub fn adaptive_predict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
@@ -275,6 +276,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// parser's outer context, so prediction restarts at Stage 2 directly
     /// instead of re-walking `la(1)..la(k)` through Stage 1 to rediscover the
     /// conflict.
+    #[inline(never)]
     pub fn adaptive_predict_conflict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
@@ -354,6 +356,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// the construction stopped at: it is materialized into a dynamic DFA state
     /// on the first escape of that state and reused afterwards, which removes
     /// the double-walk penalty of restarting Stage 1 from the decision start.
+    #[inline(never)]
     #[allow(clippy::too_many_arguments)]
     pub fn resume_from_continuation<'input, 'arena, TF, P>(
         &self,
@@ -682,6 +685,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         }
     }
 
+    #[inline(never)]
     fn exec_atn_with_full_context<'input, 'arena, 'scratch, 'cache, TF, P>(
         &self,
         local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
