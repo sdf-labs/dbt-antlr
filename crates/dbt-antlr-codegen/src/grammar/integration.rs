@@ -866,7 +866,11 @@ fn split_combined(
                 .filter(|option| {
                     matches!(
                         option.name.value.as_str(),
-                        "language" | "accessLevel" | "exportMacro" | "caseInsensitive"
+                        "language"
+                            | "accessLevel"
+                            | "exportMacro"
+                            | "caseInsensitive"
+                            | "customOptions"
                     )
                 })
                 .cloned()
