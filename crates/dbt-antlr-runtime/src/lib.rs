@@ -721,7 +721,7 @@ compile_error!("the `deep-recursion` feature does not support wasm targets");
 mod thread_stack;
 #[cfg(feature = "deep-recursion")]
 #[doc(hidden)]
-pub use thread_stack::{grow_thread_stack, thread_stack_is_low};
+pub use thread_stack::{call_on_grown_thread_stack, thread_stack_is_low};
 
 #[cfg(feature = "deep-recursion")]
 #[doc(hidden)]
@@ -729,12 +729,7 @@ pub use thread_stack::{grow_thread_stack, thread_stack_is_low};
 macro_rules! check_thread_stack {
     ($call:expr) => {
         if $crate::thread_stack_is_low() {
-            let mut call = ::std::option::Option::Some(|| $call);
-            let mut result = ::std::option::Option::None;
-            $crate::grow_thread_stack(&mut || {
-                result = ::std::option::Option::Some((call.take().unwrap())());
-            })?;
-            return result.unwrap();
+            return $crate::call_on_grown_thread_stack(|| $call)?;
         }
     };
 }
