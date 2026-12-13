@@ -18,6 +18,14 @@ use super::transform::TransformGrammar;
 use super::validation::validate_model;
 use crate::optimization::parser_dfa::has_non_budget_option;
 
+const IMPLICIT_LEXER_OPTIONS: &[&str] = &[
+    "language",
+    "accessLevel",
+    "exportMacro",
+    "caseInsensitive",
+    "customOptions",
+];
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct RootOutputs {
     pub(crate) lexer: Option<GrammarId>,
@@ -863,12 +871,7 @@ fn split_combined(
             options: combined
                 .options
                 .iter()
-                .filter(|option| {
-                    matches!(
-                        option.name.value.as_str(),
-                        "language" | "accessLevel" | "exportMacro" | "caseInsensitive"
-                    )
-                })
+                .filter(|option| IMPLICIT_LEXER_OPTIONS.contains(&option.name.value.as_str()))
                 .cloned()
                 .collect(),
             tokens: combined

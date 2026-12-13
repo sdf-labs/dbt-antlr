@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use super::action::{ActionReferenceParser, action_references};
-use super::char_support::decode_string_literal;
+use super::char_support::{decode_string_literal, get_string_from_grammar_string_literal};
 use super::diagnostic::{CompilationError, Diagnostic, Severity};
 use super::frontend::{SourceId, SourceSpan};
 use super::integration::{
@@ -43,6 +43,7 @@ const COMMON_CONSTANTS: &[&str] = &[
     "MAX_CHAR_VALUE",
     "MIN_CHAR_VALUE",
 ];
+const CUSTOM_OPTIONS_OPTION: &str = "customOptions";
 const GRAMMAR_OPTIONS: &[&str] = &[
     "superClass",
     "TokenLabelType",
@@ -51,6 +52,7 @@ const GRAMMAR_OPTIONS: &[&str] = &[
     "accessLevel",
     "exportMacro",
     "caseInsensitive",
+    CUSTOM_OPTIONS_OPTION,
 ];
 /// The code of the implicit token definition warning, which `--strict` makes
 /// an error.
@@ -318,15 +320,17 @@ fn check_unit_basics(sources: &SourceSet, unit: &GrammarUnit, diagnostics: &mut 
     }
 
     check_source_prequels(unit, diagnostics);
+    let custom_options = collect_custom_options(unit);
 
     let rule_names = rules.keys().copied().collect::<BTreeSet<_>>();
     let mut alternative_label_owners = BTreeMap::new();
     for rule in &unit.rules {
-        check_rule_options(unit, rule, diagnostics);
+        check_rule_options(unit, rule, &custom_options, diagnostics);
         check_block_options(
             &rule.block,
             &rule.name,
             rule.kind == RuleKind::Parser,
+            &custom_options,
             diagnostics,
         );
         visit_elements(&rule.block, &mut |_, _, element| {
@@ -460,12 +464,14 @@ fn check_source_prequels(unit: &GrammarUnit, diagnostics: &mut Vec<Diagnostic>) 
         match prequel {
             GrammarPrequel::Options { declarations, .. } => {
                 let options = &unit.options[declarations.clone()];
+                let no_custom_options = BTreeSet::new();
                 if unit.kind == GrammarKind::Lexer {
-                    check_options(options, GRAMMAR_OPTIONS, diagnostics);
+                    check_options(options, GRAMMAR_OPTIONS, &no_custom_options, diagnostics);
                 } else {
                     check_options(
                         options,
                         &[GRAMMAR_OPTIONS, BUDGET_OPTIONS].concat(),
+                        &no_custom_options,
                         diagnostics,
                     );
                     check_budget_values(options, diagnostics);
@@ -473,6 +479,7 @@ fn check_source_prequels(unit: &GrammarUnit, diagnostics: &mut Vec<Diagnostic>) 
                 for option in options {
                     check_case_insensitive_value(option, diagnostics);
                     check_target_language(option, diagnostics);
+                    check_custom_options_value(option, diagnostics);
                 }
             }
             GrammarPrequel::Tokens { declarations, .. } => {
@@ -524,12 +531,17 @@ fn check_repeated_prequels(prequels: &[GrammarPrequel], diagnostics: &mut Vec<Di
     }
 }
 
-fn check_rule_options(unit: &GrammarUnit, rule: &Rule, diagnostics: &mut Vec<Diagnostic>) {
+fn check_rule_options(
+    unit: &GrammarUnit,
+    rule: &Rule,
+    custom_options: &BTreeSet<String>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     let legal = match rule.kind {
         RuleKind::Parser => BUDGET_OPTIONS,
         RuleKind::Lexer => &["caseInsensitive", "p", "tokenIndex"][..],
     };
-    check_options(&rule.options, legal, diagnostics);
+    check_options(&rule.options, legal, custom_options, diagnostics);
     if rule.kind == RuleKind::Parser {
         check_budget_values(&rule.options, diagnostics);
     }
@@ -603,13 +615,14 @@ fn check_block_options(
     block: &Block,
     rule_name: &str,
     parser_rule: bool,
+    custom_options: &BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if parser_rule {
-        check_options(&block.options, BUDGET_OPTIONS, diagnostics);
+        check_options(&block.options, BUDGET_OPTIONS, custom_options, diagnostics);
         check_budget_values(&block.options, diagnostics);
     } else {
-        check_options(&block.options, &[], diagnostics);
+        check_options(&block.options, &[], custom_options, diagnostics);
     }
     for alternative in &block.alternatives {
         for element in &alternative.elements {
@@ -644,7 +657,13 @@ fn check_block_options(
                     }
                 }
                 ElementKind::Block(nested) => {
-                    check_block_options(nested, rule_name, parser_rule, diagnostics);
+                    check_block_options(
+                        nested,
+                        rule_name,
+                        parser_rule,
+                        custom_options,
+                        diagnostics,
+                    );
                 }
                 ElementKind::Range(..)
                 | ElementKind::Action { .. }
@@ -688,13 +707,110 @@ fn check_assigned_element_options(
 fn check_options(
     options: &[super::model::OptionDecl],
     legal: &[&str],
+    custom_options: &BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     for option in options {
-        if !legal.contains(&option.name.value.as_str()) {
+        if !legal.contains(&option.name.value.as_str())
+            && !custom_options.contains(option.name.value.as_str())
+        {
             unsupported_option(option, diagnostics);
         }
     }
+}
+
+fn collect_custom_options(unit: &GrammarUnit) -> BTreeSet<String> {
+    let mut keys = BTreeSet::new();
+    for option in &unit.options {
+        if option.name.value != CUSTOM_OPTIONS_OPTION {
+            continue;
+        }
+        let (parsed, _) = parse_custom_options_value(&option.value.value);
+        keys.extend(parsed);
+    }
+    keys
+}
+
+fn check_custom_options_value(
+    option: &super::model::OptionDecl,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if option.name.value != CUSTOM_OPTIONS_OPTION {
+        return;
+    }
+    let (_, problems) = parse_custom_options_value(&option.value.value);
+    for problem in problems {
+        diagnostics.push(Diagnostic::warning(
+            "G4S015",
+            option.value.span.clone(),
+            format!(
+                "unsupported option value {}={}: {problem}",
+                option.name.value, option.value.value
+            ),
+        ));
+    }
+}
+
+fn parse_custom_options_value(raw: &str) -> (Vec<String>, Vec<String>) {
+    if !(raw.starts_with('\'') && raw.ends_with('\'') && raw.len() >= 2) {
+        return (
+            Vec::new(),
+            vec!["expected a single-quoted comma-separated string of option keys".to_owned()],
+        );
+    }
+    let Some(decoded) = get_string_from_grammar_string_literal(raw) else {
+        return (Vec::new(), vec!["invalid string literal".to_owned()]);
+    };
+    let trimmed = decoded.trim();
+    if trimmed.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let without_trailing_comma = trimmed.strip_suffix(',').unwrap_or(trimmed);
+    let mut keys = Vec::new();
+    let mut problems = Vec::new();
+    for entry in without_trailing_comma.split(',') {
+        let key = entry.trim();
+        if key.is_empty() {
+            problems.push("empty option key".to_owned());
+        } else if is_antlr_option_key(key) {
+            keys.push(key.to_owned());
+        } else {
+            problems.push(format!("'{key}' is not a valid option key"));
+        }
+    }
+    (keys, problems)
+}
+
+fn is_antlr_option_key(key: &str) -> bool {
+    let mut characters = key.chars();
+    characters.next().is_some_and(is_antlr_name_start_char) && characters.all(is_antlr_name_char)
+}
+
+const fn is_antlr_name_start_char(character: char) -> bool {
+    matches!(
+        character,
+        'A'..='Z'
+            | 'a'..='z'
+            | '\u{00C0}'..='\u{00D6}'
+            | '\u{00D8}'..='\u{00F6}'
+            | '\u{00F8}'..='\u{02FF}'
+            | '\u{0370}'..='\u{037D}'
+            | '\u{037F}'..='\u{1FFF}'
+            | '\u{200C}'..='\u{200D}'
+            | '\u{2070}'..='\u{218F}'
+            | '\u{2C00}'..='\u{2FEF}'
+            | '\u{3001}'..='\u{D7FF}'
+            | '\u{F900}'..='\u{FDCF}'
+            | '\u{FDF0}'..='\u{FFFD}'
+    )
+}
+
+const fn is_antlr_name_char(character: char) -> bool {
+    is_antlr_name_start_char(character)
+        || matches!(
+            character,
+            '0'..='9' | '_' | '\u{00B7}' | '\u{0300}'..='\u{036F}' | '\u{203F}'..='\u{2040}'
+        )
 }
 
 fn check_budget_values(options: &[super::model::OptionDecl], diagnostics: &mut Vec<Diagnostic>) {
@@ -2153,6 +2269,268 @@ F : 'f' -> skip, Channel(COMMENTS);
             }),
             "expected G4S014 warning for contextSuperClass, got {:?}",
             semantic.diagnostics
+        );
+    }
+
+    #[test]
+    fn custom_options_exempt_rule_and_block_options_in_combined_grammar() {
+        let fixture = Fixture::new("custom-options-combined");
+        fixture.write(
+            "Custom.g4",
+            concat!(
+                "grammar Custom;\n",
+                "options { customOptions = ' foo , bar , '; }\n",
+                "s options { foo = 1; bar = 'x'; }\n",
+                "  : ( options { foo = 2; } : ( options { bar = 3; } : ID ) )\n",
+                "  ;\n",
+                "ID options { foo = true; bar = 1; } : [a-z]+ ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "Custom.g4").expect("grammar should analyze");
+        let option_warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .collect();
+        assert!(
+            option_warnings.is_empty(),
+            "expected no option warnings, got {option_warnings:?}"
+        );
+    }
+
+    #[test]
+    fn custom_options_work_in_separate_parser_and_lexer_grammars() {
+        let fixture = Fixture::new("custom-options-split");
+        fixture.write(
+            "SplitLexer.g4",
+            concat!(
+                "lexer grammar SplitLexer;\n",
+                "options { customOptions = 'lexOpt'; }\n",
+                "ID options { lexOpt = 1; } : [a-z]+ ;\n",
+            ),
+        );
+        fixture.write(
+            "SplitParser.g4",
+            concat!(
+                "parser grammar SplitParser;\n",
+                "options { tokenVocab = SplitLexer; customOptions = 'parseOpt'; }\n",
+                "s options { parseOpt = 1; } : ( options { parseOpt = 2; } : ID ) ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "SplitParser.g4").expect("split grammar should analyze");
+        let option_warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .collect();
+        assert!(
+            option_warnings.is_empty(),
+            "expected no option warnings, got {option_warnings:?}"
+        );
+    }
+
+    #[test]
+    fn custom_options_still_warn_on_unlisted_and_grammar_or_rule_declared_keys() {
+        let fixture = Fixture::new("custom-options-unlisted");
+        fixture.write(
+            "Unlisted.g4",
+            concat!(
+                "grammar Unlisted;\n",
+                "options { customOptions = 'foo'; foo = 1; }\n",
+                "s options { foo = 1; unknownRule = 2; customOptions = 'bar'; }\n",
+                "  : ( options { foo = 1; unknownBlock = 2; } : ID )\n",
+                "  ;\n",
+                "ID : [a-z]+ ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "Unlisted.g4").expect("warnings do not block analysis");
+        let warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "G4S014")
+            .map(|diagnostic| (diagnostic.severity, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                (Severity::Warning, "unsupported option foo"),
+                (Severity::Warning, "unsupported option unknownRule"),
+                (Severity::Warning, "unsupported option customOptions"),
+                (Severity::Warning, "unsupported option unknownBlock"),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_options_empty_string_is_valid_and_exempts_nothing() {
+        let fixture = Fixture::new("custom-options-empty");
+        fixture.write(
+            "Empty.g4",
+            concat!(
+                "grammar Empty;\n",
+                "options { customOptions = ''; }\n",
+                "s options { foo = 1; } : ID ;\n",
+                "ID : [a-z]+ ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "Empty.g4").expect("warnings do not block analysis");
+        let warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(warnings, [("G4S014", "unsupported option foo")]);
+    }
+
+    #[test]
+    fn custom_options_invalid_values_emit_g4s015_and_keep_valid_keys() {
+        let fixture = Fixture::new("custom-options-invalid");
+        fixture.write(
+            "Unquoted.g4",
+            concat!(
+                "grammar Unquoted;\n",
+                "options { customOptions = foo; }\n",
+                "s options { foo = 1; } : ID ;\n",
+                "ID : [a-z]+ ;\n",
+            ),
+        );
+        let unquoted = compile(&fixture, "Unquoted.g4").expect("warnings do not block analysis");
+        let unquoted_warnings: Vec<_> = unquoted
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            unquoted_warnings,
+            [
+                (
+                    "G4S015",
+                    "unsupported option value customOptions=foo: expected a single-quoted comma-separated string of option keys",
+                ),
+                ("G4S014", "unsupported option foo"),
+            ]
+        );
+
+        fixture.write(
+            "Partial.g4",
+            concat!(
+                "grammar Partial;\n",
+                "options { customOptions = 'foo, 123, , bar'; }\n",
+                "s options { foo = 1; bar = 2; } : ID ;\n",
+                "ID options { foo = 1; } : [a-z]+ ;\n",
+            ),
+        );
+        let partial = compile(&fixture, "Partial.g4").expect("warnings do not block analysis");
+        let partial_warnings: Vec<_> = partial
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            partial_warnings,
+            [
+                (
+                    "G4S015",
+                    "unsupported option value customOptions='foo, 123, , bar': '123' is not a valid option key",
+                ),
+                (
+                    "G4S015",
+                    "unsupported option value customOptions='foo, 123, , bar': empty option key",
+                ),
+            ]
+        );
+
+        fixture.write(
+            "Semicolon.g4",
+            concat!(
+                "grammar Semicolon;\n",
+                "options { customOptions = 'foo; bar'; }\n",
+                "s options { foo = 1; } : ID ;\n",
+                "ID : [a-z]+ ;\n",
+            ),
+        );
+        let semicolon = compile(&fixture, "Semicolon.g4").expect("warnings do not block analysis");
+        let semicolon_warnings: Vec<_> = semicolon
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            semicolon_warnings,
+            [
+                (
+                    "G4S015",
+                    "unsupported option value customOptions='foo; bar': 'foo; bar' is not a valid option key",
+                ),
+                ("G4S014", "unsupported option foo"),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_options_do_not_bypass_builtin_option_value_checks() {
+        let fixture = Fixture::new("custom-options-builtin-checks");
+        fixture.write(
+            "Builtins.g4",
+            concat!(
+                "grammar Builtins;\n",
+                "options { customOptions = 'max_k, caseInsensitive'; }\n",
+                "s options { max_k = 0; } : ID ;\n",
+                "ID options { caseInsensitive = maybe; } : [a-z]+ ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "Builtins.g4").expect("warnings do not block analysis");
+        let warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .map(|diagnostic| (diagnostic.code, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            warnings,
+            [
+                ("G4S015", "unsupported option value caseInsensitive=maybe"),
+                (
+                    "G4S015",
+                    "unsupported option value max_k=0: the value must be at least 1",
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_options_in_root_grammar_govern_imported_rules() {
+        let fixture = Fixture::new("custom-options-import");
+        fixture.write(
+            "Sub.g4",
+            concat!(
+                "parser grammar Sub;\n",
+                "sub options { ext = 1; } : ( options { ext = 2; } : ID ) ;\n",
+            ),
+        );
+        fixture.write(
+            "Root.g4",
+            concat!(
+                "grammar Root;\n",
+                "options { customOptions = 'ext'; }\n",
+                "import Sub;\n",
+                "start : sub ;\n",
+                "ID : [a-z]+ ;\n",
+            ),
+        );
+        let semantic = compile(&fixture, "Root.g4").expect("imported grammar should analyze");
+        let option_warnings: Vec<_> = semantic
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| matches!(diagnostic.code, "G4S014" | "G4S015"))
+            .collect();
+        assert!(
+            option_warnings.is_empty(),
+            "expected no option warnings, got {option_warnings:?}"
         );
     }
 
