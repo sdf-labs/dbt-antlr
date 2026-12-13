@@ -7,6 +7,8 @@
 //! thread stack, the check limits the nesting depth of the checked rule calls.
 
 use std::cell::Cell;
+use std::mem::ManuallyDrop;
+use std::ptr;
 use std::thread::LocalKey;
 
 use crate::errors::ANTLRError;
@@ -41,23 +43,60 @@ fn should_skip_check() -> bool {
     SKIP_NEXT_CHECK.replace(false)
 }
 
-// Type-erase the closure before passing to `stacker::grow` -- prevents
-// over-monomorphization of `stacker::grow`
 #[doc(hidden)]
+#[inline(always)]
+pub fn call_on_grown_thread_stack<R, F: FnOnce() -> R>(f: F) -> Result<R, ANTLRError> {
+    union Call<F, R> {
+        f: ManuallyDrop<F>,
+        result: ManuallyDrop<R>,
+    }
+
+    #[cold]
+    unsafe fn trampoline<F: FnOnce() -> R, R>(data: *mut ()) {
+        // SAFETY: `grow_thread_stack` calls `trampoline` at most once. At that
+        // point `data` uniquely points to a `Call` with an initialized `f` field.
+        let call = unsafe { &mut *data.cast::<Call<F, R>>() };
+        let f = unsafe { ManuallyDrop::take(&mut call.f) };
+        call.result = ManuallyDrop::new(f());
+    }
+
+    let mut call = Call {
+        f: ManuallyDrop::new(f),
+    };
+    // SAFETY: `call` stays alive until `grow_thread_stack` returns. Its `f`
+    // field is initialized, and `grow_thread_stack` calls `trampoline` at most once.
+    match unsafe { grow_thread_stack(ptr::from_mut(&mut call).cast(), trampoline::<F, R>) } {
+        Ok(()) => {
+            // SAFETY: `grow_thread_stack` returned `Ok(())`, so `trampoline`
+            // ran to completion and initialized `call.result`.
+            Ok(unsafe { ManuallyDrop::into_inner(call.result) })
+        }
+        Err(err) => {
+            // SAFETY: `grow_thread_stack` returned `Err`, so `trampoline` did
+            // not run and `call.f` is still initialized.
+            unsafe { ManuallyDrop::drop(&mut call.f) };
+            Err(err)
+        }
+    }
+}
+
+// This function type-erases the closure with a raw pointer and a function
+// pointer. That prevents per-callsite monomorphization of `stacker::grow` and
+// `dyn FnMut` vtables.
 #[cold]
 #[inline(never)]
-pub fn grow_thread_stack(f: &mut dyn FnMut()) -> Result<(), ANTLRError> {
+unsafe fn grow_thread_stack(data: *mut (), f: unsafe fn(*mut ())) -> Result<(), ANTLRError> {
     if SEGMENTS.get() >= THREAD_STACK_MAX_SEGMENTS {
         return Err(ANTLRError::nesting_limit_exceeded());
     }
-    let mut result = Ok(());
     stacker::grow(THREAD_STACK_GROWTH_BYTES, || {
-        result = call_on_new_segment(f, stacker::remaining_stack());
-    });
-    result
+        // SAFETY: The caller guarantees that `f(data)` is valid to call at most
+        // once during `grow_thread_stack`.
+        call_on_new_segment(|| unsafe { f(data) }, stacker::remaining_stack())
+    })
 }
 
-fn call_on_new_segment(f: &mut dyn FnMut(), remaining: Option<usize>) -> Result<(), ANTLRError> {
+fn call_on_new_segment(f: impl FnOnce(), remaining: Option<usize>) -> Result<(), ANTLRError> {
     // On some targets, `stacker::grow` may run `f` without a new segment, or
     // the limit of the thread stack stays unknown. If the limit is known, the
     // thread stack is still low, so the rule call fails. If the limit is
@@ -130,8 +169,9 @@ mod tests {
     use std::error::Error as _;
 
     use super::{
-        call_on_new_segment, has_room, thread_stack_is_low, SEGMENTS, THREAD_STACK_GROWTH_BYTES,
-        THREAD_STACK_MAX_SEGMENTS, THREAD_STACK_MAX_UNMEASURED_DEPTH, UNMEASURED_DEPTH,
+        call_on_grown_thread_stack, call_on_new_segment, has_room, thread_stack_is_low, SEGMENTS,
+        THREAD_STACK_GROWTH_BYTES, THREAD_STACK_MAX_SEGMENTS, THREAD_STACK_MAX_UNMEASURED_DEPTH,
+        UNMEASURED_DEPTH,
     };
     use crate::errors::{ANTLRError, NestingLimitExceededError};
 
@@ -242,7 +282,7 @@ mod tests {
     #[test]
     fn rule_call_fails_when_the_thread_stack_cannot_grow() {
         let mut calls = 0;
-        let result = call_on_new_segment(&mut || calls += 1, Some(0));
+        let result = call_on_new_segment(|| calls += 1, Some(0));
         assert!(is_nesting_limit_exceeded(&result));
         assert_eq!(calls, 0);
     }
@@ -268,7 +308,7 @@ mod tests {
             let mut states = Vec::new();
             on_low_thread_stack(&mut || {
                 let result = call_on_new_segment(
-                    &mut || {
+                    || {
                         states.push(thread_stack_is_low());
                         states.push(thread_stack_is_low());
                     },
@@ -286,7 +326,7 @@ mod tests {
     fn nest_unmeasured(depth: usize) -> Result<usize, ANTLRError> {
         let mut result = Ok(0);
         call_on_new_segment(
-            &mut || {
+            || {
                 if depth > 0 {
                     result = nest_unmeasured(depth - 1).map(|inner| inner + 1);
                 }
@@ -302,5 +342,58 @@ mod tests {
         assert_eq!(nest_unmeasured(max - 1).ok(), Some(max - 1));
         assert!(is_nesting_limit_exceeded(&nest_unmeasured(max)));
         assert_eq!(UNMEASURED_DEPTH.get(), 0);
+    }
+
+    #[test]
+    fn call_on_grown_thread_stack_manages_drop_lifecycle() {
+        let f_drops = Cell::new(0);
+        let r_drops = Cell::new(0);
+        {
+            let captured = DropCounter(&f_drops);
+            let returned = call_on_grown_thread_stack(|| {
+                let _moved = captured;
+                DropCounter(&r_drops)
+            })
+            .unwrap();
+            assert_eq!(f_drops.get(), 1);
+            assert_eq!(r_drops.get(), 0);
+            drop(returned);
+        }
+        assert_eq!(f_drops.get(), 1);
+        assert_eq!(r_drops.get(), 1);
+
+        let (): () = call_on_grown_thread_stack(|| ()).unwrap();
+
+        let err_f_drops = Cell::new(0);
+        let err_r_drops = Cell::new(0);
+        let ran = Cell::new(false);
+        let prev = SEGMENTS.replace(THREAD_STACK_MAX_SEGMENTS);
+        let captured = DropCounter(&err_f_drops);
+        let err = call_on_grown_thread_stack(|| -> DropCounter<'_> {
+            ran.set(true);
+            let _moved = captured;
+            DropCounter(&err_r_drops)
+        });
+        SEGMENTS.set(prev);
+        assert!(is_nesting_limit_exceeded(&err));
+        assert!(!ran.get());
+        assert_eq!(err_f_drops.get(), 1);
+        assert_eq!(err_r_drops.get(), 0);
+
+        #[cfg(panic = "unwind")]
+        {
+            use std::panic::{self, AssertUnwindSafe};
+
+            let panic_f_drops = Cell::new(0);
+            let captured = DropCounter(&panic_f_drops);
+            let res = panic::catch_unwind(AssertUnwindSafe(|| {
+                call_on_grown_thread_stack(|| -> DropCounter<'_> {
+                    let _moved = captured;
+                    panic!("boom");
+                })
+            }));
+            assert!(res.is_err());
+            assert_eq!(panic_f_drops.get(), 1);
+        }
     }
 }
