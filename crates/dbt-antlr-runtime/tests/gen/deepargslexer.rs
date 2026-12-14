@@ -68,21 +68,17 @@ impl DeepArgsLexerActions {
 dbt_antlr_runtime::impl_lexer_recog! { DeepArgsLexerActions, "DeepArgsLexer.g4" }
 
 static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; 283] = [
-    4, 0, 5, 29, 6, -1, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 
-    2, 4, 7, 4, 1, 0, 1, 0, 1, 1, 1, 1, 1, 2, 1, 2, 1, 3, 4, 3, 19, 8, 3, 
-    11, 3, 12, 3, 20, 1, 4, 4, 4, 24, 8, 4, 11, 4, 12, 4, 25, 1, 4, 1, 4, 
-    0, 0, 5, 1, 1, 3, 2, 5, 3, 7, 4, 9, 5, 1, 0, 2, 1, 0, 97, 122, 3, 0, 
-    9, 10, 13, 13, 32, 32, 30, 0, 1, 1, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0, 5, 
-    1, 0, 0, 0, 0, 7, 1, 0, 0, 0, 0, 9, 1, 0, 0, 0, 1, 11, 1, 0, 0, 0, 3, 
-    13, 1, 0, 0, 0, 5, 15, 1, 0, 0, 0, 7, 18, 1, 0, 0, 0, 9, 23, 1, 0, 0, 
-    0, 11, 12, 5, 40, 0, 0, 12, 2, 1, 0, 0, 0, 13, 14, 5, 41, 0, 0, 14, 
-    4, 1, 0, 0, 0, 15, 16, 5, 43, 0, 0, 16, 6, 1, 0, 0, 0, 17, 19, 7, 0, 
-    0, 0, 18, 17, 1, 0, 0, 0, 19, 20, 1, 0, 0, 0, 20, 18, 1, 0, 0, 0, 20, 
-    21, 1, 0, 0, 0, 21, 8, 1, 0, 0, 0, 22, 24, 7, 1, 0, 0, 23, 22, 1, 0, 
-    0, 0, 24, 25, 1, 0, 0, 0, 25, 23, 1, 0, 0, 0, 25, 26, 1, 0, 0, 0, 26, 
-    27, 1, 0, 0, 0, 27, 28, 6, 4, 0, 0, 28, 10, 1, 0, 0, 0, 3, 0, 20, 25, 
-    1, 6, 0, 0
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+const _serializedATN: &[u8] = b"\
+    ATN\x01\0\x06\x1d\x05\x02\x03\x01\x01\x01b\x19\x03\n\x01\x03\0\x13\0\
+    \x02\x02\x04\x03\x04\x04\x04\x05\x04\x06f\x01\x05\x11\x01\x06\x01\n\
+    \x01\x0e\x01\x12\"\x02\x01\x14\x07\"\x02\x01\x14\x07\"\x02\x01\x14\
+    \x07\"\x02\x01\x16\x07\"\x02\x01\x1c\x07!\x07\x15)\x01\x01\x13!\x02\
+    \x15*\x01\x01\x13!\x02\x15,\x01\x01\x13!\x02\x07\x04\0\x04\x02\x01\
+    \x01\x08\x11K\x02\x01\x03\x11\x0c\x01\x01\x19!\x02\x07\x04\x01\x04\
+    \x02\x01\x01\x08\x11K\x02\x01\x03\x11\x0c\x01\x11\x01\x16\x05\x01\
+    \x01\x01#\0(\n\0\x06";

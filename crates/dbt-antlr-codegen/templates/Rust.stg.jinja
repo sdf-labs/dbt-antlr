@@ -37,10 +37,8 @@ Parser-specific notes:
     macro name (verified by probe).
   - The `Op`/`Getter`/`Decl` dispatcher macros switch on the model `kind`
     tag. The parser file passes model data to these macros directly.
-  - The parser ATN uses the packed format: the parser file uses
-    `PackedSerializedATN` (packed u32 words decoded by
-    `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`), not
-    the `i32` serialized ATN words and `ATNDeserializer`.
+  - Both parser and lexer ATNs use the compact binary format (`&[u8]` byte
+    streams decoded by `CompactATNDeserializer`).
   - `cases` renders without the `wrap` option (72-column wrapping of long
     match arms is not needed by the covered grammars).
   - Left-recursive rules use `LeftRecursiveRuleFunction`, `SemPred` (the
@@ -339,7 +337,7 @@ where
 {% for f in sempredFuncs %}{{ RuleSempredFunction(f, f.actions) | st_indent("\t") }}{% if not loop.last %}{{ "\n\n" }}{% endif %}{% endfor +%}
 }
 {% endif %}{% for f in funcs %}{% if f.leftRecursive %}{{ LeftRecursiveRuleFunction(f, f.args, f.code, f.locals, f.ruleCtx, f.altLabelCtxs, f.namedActions, f.finallyAction, f.postamble, f.exceptions, parser, file) }}{% else %}{{ RuleFunction(f, f.args, f.code, f.locals, f.ruleCtx, f.altLabelCtxs, f.namedActions, f.finallyAction, f.postamble, f.exceptions, parser, file) }}{% endif %}{{ "\n" if not loop.last }}{% endfor %}{{ "\n" }}
-{{ PackedSerializedATN(atn) }}
+{{ ParserSerializedATN(atn) }}
 {%- endmacro -%}
 {%- macro parser_ctor(p) -%}
 {%- endmacro -%}
@@ -1371,11 +1369,12 @@ dbt_antlr_runtime::impl_lexer_recog! { {{ lexer.name }}Actions, "{{ lexer.name }
 {%- endmacro -%}
 {%- macro SerializedATN(model) -%}
 static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; {{ model.serialized | length }}] = [
-    {{ model.serialized | wrap_list(", ", 4, "    ", 4) }}
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+const _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
 {%- endmacro -%}
 {#- StaticLexerTables replaces SerializedATN for `--static-lexer-dfa` lexers: the
     `_STATIC_LEXER_TABLE_*` statics carry the packed static DFA image. When
@@ -1385,11 +1384,12 @@ static _serializedATN: [i32; {{ model.serialized | length }}] = [
 {%- macro StaticLexerTables(model, atn) -%}
 {% if model.omitAtn %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new_static_lexer(&_STATIC_LEXER_TABLES));
 {% else %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new_with_static_lexer_tables(&_ATN, &_STATIC_LEXER_TABLES));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; {{ atn.serialized | length }}] = [
-    {{ atn.serialized | wrap_list(", ", 4, "    ", 4) }}
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+const _serializedATN: &[u8] = {{ atn.serialized | rust_bytes }};
 {% endif %}static _STATIC_LEXER_TABLES: LazyLock<StaticLexerTables> =
     LazyLock::new(|| StaticLexerTables::from_image(&_STATIC_LEXER_TABLE_WORDS).expect("invalid static lexer DFA table image; regenerate the lexer"));
 static _STATIC_LEXER_TABLE_WORDS: [u32; {{ model.words | length }}] = [
@@ -1401,23 +1401,19 @@ static _STATIC_LEXER_TABLE_WORDS: [u32; {{ model.words | length }}] = [
 {%- macro initValue(typeName) -%}
 {{ rust_type_init(typeName) }}
 {%- endmacro -%}
-{#- PackedSerializedATN: the parser file embeds the packed parser-ATN u32
-    words (PATN v3) decoded by PackedATNDeserializer, not the `i32` serialized
-    ATN words with ATNDeserializer. A `--static-parser-dfa` parser also embeds
-    its static parser DFA tables in the `_STATIC_PARSER_TABLE_*` statics,
-    attached beside the ATN. -#}
-{%- macro PackedSerializedATN(model) -%}
+{#- ParserSerializedATN: embeds the compact binary parser ATN byte stream
+    decoded by CompactATNDeserializer. A `--static-parser-dfa` parser also
+    embeds its static parser DFA tables in `_STATIC_PARSER_TABLE_*`. -#}
+{%- macro ParserSerializedATN(model) -%}
 {% if model.staticTables %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new_with_static_parser_tables(&_ATN, &_STATIC_PARSER_TABLES));
 {% else %}static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
 {% endif -%}
 static _ATN: LazyLock<ATN> = LazyLock::new(|| {
-    PackedATNDeserializer::new()
-        .deserialize(&_serializedATN)
-        .expect("invalid packed parser ATN")
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact parser ATN")
 });
-static _serializedATN: [u32; {{ model.serialized | length }}] = [
-    {{ model.serialized | wrap_list(", ", 4, "    ", 4) }}
-];
+const _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
 {%- if model.staticTables %}
 static _STATIC_PARSER_TABLES: LazyLock<StaticParserTables> = LazyLock::new(|| {
     StaticParserTables::from_image(&_STATIC_PARSER_TABLE_WORDS)

@@ -64,10 +64,11 @@ impl VisitorBasicLexerActions {
 dbt_antlr_runtime::impl_lexer_recog! { VisitorBasicLexerActions, "VisitorBasicLexer.g4" }
 
 static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; 50] = [
-    4, 0, 1, 5, 6, -1, 2, 0, 7, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 4, 
-    0, 1, 1, 0, 0, 0, 1, 3, 1, 0, 0, 0, 3, 4, 5, 65, 0, 0, 4, 2, 1, 0, 0, 
-    0, 1, 0, 0
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+const _serializedATN: &[u8] = b"\
+    ATN\x01\0\x02\x05\x01\0\x01\x01\0\x02\x02&\x01\x11\"\x02\x01\x04\x07\
+    \x01\x15B\x01\x01\x03\0\0";

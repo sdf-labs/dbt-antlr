@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::rule_context::EmptyNodeKind;
 use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
@@ -34,13 +34,13 @@ fn ladder(name: &str, depth: usize, last: &str) -> ATN {
     let units = dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]);
     let _ = std::fs::remove_dir_all(&directory);
     let units = units.expect("compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|unit| unit.parser_packed_words.clone())
+        .find_map(|unit| unit.parser_atn_bytes.clone())
         .expect("parser unit");
-    PackedATNDeserializer::new()
-        .deserialize(&words)
-        .expect("packed ATN deserializes")
+    CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact ATN deserializes")
 }
 
 fn rule_look(atn: &ATN, rule: usize) -> Vec<i32> {

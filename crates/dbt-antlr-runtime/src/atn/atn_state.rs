@@ -299,6 +299,19 @@ impl ATNState {
         &self.transitions
     }
 
+    pub(crate) fn reserve_exact_transitions(&mut self, count: usize) {
+        self.transitions.reserve_exact(count);
+    }
+
+    pub(crate) fn push_transition_unchecked(&mut self, trans: Transition) {
+        if self.transitions.is_empty() {
+            self.epsilon_only_transitions = trans.is_epsilon();
+        } else {
+            self.epsilon_only_transitions &= trans.is_epsilon();
+        }
+        self.transitions.push(trans);
+    }
+
     pub fn add_transition(&mut self, trans: Transition) {
         if self.transitions.is_empty() {
             self.epsilon_only_transitions = trans.is_epsilon()

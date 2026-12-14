@@ -21,7 +21,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::char_stream::CharStream;
@@ -94,12 +94,13 @@ fn compile(kind: GrammarKind, builder: &StaticLexerDfaBuilder) -> Fixture {
         .join(kind.file());
     let units =
         dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]).expect("grammar compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|u| u.lexer_atn_words.clone())
+        .find_map(|u| u.lexer_atn_bytes.clone())
         .expect("lexer unit");
-    let atn: &'static ATN = ATNDeserializer::new(None)
-        .deserialize(&mut words.iter())
+    let atn: &'static ATN = CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact lexer ATN deserializes")
         .into_static();
     let build = builder.build(atn);
     let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
@@ -981,11 +982,13 @@ fn csv_image() -> &'static mut [u32] {
         .join("CSV.g4");
     let units =
         dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]).expect("grammar compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|u| u.lexer_atn_words.clone())
+        .find_map(|u| u.lexer_atn_bytes.clone())
         .expect("lexer unit");
-    let atn = ATNDeserializer::new(None).deserialize(&mut words.iter());
+    let atn = CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact lexer ATN deserializes");
     let words = StaticLexerDfaBuilder::new().build(&atn).words;
     Box::leak(words.into_boxed_slice())
 }

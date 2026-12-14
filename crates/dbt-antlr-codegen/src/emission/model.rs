@@ -150,7 +150,7 @@ pub struct VisitorFileModel {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SerializedAtnModel {
-    pub serialized: Vec<i32>,
+    pub serialized: Vec<u8>,
 }
 
 /// Static lexer DFA table payload of a `--static-lexer-dfa` lexer build.
@@ -175,16 +175,12 @@ impl StaticLexerTablesModel {
     }
 }
 
-/// Packed parser-ATN words of the vendored packed format (`PATN` v3).
-///
-/// Generated parsers embed the packed u32 words instead of the `i32` serialized
-/// ATN, which are decoded at runtime by
-/// `dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer`.
+/// Compact binary parser ATN payload and optional static DFA tables.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PackedAtnModel {
-    /// Packed parser ATN words.
-    pub serialized: Vec<u32>,
+pub struct ParserAtnModel {
+    /// Compact binary ATN bytes.
+    pub serialized: Vec<u8>,
     /// Static parser DFA tables of a `--static-parser-dfa` build, `None` when
     /// the parser has no table.
     pub static_tables: Option<StaticParserTablesModel>,
@@ -245,7 +241,7 @@ pub struct ParserModel {
     pub symbolic_names: Vec<Option<String>>,
     pub funcs: Vec<RuleFunctionModel>,
     pub sempred_funcs: Vec<RuleActionFunctionModel>,
-    pub atn: PackedAtnModel,
+    pub atn: ParserAtnModel,
 }
 
 /// One parser rule function. When `left_recursive` is set, the template

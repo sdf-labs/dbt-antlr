@@ -1,4 +1,6 @@
 #[doc(hidden)]
+pub mod atn_compact_deserializer;
+#[doc(hidden)]
 pub mod atn_config;
 #[doc(hidden)]
 pub mod atn_config_set;
@@ -9,8 +11,6 @@ pub mod atn_deserializer;
 #[cfg(feature = "atn-dump")]
 #[doc(hidden)]
 pub mod atn_dump;
-#[doc(hidden)]
-pub mod atn_packed_deserializer;
 #[doc(hidden)]
 pub mod atn_simulator;
 #[doc(hidden)]

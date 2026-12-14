@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::dfa::static_dfa_build::{
     ModeFailure, StaticLexerDfaBuildOutput, StaticLexerDfaBuilder,
@@ -30,11 +30,13 @@ fn grammar_path(name: &str) -> PathBuf {
 fn build_with(grammar: &str, builder: &StaticLexerDfaBuilder) -> (ATN, StaticLexerDfaBuildOutput) {
     let units = dbt_antlr_codegen::atn_export::compile_atn_data(&grammar_path(grammar), &[])
         .expect("grammar compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|u| u.lexer_atn_words.clone())
+        .find_map(|u| u.lexer_atn_bytes.clone())
         .expect("lexer unit");
-    let atn = ATNDeserializer::new(None).deserialize(&mut words.iter());
+    let atn = CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact lexer ATN deserializes");
     let build = builder.build(&atn);
     (atn, build)
 }
@@ -870,11 +872,13 @@ fn non_counted_recursion_escapes() {
     );
     let units =
         dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]).expect("grammar compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|u| u.lexer_atn_words.clone())
+        .find_map(|u| u.lexer_atn_bytes.clone())
         .expect("lexer unit");
-    let atn = ATNDeserializer::new(None).deserialize(&mut words.iter());
+    let atn = CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact lexer ATN deserializes");
     let build = StaticLexerDfaBuilder::new().build(&atn);
     check_invariants(&build, &atn);
     let dfa = build.table(0).expect("mode 0");

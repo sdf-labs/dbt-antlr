@@ -10,7 +10,7 @@
 //! `ClickHouseLexer.g4` (or of the grammar file itself), for example
 //! `STATIC_LEXER_STRESS=~/work/antlr4/ClickHouse/utils/antlr`. Without the
 //! variable the test prints a skip note and passes, like the `ATN_SWEEP`
-//! tier of `atn_packed_equivalence.rs`.
+//! tier of `atn_compact_equivalence.rs`.
 //!
 //! ClickHouseLexer.g4 is a flat lexer grammar (~310 rules, no modes, no
 //! predicates, no custom actions; `-> skip` commands only), so it must
@@ -25,7 +25,7 @@ use std::time::Instant;
 
 use dbt_antlr_codegen::emission::{emit_files_with_options, EmitOptions};
 use dbt_antlr_codegen::OptimizationOptions;
-use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::dfa::static_dfa_build::{StaticLexerDfaBuildOutput, StaticLexerDfaBuilder};
@@ -155,12 +155,13 @@ fn compile_fixture(grammar: &Path) -> (StaticLexerDfaBuildOutput, Fixture) {
     let library = [grammar.parent().expect("grammar has a dir").to_path_buf()];
     let units = dbt_antlr_codegen::atn_export::compile_atn_data(grammar, &library)
         .expect("grammar compiles");
-    let words = units
+    let bytes = units
         .iter()
-        .find_map(|unit| unit.lexer_atn_words.clone())
+        .find_map(|unit| unit.lexer_atn_bytes.clone())
         .expect("lexer unit");
-    let atn: &'static ATN = ATNDeserializer::new(None)
-        .deserialize(&mut words.iter())
+    let atn: &'static ATN = CompactATNDeserializer::new()
+        .deserialize(&bytes)
+        .expect("compact lexer ATN deserializes")
         .into_static();
     let build = StaticLexerDfaBuilder::new().build(atn);
     let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
