@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.17.1...dbt-antlr-runtime-v0.18.0) - 2026-12-14
+
+### Added
+
+- *(atn)* [**breaking**] replace PATN v3 and lexer v4 serialization with compact binary ATN format ([#214](https://github.com/sdf-labs/dbt-antlr/pull/214))
+
+### Other
+
+- *(runtime,codegen)* deferred zero-cost error synchronization across all parser modes ([#213](https://github.com/sdf-labs/dbt-antlr/pull/213))
+- *(runtime)* replace dyn FnMut with fn pointer and union Call in check_thread_stack! ([#210](https://github.com/sdf-labs/dbt-antlr/pull/210))
+- *(runtime)* mark ParserATNSimulator prediction entrypoints #[inline(never)] ([#208](https://github.com/sdf-labs/dbt-antlr/pull/208))
+
 ## [0.17.1](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.17.0...dbt-antlr-runtime-v0.17.1) - 2026-12-11
 
 ### Fixed

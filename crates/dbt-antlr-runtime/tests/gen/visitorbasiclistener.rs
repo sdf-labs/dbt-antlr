@@ -1,4 +1,4 @@
-// Generated from VisitorBasic.g4 by dbt-antlr 0.17
+// Generated from VisitorBasic.g4 by dbt-antlr 0.18
 use dbt_antlr_runtime::errors::ANTLRError;
 use dbt_antlr_runtime::token::{CommonToken, Token};
 use dbt_antlr_runtime::tree::ParseTreeListener;
