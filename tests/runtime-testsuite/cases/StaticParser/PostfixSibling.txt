@@ -69,7 +69,7 @@ cont A - B C !
 (start cont (c A (w - B)) C !)
 
 [errors.static-dfa-only]
-line 1:11 mismatched input 'C' expecting <EOF>
+line 1:11 mismatched input 'C' expecting {<EOF>, 'A', '-'}
 
 [input]
 cont A - B

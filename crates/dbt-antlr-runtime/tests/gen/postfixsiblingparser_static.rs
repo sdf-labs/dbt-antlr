@@ -216,7 +216,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.err_handler.sync(&mut recog.base, 44)?;
+		loop {
 		match recog.base.input.la(1) {
 		    PostfixSibling_T__6 |PostfixSibling_T__7  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -230,16 +230,20 @@ where
 		        /*------- Outer Most Alt 2 -------*/
 		        {
 		        recog.base.match_token(PostfixSibling_T__1, 23, &mut recog.err_handler)?;
-		        recog.err_handler.sync(&mut recog.base, 27)?;
 		        _la = recog.base.input.la(1);
+		        while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.err_handler.sync(&mut recog.base, 27)? {
+		        	_la = recog.base.input.la(1);
+		        }
 		        while _la==PostfixSibling_T__6 || _la==PostfixSibling_T__7 {
 		        	{
 		        	{
 		        	recog._r(24)?;
 		        	}
 		        	}
-		        	recog.err_handler.sync(&mut recog.base, 29)?;
 		        	_la = recog.base.input.la(1);
+		        	while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.err_handler.sync(&mut recog.base, 29)? {
+		        		_la = recog.base.input.la(1);
+		        	}
 		        }
 		        recog.base.match_token(PostfixSibling_T__2, 30, &mut recog.err_handler)?;
 		        recog.base.match_token(PostfixSibling_EOF, 31, &mut recog.err_handler)?;
@@ -265,7 +269,12 @@ where
 		        recog._m(41)?;
 		        recog.base.match_token(PostfixSibling_EOF, 42, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 44))?
+			_ => {
+				recog.base.sync_or_no_alt(44, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -306,13 +315,12 @@ where
 	fn _r(&mut self, _invoking_state: i32) -> Result<&'arena RContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 52)?;
+		loop {
 		match recog.base.input.la(1) {
 		    PostfixSibling_T__6  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
 		        recog.base.match_token(PostfixSibling_T__6, 46, &mut recog.err_handler)?;
-		        recog.err_handler.sync(&mut recog.base, 48)?;
 		        match { let _sdp = recog.base.dfa_predict(2, 48)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(2, 48, &mut recog.base)? } else { _sdp } } {
 		        	x if x == 1 =>{
 		        		{
@@ -329,7 +337,12 @@ where
 		        recog.base.match_token(PostfixSibling_T__7, 50, &mut recog.err_handler)?;
 		        recog.base.match_token(PostfixSibling_T__8, 51, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 52))?
+			_ => {
+				recog.base.sync_or_no_alt(52, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -419,7 +432,7 @@ where
         dbt_antlr_runtime::check_thread_stack!(self._q(_invoking_state));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| QContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena QContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 69)?;
+		loop {
 		match recog.base.input.la(1) {
 		    PostfixSibling_T__9  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -434,7 +447,6 @@ where
 		        /*------- Outer Most Alt 2 -------*/
 		        {
 		        recog.base.match_token(PostfixSibling_T__6, 63, &mut recog.err_handler)?;
-		        recog.err_handler.sync(&mut recog.base, 65)?;
 		        match { let _sdp = recog.base.dfa_predict(4, 65)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(4, 65, &mut recog.base)? } else { _sdp } } {
 		        	x if x == 1 =>{
 		        		{
@@ -451,7 +463,12 @@ where
 		        recog.base.match_token(PostfixSibling_T__7, 67, &mut recog.err_handler)?;
 		        recog.base.match_token(PostfixSibling_T__8, 68, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 69))?
+			_ => {
+				recog.base.sync_or_no_alt(69, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -538,13 +555,12 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| CContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena CContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.err_handler.sync(&mut recog.base, 86)?;
+		loop {
 		match recog.base.input.la(1) {
 		    PostfixSibling_T__6  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
 		        recog.base.match_token(PostfixSibling_T__6, 74, &mut recog.err_handler)?;
-		        recog.err_handler.sync(&mut recog.base, 76)?;
 		        match { let _sdp = recog.base.dfa_predict(6, 76)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(6, 76, &mut recog.base)? } else { _sdp } } {
 		        	x if x == 1 =>{
 		        		{
@@ -554,7 +570,6 @@ where
 
 		        	_ => {}
 		        }
-		        recog.err_handler.sync(&mut recog.base, 82)?;
 		        _la = recog.base.input.la(1);
 		        if _la==PostfixSibling_T__6 || _la==PostfixSibling_T__7 {
 		        	{
@@ -571,7 +586,12 @@ where
 		        recog.base.match_token(PostfixSibling_T__7, 84, &mut recog.err_handler)?;
 		        recog.base.match_token(PostfixSibling_T__8, 85, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 86))?
+			_ => {
+				recog.base.sync_or_no_alt(86, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -665,20 +685,20 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog.base.match_token(PostfixSibling_T__6, 91, &mut recog.err_handler)?;
-		recog.err_handler.sync(&mut recog.base, 103)?;
 		match { let _sdp = recog.base.dfa_predict(11, 103)?; if _sdp == INVALID_ALT { recog.get_interpreter().adaptive_predict(11, 103, &mut recog.base)? } else { _sdp } } {
 			x if x == 1 =>{
 				{
 				recog._v(92)?;
-				recog.err_handler.sync(&mut recog.base, 101)?;
 				_la = recog.base.input.la(1);
 				if _la==PostfixSibling_T__6 {
 					{
 					recog._m(93)?;
 					recog.base.match_token(PostfixSibling_T__7, 94, &mut recog.err_handler)?;
 					recog.base.match_token(PostfixSibling_T__8, 95, &mut recog.err_handler)?;
-					recog.err_handler.sync(&mut recog.base, 97)?;
 					_la = recog.base.input.la(1);
+					while !(_la==PostfixSibling_T__6) && !(_la==PostfixSibling_T__13) && recog.err_handler.sync(&mut recog.base, 97)? {
+						_la = recog.base.input.la(1);
+					}
 					if _la==PostfixSibling_T__6 {
 						{
 						recog._m(96)?;

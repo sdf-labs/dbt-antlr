@@ -40,4 +40,4 @@ a*b,c,x*y>>r
 (s (expr (expr (expr a) * (expr b)) , (expr (expr c) , (expr (expr (expr x) * (expr y)) >> (expr r))) <EOF>) <EOF>)
 
 [errors.static-dfa-only]
-line 1:12 mismatched input '<EOF>' expecting '>>'
+line 1:12 extraneous input '<EOF>' expecting {',', '>>'}

@@ -246,10 +246,6 @@ pub struct ParserModel {
     pub funcs: Vec<RuleFunctionModel>,
     pub sempred_funcs: Vec<RuleActionFunctionModel>,
     pub atn: PackedAtnModel,
-    /// Whether to omit `err_handler.sync` calls in choice blocks. Currently set
-    /// only by `--static-dfa-only` mode (see also
-    /// https://github.com/sdf-labs/dbt-antlr/issues/128)
-    pub omit_sync: bool,
 }
 
 /// One parser rule function. When `left_recursive` is set, the template
@@ -317,6 +313,12 @@ pub struct ChoiceModel {
     /// Whether the static table prediction can return no alternative and
     /// has to fall back to `adaptive_predict`.
     pub table_can_defer: bool,
+    /// Whether the block syncs on a mismatch at `state_number`: the next
+    /// tokens of that state do not include `TOKEN_EPSILON`, so the subrule
+    /// cannot end the rule. The sync runs only on cold paths: a failed
+    /// prediction, an LL(1) mismatch, or a loop exit on a token outside the
+    /// loop follow set.
+    pub sync: bool,
 }
 
 /// One shared-descent group of a `DescentAltBlock`.
@@ -547,6 +549,9 @@ pub enum SrcOpModel {
         choice: ChoiceModel,
         alts: Vec<Self>,
         error: Box<Self>,
+        /// The test of the tokens after the skipped block, when the block
+        /// syncs (`choice.sync`).
+        follow_expr: Option<Box<Self>>,
     },
     LL1OptionalBlockSingleAlt {
         choice: ChoiceModel,
@@ -554,7 +559,9 @@ pub enum SrcOpModel {
         alts: Vec<Self>,
         preamble: Vec<Self>,
         error: Box<Self>,
-        follow_expr: Box<Self>,
+        /// The test of the tokens after the skipped block, when the block
+        /// syncs (`choice.sync`).
+        follow_expr: Option<Box<Self>>,
     },
     LL1StarBlockSingleAlt {
         choice: ChoiceModel,
@@ -562,6 +569,9 @@ pub enum SrcOpModel {
         alts: Vec<Self>,
         preamble: Vec<Self>,
         iteration: Vec<Self>,
+        /// The test of the tokens after the loop, when the loop syncs
+        /// (`choice.sync`).
+        follow_expr: Option<Box<Self>>,
     },
     LL1PlusBlockSingleAlt {
         choice: ChoiceModel,
@@ -569,6 +579,12 @@ pub enum SrcOpModel {
         alts: Vec<Self>,
         preamble: Vec<Self>,
         iteration: Vec<Self>,
+        /// The test of the tokens after the loop, when the loop syncs
+        /// (`choice.sync`).
+        follow_expr: Option<Box<Self>>,
+        /// The test of the tokens that start the first iteration, when the
+        /// block start syncs.
+        starter_expr: Option<Box<Self>>,
     },
     AltBlock {
         choice: ChoiceModel,
@@ -588,6 +604,9 @@ pub enum SrcOpModel {
         choice: ChoiceModel,
         alts: Vec<Self>,
         error: Box<Self>,
+        /// The test of the tokens that start the first iteration, when the
+        /// block start syncs.
+        starter_expr: Option<Box<Self>>,
     },
     /// A `(A | B | C)` block predicted from a static SLL DFA table.
     DFAAltBlock {
@@ -619,6 +638,9 @@ pub enum SrcOpModel {
         choice: ChoiceModel,
         alts: Vec<Self>,
         error: Box<Self>,
+        /// The test of the tokens that start the first iteration, when the
+        /// block start syncs.
+        starter_expr: Option<Box<Self>>,
     },
     InvokeRule {
         name: String,
@@ -673,6 +695,13 @@ pub enum SrcOpModel {
     TestSetInline {
         var_name: String,
         bitsets: Vec<BitsetModel>,
+    },
+    /// A test of a large token set with a bit table: bit `t + 1` holds the
+    /// token type `t` (`token_set_contains` of the runtime).
+    TestSetTable {
+        var_name: String,
+        /// The 64-bit words of the table as hexadecimal literals.
+        words: Vec<String>,
     },
     ThrowNoViableAlt {
         state_number: i32,

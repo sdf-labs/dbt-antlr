@@ -84,10 +84,11 @@ trim ( a . b c )
 (s (p trim ( (p (p a) . b) (p c) )) <EOF>)
 
 [output.static-dfa-only]
-(s (p trim ( (p a) (p . b c) )) <EOF>)
+(s (p trim ( (p a) (p . b) c )) <EOF>)
 
 [errors.static-dfa-only]
-line 1:9 no viable alternative at input '.'
+line 1:9 extraneous input '.' expecting {'[', 'prior', 'trim', ID}
+line 1:13 extraneous input 'c' expecting ')'
 
 [input]
 trim ( a + b . c d )
@@ -96,10 +97,11 @@ trim ( a + b . c d )
 (s (p trim ( (p (p a) + (p (p b) . c)) (p d) )) <EOF>)
 
 [output.static-dfa-only]
-(s (p trim ( (p (p a) + (p b)) (p . c d) )) <EOF>)
+(s (p trim ( (p (p a) + (p b)) (p . c) d )) <EOF>)
 
 [errors.static-dfa-only]
-line 1:13 no viable alternative at input '.'
+line 1:13 extraneous input '.' expecting {'[', 'prior', 'trim', ID}
+line 1:17 extraneous input 'd' expecting ')'
 
 [input]
 prior a [ x : b . c ] . d

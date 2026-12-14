@@ -55,4 +55,4 @@ between X1 and X2 or between X3 and X4
 ;
 
 [errors.static-dfa-only]
-line 16:0 mismatched input ';' expecting 'and'
+line 16:0 mismatched input ';' expecting {'and', 'or', '?'}

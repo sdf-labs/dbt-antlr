@@ -1,6 +1,6 @@
 [notes]
 GuardExpr.g4: guarded takes and skips inside/outside assignment targets, at the 16-token lookahead frontier, and ambiguous/wrong-skip cases.
---static-dfa-only: guarded states skip when the assignment target is on the stack without full-LL fallback (G4S192), so ambiguous `set a = b = c ;` skips and `set a = ( b ) = c = d ;` reports a syntax error at the second `=`; error recovery also omits err_handler.sync on invalid `set = a ;` / `set a ;`.
+--static-dfa-only: guarded states skip when the assignment target is on the stack without full-LL fallback (G4S192), so ambiguous `set a = b = c ;` skips and `set a = ( b ) = c = d ;` reports a syntax error at the second `=`.
 
 [type]
 Parser
@@ -69,7 +69,7 @@ set a = ( b ) = c = d ;
 (prog (stmt set (expr (value a)) = (expr (value ( (expr (value b)) )) (pred = (value c))) =) (stmt (expr (value d)) ;) <EOF>)
 
 [errors.static-dfa-only]
-line 1:18 mismatched input '=' expecting ';'
+line 1:18 mismatched input '=' expecting {';', 'AND', 'OR'}
 
 [input]
 a = b ;
@@ -136,10 +136,11 @@ line 1:4 extraneous input '=' expecting {'NOT', '(', ID, INT}
 line 1:8 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
 
 [output.static-dfa-only]
-(prog (stmt set expr = (expr (value a)) ;) <EOF>)
+(prog (stmt set (expr = (value a)) ;) <EOF>)
 
 [errors.static-dfa-only]
-line 1:4 no viable alternative at input '='
+line 1:4 extraneous input '=' expecting {'NOT', '(', ID, INT}
+line 1:8 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
 
 [input]
 set a ;
@@ -154,7 +155,7 @@ line 1:6 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
 (prog (stmt set (expr (value a)) ;) <EOF>)
 
 [errors.static-dfa-only]
-line 1:6 mismatched input ';' expecting '='
+line 1:6 mismatched input ';' expecting {'=', 'AND', 'OR', '<', '>', 'IN'}
 
 [input]
 a ;

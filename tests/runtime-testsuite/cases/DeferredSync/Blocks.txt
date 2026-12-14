@@ -1,0 +1,521 @@
+[notes]
+Alternative and optional blocks delete one stray token before the prediction, like the eager sync of ANTLR4. A prediction that fails after one valid token keeps its no viable alternative error.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/DeferredSync.g4
+
+[start]
+blocks
+
+[flags]
+printTree
+
+[input]
+B1 a foo ;
+
+[output]
+(blocks B1 (ll1Alt a foo ;) <EOF>)
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt a foo ;) <EOF>)
+
+[input]
+B1 b foo ;
+
+[output]
+(blocks B1 (ll1Alt b foo ;) <EOF>)
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt b foo ;) <EOF>)
+
+[input]
+B1 + a foo ;
+
+[output]
+(blocks B1 (ll1Alt + a foo ;) <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt + a foo ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting {'a', 'b'}
+
+[input]
+B1 + b foo ;
+
+[output]
+(blocks B1 (ll1Alt + b foo ;) <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt + b foo ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting {'a', 'b'}
+
+[input]
+B1 + + ;
+
+[output]
+(blocks B1 (ll1Alt + + ;) <EOF>)
+
+[errors]
+line 1:3 mismatched input '+' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt + + ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting {'a', 'b'}
+
+[input]
+B1 ;
+
+[output]
+(blocks B1 (ll1Alt ;) <EOF>)
+
+[errors]
+line 1:3 mismatched input ';' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B1 (ll1Alt ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input ';' expecting {'a', 'b'}
+
+[input]
+B2 a b ;
+
+[output]
+(blocks B2 (dfaAlt a b ;) <EOF>)
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt a b ;) <EOF>)
+
+[input]
+B2 a c ;
+
+[output]
+(blocks B2 (dfaAlt a c ;) <EOF>)
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt a c ;) <EOF>)
+
+[input]
+B2 d e ;
+
+[output]
+(blocks B2 (dfaAlt d e ;) <EOF>)
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt d e ;) <EOF>)
+
+[input]
+B2 + a b ;
+
+[output]
+(blocks B2 (dfaAlt + a b ;) <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting {'a', 'd'}
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt + a b ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting {'a', 'd'}
+
+[input]
+B2 + d e ;
+
+[output]
+(blocks B2 (dfaAlt + d e ;) <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting {'a', 'd'}
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt + d e ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting {'a', 'd'}
+
+[input]
+B2 + + ;
+
+[output]
+(blocks B2 (dfaAlt + + ;) <EOF>)
+
+[errors]
+line 1:3 mismatched input '+' expecting {'a', 'd'}
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt + + ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting {'a', 'd'}
+
+[input]
+B2 a + ;
+
+[output]
+(blocks B2 (dfaAlt a + ;) <EOF>)
+
+[errors]
+line 1:5 no viable alternative at input 'a+'
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt a + ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 no viable alternative at input 'a+'
+
+[input]
+B2 d + ;
+
+[output]
+(blocks B2 (dfaAlt d + ;) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting 'e'
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt d + ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting 'e'
+
+[input]
+B2 a ;
+
+[output]
+(blocks B2 (dfaAlt a ;) <EOF>)
+
+[errors]
+line 1:5 no viable alternative at input 'a;'
+
+[output.static-dfa-only]
+(blocks B2 (dfaAlt a ;) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 no viable alternative at input 'a;'
+
+[input]
+B3 ( )
+
+[output]
+(blocks B3 (ll1Opt ( )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( )) <EOF>)
+
+[input]
+B3 ( a foo )
+
+[output]
+(blocks B3 (ll1Opt ( a foo )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( a foo )) <EOF>)
+
+[input]
+B3 ( + a foo )
+
+[output]
+(blocks B3 (ll1Opt ( + a foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( + a foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+B3 ( + )
+
+[output]
+(blocks B3 (ll1Opt ( + )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+B3 ( + + )
+
+[output]
+(blocks B3 (ll1Opt ( + + )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( + + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {')', 'a', 'b'}
+
+[input]
+B3 ( c )
+
+[output]
+(blocks B3 (ll1Opt ( c )) <EOF>)
+
+[errors]
+line 1:5 extraneous input 'c' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(blocks B3 (ll1Opt ( c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input 'c' expecting {')', 'a', 'b'}
+
+[input]
+B4 ( )
+
+[output]
+(blocks B4 (ll1OptSingle ( )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B4 (ll1OptSingle ( )) <EOF>)
+
+[input]
+B4 ( a foo )
+
+[output]
+(blocks B4 (ll1OptSingle ( a foo )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B4 (ll1OptSingle ( a foo )) <EOF>)
+
+[input]
+B4 ( + )
+
+[output]
+(blocks B4 (ll1OptSingle ( + )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a'}
+
+[output.static-dfa-only]
+(blocks B4 (ll1OptSingle ( + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a'}
+
+[input]
+B4 ( + a foo )
+
+[output]
+(blocks B4 (ll1OptSingle ( + a foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a'}
+
+[output.static-dfa-only]
+(blocks B4 (ll1OptSingle ( + a foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a'}
+
+[input]
+B4 ( b )
+
+[output]
+(blocks B4 (ll1OptSingle ( b )) <EOF>)
+
+[errors]
+line 1:5 extraneous input 'b' expecting {')', 'a'}
+
+[output.static-dfa-only]
+(blocks B4 (ll1OptSingle ( b )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input 'b' expecting {')', 'a'}
+
+[input]
+B5 ( a c )
+
+[output]
+(blocks B5 (dfaOpt ( a c )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( a c )) <EOF>)
+
+[input]
+B5 ( a b a c )
+
+[output]
+(blocks B5 (dfaOpt ( a b a c )) <EOF>)
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( a b a c )) <EOF>)
+
+[input]
+B5 ( + a b a c )
+
+[output]
+(blocks B5 (dfaOpt ( + a b a c )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( + a b a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting 'a'
+
+[input]
+B5 ( + a c )
+
+[output]
+(blocks B5 (dfaOpt ( + a c )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( + a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting 'a'
+
+[input]
+B5 ( + + )
+
+[output]
+(blocks B5 (dfaOpt ( + + )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( + + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting 'a'
+
+[input]
+B5 ( a + )
+
+[output]
+(blocks B5 (dfaOpt ( a + )) <EOF>)
+
+[errors]
+line 1:7 no viable alternative at input 'a+'
+
+[output.static-dfa-only]
+(blocks B5 (dfaOpt ( a + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 no viable alternative at input 'a+'
+
+[input]
+B6 foo ;
+
+[output]
+(blocks B6 (expr foo) ; <EOF>)
+
+[output.static-dfa-only]
+(blocks B6 (expr foo) ; <EOF>)
+
+[input]
+B6 foo + goo ;
+
+[output]
+(blocks B6 (expr (expr foo) + (expr goo)) ; <EOF>)
+
+[output.static-dfa-only]
+(blocks B6 (expr (expr foo) + (expr goo)) ; <EOF>)
+
+[input]
+B6 foo goo
+
+[output]
+(blocks B6 (expr foo) goo)
+
+[errors]
+line 1:7 mismatched input 'goo' expecting {';', '+'}
+
+[output.static-dfa-only]
+(blocks B6 (expr foo) goo)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input 'goo' expecting {';', '+'}
+
+[input]
+B6 foo + goo hoo
+
+[output]
+(blocks B6 (expr (expr foo) + (expr goo)) hoo)
+
+[errors]
+line 1:13 mismatched input 'hoo' expecting {';', '+'}
+
+[output.static-dfa-only]
+(blocks B6 (expr (expr foo) + (expr goo)) hoo)
+
+[errors.static-dfa-only]
+line 1:13 mismatched input 'hoo' expecting {';', '+'}
+
+[input]
+B6 ( foo goo ) ;
+
+[output]
+(blocks B6 (expr ( (expr foo) goo )) ; <EOF>)
+
+[errors]
+line 1:9 extraneous input 'goo' expecting ')'
+
+[output.static-dfa-only]
+(blocks B6 (expr ( (expr foo) goo )) ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input 'goo' expecting ')'
+
+[input]
+B6 + foo ;
+
+[output]
+(blocks B6 (expr + foo) ; <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting {'(', ID}
+
+[output.static-dfa-only]
+(blocks B6 (expr + foo) ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting {'(', ID}
+
+[input]
+B6 ( foo ;
+
+[output]
+(blocks B6 (expr ( (expr foo) <missing ')'>) ; <EOF>)
+
+[errors]
+line 1:9 missing ')' at ';'
+
+[output.static-dfa-only]
+(blocks B6 (expr ( (expr foo) <missing ')'>) ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 missing ')' at ';'

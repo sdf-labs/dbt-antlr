@@ -198,16 +198,20 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 15)?;
 		_la = recog.base.input.la(1);
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.err_handler.sync(&mut recog.base, 15)? {
+			_la = recog.base.input.la(1);
+		}
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0) {
 			{
 			{
 			recog._statement(12)?;
 			}
 			}
-			recog.err_handler.sync(&mut recog.base, 17)?;
 			_la = recog.base.input.la(1);
+			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.err_handler.sync(&mut recog.base, 17)? {
+				_la = recog.base.input.la(1);
+			}
 		}
 		recog.base.match_token(KeywordsParser_EOF, 18, &mut recog.err_handler)?;
 		}
@@ -258,7 +262,7 @@ where
 	fn _statement(&mut self, _invoking_state: i32) -> Result<&'arena StatementContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StatementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StatementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 23)?;
+		loop {
 		match recog.base.input.la(1) {
 		    KeywordsParser_CLASS  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -275,7 +279,12 @@ where
 		        {
 		        recog._boom(22)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 23))?
+			_ => {
+				recog.base.sync_or_no_alt(23, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -338,15 +347,16 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog.base.match_token(KeywordsParser_CLASS, 25, &mut recog.err_handler)?;
-		recog.err_handler.sync(&mut recog.base, 27)?;
 		_la = recog.base.input.la(1);
+		while !(_la==KeywordsParser_ID) && recog.err_handler.sync(&mut recog.base, 27)? {
+			_la = recog.base.input.la(1);
+		}
 		loop {
 			{
 			{
 			recog.base.match_token(KeywordsParser_ID, 26, &mut recog.err_handler)?;
 			}
 			}
-			recog.err_handler.sync(&mut recog.base, 29)?;
 			_la = recog.base.input.la(1);
 			if !(_la==KeywordsParser_ID) {break}
 		}

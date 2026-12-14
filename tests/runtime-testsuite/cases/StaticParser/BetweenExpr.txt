@@ -1,6 +1,6 @@
 [notes]
 BetweenExpr.g4: BETWEEN ... AND ... collision with boolean AND and lambda bodies.
---static-dfa-only: guarded AND inside BETWEEN exits the lambda body statically (G4S192), and invalid input omits err_handler.sync.
+--static-dfa-only: guarded AND inside BETWEEN exits the lambda body statically (G4S192).
 
 [type]
 Parser
@@ -171,7 +171,7 @@ line 1:15 mismatched input 'BETWEEN' expecting {<EOF>, 'AND', 'OR', '*', '/', '+
 (s (b (b (v (atom a)) (pred < (v (atom b)))) OR (b (v (atom c)) (pred > (v (atom d))))) BETWEEN 1 AND 2)
 
 [errors.static-dfa-only]
-line 1:15 mismatched input 'BETWEEN' expecting <EOF>
+line 1:15 mismatched input 'BETWEEN' expecting {<EOF>, 'AND', 'OR', '*', '/', '+', '-'}
 
 [input]
 ( a BETWEEN 1 AND 2 ) AND b

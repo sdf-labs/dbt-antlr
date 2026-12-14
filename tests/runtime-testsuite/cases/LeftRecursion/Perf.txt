@@ -60,7 +60,7 @@ between a and b and not c;
 (stat (expr between (expr (expr (expr a) and (expr b)) and (expr not (expr c)))) ;)
 
 [errors.static-dfa-only]
-line 1:25 mismatched input ';' expecting 'and'
+line 1:25 mismatched input ';' expecting {'and', 'or', '?'}
 
 [input]
 between X1 and X2 or between X3 and X4 and
@@ -86,4 +86,4 @@ between X1 and X2 or between X3 and X4;
 (stat (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr (expr X3) and (expr X4)) and (expr between (expr (expr (expr X1) and (expr X2)) or (expr between (expr (expr X3) and (expr X4)))) ;)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>)) <EOF>) <missing ';'>)
 
 [errors.static-dfa-only]
-line 15:38 mismatched input ';' expecting 'and'
+line 15:38 mismatched input ';' expecting {'and', 'or', '?'}

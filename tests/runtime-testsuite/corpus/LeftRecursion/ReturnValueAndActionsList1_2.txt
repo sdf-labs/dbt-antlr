@@ -40,4 +40,4 @@ a,c>>x
 (s (expr (expr a) , (expr (expr c) >> (expr x))) <EOF>)
 
 [errors.static-dfa-only]
-line 1:6 mismatched input '<EOF>' expecting '>>'
+line 1:6 extraneous input '<EOF>' expecting {',', '>>'}

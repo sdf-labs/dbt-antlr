@@ -221,7 +221,7 @@ where
         dbt_antlr_runtime::check_thread_stack!(self._s(_invoking_state));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 11)?;
+		loop {
 		match recog.base.input.la(1) {
 		    Labels_T__4 |Labels_ID |Labels_INT  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -236,7 +236,12 @@ where
 		        recog._blk(8)?;
 		        recog.base.match_token(Labels_T__1, 9, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 11))?
+			_ => {
+				recog.base.sync_or_no_alt(11, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -773,7 +778,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 23)?;
+		loop {
 		match recog.base.input.la(1) {
 		    Labels_INT  => {
 		        {
@@ -805,18 +810,21 @@ where
 		        let tmp = { if let Some(it) = &recog.ctx().unwrap().as_rule_context::<AnIDContext<TF::Tok>>().unwrap().ID { it.get_text() } else { "null" } .to_owned()}.to_owned();
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AnIDContext<TF::Tok>>().unwrap().set_v(tmp); }
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 23))?
+			_ => {
+				recog.base.sync_or_no_alt(23, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 43)?;
 		_alt = recog.get_interpreter().adaptive_predict(3, 43, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 41)?;
-				match recog.get_interpreter().adaptive_predict(2, 41, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(2, 41, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -906,7 +914,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 45)?;
 			_alt = recog.get_interpreter().adaptive_predict(3, 45, &mut recog.base)?;
 		}
 		}

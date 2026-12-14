@@ -141,8 +141,8 @@ row ( 1 , 2 )
 (start (expr (operand row)) (expr (operand ( (expr (operand 1)) ,)) (expr (operand 2)) ) <EOF>)
 
 [errors.static-dfa-only]
-line 1:8 mismatched input ',' expecting ')'
-line 1:12 extraneous input ')' expecting <EOF>
+line 1:8 mismatched input ',' expecting {'||', '+', '-', '*', '/', '<<', ')'}
+line 1:12 extraneous input ')' expecting {<EOF>, '+', '-', '(', 'CAST', 'TRY_CAST', 'CASE', 'EXTRACT', 'SUBSTRING', 'POSITION', 'ROW', 'TIMESTAMP', 'INTERVAL', ID, INT}
 
 [input]
 1 + 2 + 3 + 4
@@ -244,8 +244,8 @@ SUBSTRING ( 1 - 2 FROM 3 )
 (start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand 2))) FROM)) (expr (operand 3)) ) <EOF>)
 
 [errors.static-dfa-only]
-line 1:18 mismatched input 'FROM' expecting ')'
-line 1:25 extraneous input ')' expecting <EOF>
+line 1:18 mismatched input 'FROM' expecting {')', 'FOR'}
+line 1:25 extraneous input ')' expecting {<EOF>, '+', '-', '(', 'CAST', 'TRY_CAST', 'CASE', 'EXTRACT', 'SUBSTRING', 'POSITION', 'ROW', 'TIMESTAMP', 'INTERVAL', ID, INT}
 
 [input]
 SUBSTRING ( 1 - ( 2 ) FROM 3 )
@@ -257,8 +257,8 @@ SUBSTRING ( 1 - ( 2 ) FROM 3 )
 (start (expr (operand SUBSTRING ( (expr (operand 1)) (expr - (expr (operand ( (expr (operand 2)) )))) FROM)) (expr (operand 3)) ) <EOF>)
 
 [errors.static-dfa-only]
-line 1:22 mismatched input 'FROM' expecting ')'
-line 1:29 extraneous input ')' expecting <EOF>
+line 1:22 mismatched input 'FROM' expecting {')', 'FOR'}
+line 1:29 extraneous input ')' expecting {<EOF>, '+', '-', '(', 'CAST', 'TRY_CAST', 'CASE', 'EXTRACT', 'SUBSTRING', 'POSITION', 'ROW', 'TIMESTAMP', 'INTERVAL', ID, INT}
 
 [input]
 ( 1 - ( 2 ) )

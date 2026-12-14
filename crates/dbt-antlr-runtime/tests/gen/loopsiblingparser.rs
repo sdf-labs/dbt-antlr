@@ -287,8 +287,7 @@ where
 	fn _start(&mut self, _invoking_state: i32) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 39)?;
-		match recog.get_interpreter().adaptive_predict(0, 39, &mut recog.base)? {
+		match recog.base.adaptive_predict_sync(0, 39, &mut recog.err_handler)? {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -404,7 +403,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 45)?;
+		loop {
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
@@ -415,18 +414,21 @@ where
 		        {
 		        recog.base.match_token(LoopSibling_ID, 44, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 45))?
+			_ => {
+				recog.base.sync_or_no_alt(45, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 54)?;
 		_alt = recog.get_interpreter().adaptive_predict(3, 54, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 52)?;
-				match recog.get_interpreter().adaptive_predict(2, 52, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(2, 52, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -458,7 +460,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 56)?;
 			_alt = recog.get_interpreter().adaptive_predict(3, 56, &mut recog.base)?;
 		}
 		}
@@ -518,7 +519,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 65)?;
+		loop {
 		match recog.base.input.la(1) {
 		    LoopSibling_T__7  => {
 		        {
@@ -535,11 +536,15 @@ where
 		        {
 		        recog.base.match_token(LoopSibling_ID, 64, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 65))?
+			_ => {
+				recog.base.sync_or_no_alt(65, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 72)?;
 		_alt = recog.get_interpreter().adaptive_predict(5, 72, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
@@ -558,7 +563,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 74)?;
 			_alt = recog.get_interpreter().adaptive_predict(5, 74, &mut recog.base)?;
 		}
 		}
@@ -618,7 +622,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 79)?;
+		loop {
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
@@ -629,18 +633,21 @@ where
 		        {
 		        recog.base.match_token(LoopSibling_ID, 78, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 79))?
+			_ => {
+				recog.base.sync_or_no_alt(79, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 92)?;
 		_alt = recog.get_interpreter().adaptive_predict(8, 92, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 90)?;
-				match recog.get_interpreter().adaptive_predict(7, 90, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(7, 90, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -675,7 +682,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 94)?;
 			_alt = recog.get_interpreter().adaptive_predict(8, 94, &mut recog.base)?;
 		}
 		}
@@ -741,7 +747,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 99)?;
+		loop {
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
@@ -752,18 +758,21 @@ where
 		        {
 		        recog.base.match_token(LoopSibling_ID, 98, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 99))?
+			_ => {
+				recog.base.sync_or_no_alt(99, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 116)?;
 		_alt = recog.get_interpreter().adaptive_predict(12, 116, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 114)?;
-				match recog.get_interpreter().adaptive_predict(11, 114, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(11, 114, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -789,7 +798,6 @@ where
 						}
 						recog.base.match_token(LoopSibling_T__8, 105, &mut recog.err_handler)?;
 						recog.tail_rec(0, 106)?;
-						recog.err_handler.sync(&mut recog.base, 112)?;
 						match recog.get_interpreter().adaptive_predict(10, 112, &mut recog.base)? {
 							x if x == 1=>{
 								{
@@ -810,7 +818,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 118)?;
 			_alt = recog.get_interpreter().adaptive_predict(12, 118, &mut recog.base)?;
 		}
 		}
@@ -875,14 +882,12 @@ where
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 136)?;
 		_alt = recog.get_interpreter().adaptive_predict(14, 136, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 134)?;
-				match recog.get_interpreter().adaptive_predict(13, 134, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(13, 134, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -931,7 +936,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 138)?;
 			_alt = recog.get_interpreter().adaptive_predict(14, 138, &mut recog.base)?;
 		}
 		}

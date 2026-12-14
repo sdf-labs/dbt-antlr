@@ -127,8 +127,8 @@ impl<'input, 'arena>
         &mut self,
         _recognizer: &mut ExplainBase<'input, 'arena>,
         _state: i32,
-    ) -> Result<(), ANTLRError> {
-        Ok(())
+    ) -> Result<bool, ANTLRError> {
+        Ok(false)
     }
 
     fn in_error_recovery_mode(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>) -> bool {

@@ -1,0 +1,560 @@
+[notes]
+A mismatch after a skipped optional subrule expects the tokens of that subrule, also through nested rules, rules without tokens, and rule-trailing loops.
+`K5 a d +` expects only ';': the expected tokens include the subrules that the parse skipped after the last consumed token, not the `'b'?` that ANTLR4 still reports after the match of 'd'.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/DeferredSync.g4
+
+[start]
+skipped
+
+[flags]
+printTree
+
+[input]
+K1 a ;
+
+[output]
+(skipped K1 (termOpt a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K1 (termOpt a) ; <EOF>)
+
+[input]
+K1 a b ;
+
+[output]
+(skipped K1 (termOpt a b) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K1 (termOpt a b) ; <EOF>)
+
+[input]
+K1 a +
+
+[output]
+(skipped K1 (termOpt a) +)
+
+[errors]
+line 1:5 mismatched input '+' expecting {'b', ';'}
+
+[output.static-dfa-only]
+(skipped K1 (termOpt a) +)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {'b', ';'}
+
+[input]
+K1 a b +
+
+[output]
+(skipped K1 (termOpt a b) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K1 (termOpt a b) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K2 a ;
+
+[output]
+(skipped K2 (outerOpt (innerOpt a)) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a)) ; <EOF>)
+
+[input]
+K2 a c ;
+
+[output]
+(skipped K2 (outerOpt (innerOpt a c)) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a c)) ; <EOF>)
+
+[input]
+K2 a b ;
+
+[output]
+(skipped K2 (outerOpt (innerOpt a) b) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a) b) ; <EOF>)
+
+[input]
+K2 a c b ;
+
+[output]
+(skipped K2 (outerOpt (innerOpt a c) b) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a c) b) ; <EOF>)
+
+[input]
+K2 a +
+
+[output]
+(skipped K2 (outerOpt (innerOpt a)) +)
+
+[errors]
+line 1:5 mismatched input '+' expecting {'b', 'c', ';'}
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a)) +)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {'b', 'c', ';'}
+
+[input]
+K2 a c +
+
+[output]
+(skipped K2 (outerOpt (innerOpt a c)) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a c)) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[input]
+K2 a b +
+
+[output]
+(skipped K2 (outerOpt (innerOpt a) b) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K2 (outerOpt (innerOpt a) b) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K3 a ;
+
+[output]
+(skipped K3 (sibOne a) sibTwo ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a) sibTwo ; <EOF>)
+
+[input]
+K3 a b ;
+
+[output]
+(skipped K3 (sibOne a b) sibTwo ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a b) sibTwo ; <EOF>)
+
+[input]
+K3 a c ;
+
+[output]
+(skipped K3 (sibOne a) (sibTwo c) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a) (sibTwo c) ; <EOF>)
+
+[input]
+K3 a b c ;
+
+[output]
+(skipped K3 (sibOne a b) (sibTwo c) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a b) (sibTwo c) ; <EOF>)
+
+[input]
+K3 a +
+
+[output]
+(skipped K3 (sibOne a) sibTwo +)
+
+[errors]
+line 1:5 mismatched input '+' expecting {'b', 'c', ';'}
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a) sibTwo +)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {'b', 'c', ';'}
+
+[input]
+K3 a b +
+
+[output]
+(skipped K3 (sibOne a b) sibTwo +)
+
+[errors]
+line 1:7 mismatched input '+' expecting {'c', ';'}
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a b) sibTwo +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {'c', ';'}
+
+[input]
+K3 a c +
+
+[output]
+(skipped K3 (sibOne a) (sibTwo c) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K3 (sibOne a) (sibTwo c) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K4 ;
+
+[output]
+(skipped K4 sibTwo ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K4 sibTwo ; <EOF>)
+
+[input]
+K4 c ;
+
+[output]
+(skipped K4 (sibTwo c) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K4 (sibTwo c) ; <EOF>)
+
+[input]
+K4 +
+
+[output]
+(skipped K4 sibTwo +)
+
+[errors]
+line 1:3 mismatched input '+' expecting {'c', ';'}
+
+[output.static-dfa-only]
+(skipped K4 sibTwo +)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting {'c', ';'}
+
+[input]
+K5 a d ;
+
+[output]
+(skipped K5 (termOpt a) d ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K5 (termOpt a) d ; <EOF>)
+
+[input]
+K5 a b d ;
+
+[output]
+(skipped K5 (termOpt a b) d ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K5 (termOpt a b) d ; <EOF>)
+
+[input]
+K5 a +
+
+[output]
+(skipped K5 (termOpt a) +)
+
+[errors]
+line 1:5 mismatched input '+' expecting {'b', 'd'}
+
+[output.static-dfa-only]
+(skipped K5 (termOpt a) +)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {'b', 'd'}
+
+[input]
+K5 a d +
+
+[output]
+(skipped K5 (termOpt a) d +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K5 (termOpt a) d +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K6 a ;
+
+[output]
+(skipped K6 a ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K6 a ; <EOF>)
+
+[input]
+K6 a b ;
+
+[output]
+(skipped K6 a b ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K6 a b ; <EOF>)
+
+[input]
+K6 a +
+
+[output]
+(skipped K6 a +)
+
+[errors]
+line 1:5 mismatched input '+' expecting {'b', ';'}
+
+[output.static-dfa-only]
+(skipped K6 a +)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {'b', ';'}
+
+[input]
+K6 a b +
+
+[output]
+(skipped K6 a b +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K6 a b +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K7 d a ;
+
+[output]
+(skipped K7 (ambigTerm d a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K7 (ambigTerm d a) ; <EOF>)
+
+[input]
+K7 d a +
+
+[output]
+(skipped K7 (ambigTerm d a) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K7 (ambigTerm d a) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K7 e a +
+
+[output]
+(skipped K7 (ambigTerm e a) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K7 (ambigTerm e a) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting ';'
+
+[input]
+K8 d a ;
+
+[output]
+(skipped K8 (samePostTerm d a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K8 (samePostTerm d a) ; <EOF>)
+
+[input]
+K8 e a b ;
+
+[output]
+(skipped K8 (samePostTerm e a b) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K8 (samePostTerm e a b) ; <EOF>)
+
+[input]
+K8 d a +
+
+[output]
+(skipped K8 (samePostTerm d a) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[output.static-dfa-only]
+(skipped K8 (samePostTerm d a) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[input]
+K8 e a +
+
+[output]
+(skipped K8 (samePostTerm e a) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[output.static-dfa-only]
+(skipped K8 (samePostTerm e a) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {'b', ';'}
+
+[input]
+K9 ;
+
+[output]
+(skipped K9 trailStar ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K9 trailStar ; <EOF>)
+
+[input]
+K9 foo goo ;
+
+[output]
+(skipped K9 (trailStar foo goo) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K9 (trailStar foo goo) ; <EOF>)
+
+[input]
+K9 foo +
+
+[output]
+(skipped K9 (trailStar foo) +)
+
+[errors]
+line 1:7 mismatched input '+' expecting {';', ID}
+
+[output.static-dfa-only]
+(skipped K9 (trailStar foo) +)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {';', ID}
+
+[input]
+K9 +
+
+[output]
+(skipped K9 trailStar +)
+
+[errors]
+line 1:3 mismatched input '+' expecting {';', ID}
+
+[output.static-dfa-only]
+(skipped K9 trailStar +)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting {';', ID}
+
+[input]
+K10 d a ;
+
+[output]
+(skipped K10 (conjuredTerm d a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K10 (conjuredTerm d a) ; <EOF>)
+
+[input]
+K10 d b ;
+
+[output]
+(skipped K10 (conjuredTerm d <missing 'a'> b) ; <EOF>)
+
+[errors]
+line 1:6 missing 'a' at 'b'
+
+[output.static-dfa-only]
+(skipped K10 (conjuredTerm d <missing 'a'> b) ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 missing 'a' at 'b'
+
+[input]
+K10 d ;
+
+[output]
+(skipped K10 (conjuredTerm d <missing 'a'>) ; <EOF>)
+
+[errors]
+line 1:6 missing 'a' at ';'
+
+[output.static-dfa-only]
+(skipped K10 (conjuredTerm d <missing 'a'>) ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 missing 'a' at ';'
+
+[input]
+K10 d +
+
+[output]
+(skipped K10 (conjuredTerm d +) <missing ';'> <EOF>)
+
+[errors]
+line 1:6 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(skipped K10 (conjuredTerm d +) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input '+' expecting 'a'
+
+[input]
+K10 d ; ;
+
+[output]
+(skipped K10 (conjuredTerm d <missing 'a'>) ; ; <EOF>)
+
+[errors]
+line 1:6 missing 'a' at ';'
+line 1:8 extraneous input ';' expecting <EOF>
+
+[output.static-dfa-only]
+(skipped K10 (conjuredTerm d <missing 'a'>) ; ; <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 missing 'a' at ';'
+line 1:8 extraneous input ';' expecting <EOF>
