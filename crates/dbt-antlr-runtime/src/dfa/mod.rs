@@ -418,6 +418,7 @@ unsafe impl<'sim, CS> Send for DFA<'sim, CS> where CS: ConfigSet<'sim> + 'sim {}
 unsafe impl<'sim, CS> Sync for DFA<'sim, CS> where CS: ConfigSet<'sim> + 'sim {}
 
 impl<'sim> DFA<'sim, ATNConfigSet<'sim>> {
+    #[inline]
     pub fn get_precedence_start_state(
         &self,
         precedence: i32,

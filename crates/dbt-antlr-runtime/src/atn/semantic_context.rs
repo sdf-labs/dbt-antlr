@@ -5,7 +5,6 @@ use hashbrown::{DefaultHashBuilder, HashSet};
 use crate::dfa::FinalizeStore;
 use crate::parser::Parser;
 use crate::token_factory::TokenFactory;
-use crate::tree::TreeNode;
 
 #[derive(Clone, Eq, PartialEq, Hash, Debug)]
 pub enum SemanticContext<'ephemeral> {
@@ -30,51 +29,42 @@ impl<'ephemeral> SemanticContext<'ephemeral> {
         &Self::NONE
     }
 
-    pub(crate) fn evaluate<'input, 'arena, TF, P>(
+    /// Evaluates this semantic context in the current rule context of
+    /// `parser`.
+    pub(crate) fn evaluate<'input, 'arena, TF>(
         &self,
-        parser: &mut P,
-        outer_context: Option<&'arena TreeNode<'input, 'arena, P::Node, TF::Tok>>,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
     ) -> bool
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         match self {
             SemanticContext::Predicate {
                 rule_index,
                 pred_index,
                 is_ctx_dependent,
-            } => {
-                let _localctx = if *is_ctx_dependent {
-                    outer_context
-                } else {
-                    None
-                };
-                parser.sempred(_localctx, *rule_index, *pred_index)
-            }
-            SemanticContext::Precedence(prec) => parser.precpred(outer_context, *prec),
-            SemanticContext::And(ops) => ops.iter().all(|sem| sem.evaluate(parser, outer_context)),
-            SemanticContext::Or(ops) => ops.iter().any(|sem| sem.evaluate(parser, outer_context)),
+            } => parser.sempred(*rule_index, *pred_index, *is_ctx_dependent),
+            SemanticContext::Precedence(prec) => parser.precpred(*prec),
+            SemanticContext::And(ops) => ops.iter().all(|sem| sem.evaluate(parser)),
+            SemanticContext::Or(ops) => ops.iter().any(|sem| sem.evaluate(parser)),
         }
     }
 
-    pub(crate) fn eval_precedence<'a, 'scratch, 'input, 'arena, TF, P>(
+    pub(crate) fn eval_precedence<'a, 'scratch, 'input, 'arena, TF>(
         &'a self,
         scratch: &'scratch bumpalo::Bump,
-        parser: &P,
-        outer_context: Option<&'arena TreeNode<'input, 'arena, P::Node, TF::Tok>>,
+        parser: &(dyn Parser<'input, 'arena, TF> + '_),
     ) -> Option<&'scratch SemanticContext<'scratch>>
     where
         'a: 'scratch,
         'input: 'arena,
-        P: Parser<'input, 'arena, TF>,
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
         match self {
             SemanticContext::Predicate { .. } => Some(self),
             SemanticContext::Precedence(prec) => {
-                if parser.precpred(outer_context, *prec) {
+                if parser.precpred(*prec) {
                     Some(Self::none())
                 } else {
                     None
@@ -84,7 +74,7 @@ impl<'ephemeral> SemanticContext<'ephemeral> {
                 let mut differs = false;
                 let mut operands = bumpalo::collections::Vec::new_in(scratch);
                 for context in ops.iter() {
-                    let evaluated = context.eval_precedence(scratch, parser, outer_context);
+                    let evaluated = context.eval_precedence(scratch, parser);
                     differs |= evaluated.is_some() && context == evaluated.unwrap();
 
                     if let Some(evaluated) = evaluated {
@@ -110,7 +100,7 @@ impl<'ephemeral> SemanticContext<'ephemeral> {
                 let mut differs = false;
                 let mut operands = bumpalo::collections::Vec::new_in(scratch);
                 for context in ops.iter() {
-                    let evaluated = context.eval_precedence(scratch, parser, outer_context);
+                    let evaluated = context.eval_precedence(scratch, parser);
                     differs |= evaluated.is_some() && context == evaluated.unwrap();
 
                     {

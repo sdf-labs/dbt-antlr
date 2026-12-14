@@ -484,11 +484,10 @@ where
                 let predicate_transition = transition
                     .try_as::<PredicateTransition>()
                     .expect("predicate transition");
-                let ctx = self.base.ctx();
                 if !self.base.sempred(
-                    ctx,
                     predicate_transition.rule_index(),
                     predicate_transition.pred_index(),
+                    true,
                 ) {
                     return Err(ANTLRError::failed_predicate(
                         &mut self.base,
@@ -502,9 +501,7 @@ where
                 let action_transition = transition
                     .try_as::<ActionTransition>()
                     .expect("action transition");
-                let ctx = self.base.ctx();
                 self.base.action(
-                    ctx,
                     action_transition.rule_index(),
                     action_transition.action_index(),
                 );

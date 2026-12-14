@@ -3,7 +3,6 @@ use std::borrow::{Borrow, Cow};
 use std::cell::Cell;
 
 use std::hash::Hasher;
-use std::marker::PhantomData;
 
 #[cfg(feature = "perf-counters")]
 use crate::atn::predict_timing;
@@ -37,9 +36,9 @@ use crate::atn::transition::{
     ActionTransition, PrecedencePredicateTransition, PredicateTransition, RuleTransition,
     Transition, TransitionType,
 };
+use crate::rule_context::RuleContext;
 use crate::token_factory::TokenFactory;
 use crate::token_stream::TokenStream;
-use crate::tree::TreeNode;
 
 /// ### The embodiment of the adaptive LL(*), ALL(*), parsing strategy.
 ///
@@ -83,37 +82,32 @@ pub struct ParserATNSimulator<'sim> {
     base: BaseATNSimulator<'sim, ATNConfigSet<'sim>>,
     prediction_mode: Cell<PredictionMode>,
     start_index: Cell<isize>,
-    // pd:PhantomData<P>
 }
 
 /// Just a local helper structure to spoil function parameters as little as possible
-struct Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>
+struct Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    outer_context: Option<&'arena TreeNode<'input, 'arena, P::Node, TF::Tok>>,
+    outer_context: Option<&'arena dyn RuleContext<'arena>>,
     dfa_ref: &'sim DFA<'sim, ATNConfigSet<'sim>>,
     merge_cache: &'cache mut MergeCache<'scratch>,
     precedence: i32,
     state: i32,
-    parser: &'cache mut P,
-    pd: PhantomData<Box<dyn TokenStream<'input, 'arena, TF>>>,
+    parser: &'cache mut (dyn Parser<'input, 'arena, TF> + 'cache),
 }
 
-impl<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>
-    Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>
+impl<'input, 'arena, 'sim, 'scratch, 'cache, TF> Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn input(&mut self) -> &mut dyn TokenStream<'input, 'arena, TF> {
         self.parser.get_input_stream_mut()
     }
     // fn seek(&mut self, i: isize) { self.input().seek(i) }
-    fn outer_context(&self) -> Option<&'arena TreeNode<'input, 'arena, P::Node, TF::Tok>> {
+    fn outer_context(&self) -> Option<&'arena dyn RuleContext<'arena>> {
         self.outer_context
     }
 
@@ -197,8 +191,12 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     /// The prediction of [`Self::adaptive_predict`] and
-    /// [`Self::adaptive_predict_sync`]. Both forms share one instance of the
-    /// simulation.
+    /// [`Self::adaptive_predict_sync`].
+    ///
+    /// The compiler makes a copy of this function for each parser type. Thus
+    /// it contains only the DFA walk of [`Self::predict_warm`], which must use
+    /// the concrete token stream of the parser to be fast. The ATN simulation
+    /// gets the parser as a `dyn Parser`.
     #[inline(never)]
     fn adaptive_predict_with<'input, 'arena, TF, P>(
         &self,
@@ -215,7 +213,10 @@ impl<'sim> ParserATNSimulator<'sim> {
     {
         #[cfg(feature = "perf-counters")]
         let span = predict_timing::Span::start();
-        let predicted = self.predict::<TF, P>(decision, state, parser);
+        let predicted = match self.predict_warm(decision, state, parser) {
+            Some(predicted) => predicted,
+            None => self.predict(decision, state, parser.as_dyn_parser_mut()),
+        };
         #[cfg(feature = "perf-counters")]
         span.charge(self.base.adaptive_predict_time);
         match (predicted, err_handler) {
@@ -228,18 +229,161 @@ impl<'sim> ParserATNSimulator<'sim> {
         }
     }
 
-    #[inline(always)]
-    fn predict<'input, 'arena, TF, P>(
+    /// Predicts like [`Self::adaptive_predict`] for a type-erased parser.
+    pub(crate) fn adaptive_predict_dyn<'input, 'arena, TF>(
         &self,
         decision: i32,
         state: i32,
-        parser: &mut P,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'arena: 'sim,
         TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        #[cfg(feature = "perf-counters")]
+        let span = predict_timing::Span::start();
+        let predicted = self.predict(decision, state, parser);
+        #[cfg(feature = "perf-counters")]
+        span.charge(self.base.adaptive_predict_time);
+        predicted
+    }
+
+    /// Predicts with the DFA of `decision`, if the DFA has a path for the
+    /// input.
+    ///
+    /// If the walk reaches an SLL conflict that needs full context, this
+    /// function continues with the full context prediction at the conflict.
+    ///
+    /// Returns `None` if the walk reaches a missing edge, the error state, or
+    /// a prediction with predicates. In these cases, the input stays at the
+    /// decision start, and [`Self::predict`] must predict.
+    #[inline(always)]
+    fn predict_warm<'input, 'arena, TF, P>(
+        &self,
+        decision: i32,
+        state: i32,
+        parser: &mut P,
+    ) -> Option<Result<i32, ANTLRError>>
+    where
+        'input: 'arena,
+        'arena: 'sim,
+        TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
+    {
+        enum Stop<'sim> {
+            Alt(i32),
+            Miss,
+            Conflict(&'sim DFAState<'sim, ATNConfigSet<'sim>>),
+        }
+
+        let dfa = self
+            .decision_to_dfa(decision as usize)
+            .expect("decision is valid");
+        let mut previous = if dfa.is_precedence_dfa() {
+            dfa.get_precedence_start_state(parser.get_precedence())
+        } else {
+            dfa.s0()
+        }?;
+        let sll = self.prediction_mode.get() == PredictionMode::SLL;
+        let input = parser.get_input_stream_mut();
+        let start_index = input.index();
+        let mark = input.mark();
+        let mut token = input.la(1);
+        let stop = loop {
+            let Some(next) = dfa.get_edge(previous, (token + 1) as usize) else {
+                break Stop::Miss;
+            };
+            if next.is_error_state() {
+                break Stop::Miss;
+            }
+            if next.requires_full_context() && !sll {
+                break Stop::Conflict(next);
+            }
+            if next.is_accept_state() {
+                if next.predicates().is_empty() {
+                    break Stop::Alt(next.prediction());
+                }
+                break Stop::Miss;
+            }
+            previous = next;
+            if token != EOF {
+                input.consume();
+                token = input.la(1);
+            }
+        };
+        let predicted = match stop {
+            Stop::Alt(alt) => {
+                #[cfg(feature = "perf-counters")]
+                self.base
+                    .adaptive_predict_invocations
+                    .fetch_add(1, Ordering::Relaxed);
+                Some(Ok(alt))
+            }
+            Stop::Miss => None,
+            Stop::Conflict(conflict) => Some(self.predict_at_conflict(
+                decision,
+                state,
+                parser.as_dyn_parser_mut(),
+                conflict,
+                start_index,
+            )),
+        };
+        let input = parser.get_input_stream_mut();
+        input.seek(start_index);
+        input.release(mark);
+        predicted
+    }
+
+    /// Predicts at the DFA state `conflict`, an SLL conflict that needs full
+    /// context (see [`Self::exec_atn_at_conflict`]).
+    #[inline(never)]
+    fn predict_at_conflict<'input, 'arena, TF>(
+        &self,
+        decision: i32,
+        state: i32,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
+        conflict: &'sim DFAState<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        'arena: 'sim,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        #[cfg(feature = "perf-counters")]
+        self.base
+            .adaptive_predict_invocations
+            .fetch_add(1, Ordering::Relaxed);
+
+        self.start_index.set(start_index);
+        let scratch = self.base.scratch.acquire();
+        let mut merge_cache = MergeCache::new(&scratch);
+        let mut local = Local {
+            outer_context: parser.get_current_context().map(|ctx| ctx as _),
+            dfa_ref: self
+                .decision_to_dfa(decision as usize)
+                .expect("decision is valid"),
+            merge_cache: &mut merge_cache,
+            precedence: parser.get_precedence(),
+            state,
+            parser,
+        };
+        self.exec_atn_at_conflict(&mut local, conflict)
+    }
+
+    /// Predicts with the ATN simulation, and adds the new states to the DFA.
+    #[inline(never)]
+    fn predict<'input, 'arena, TF>(
+        &self,
+        decision: i32,
+        state: i32,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        'arena: 'sim,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         #[cfg(feature = "perf-counters")]
         self.base
@@ -251,7 +395,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         let mut merge_cache = MergeCache::new(&scratch);
 
         let mut local = Local {
-            outer_context: parser.get_current_context(),
+            outer_context: parser.get_current_context().map(|ctx| ctx as _),
             dfa_ref: self
                 .decision_to_dfa(decision as usize)
                 .expect("decision is valid"),
@@ -259,7 +403,6 @@ impl<'sim> ParserATNSimulator<'sim> {
             precedence: parser.get_precedence(),
             state,
             parser,
-            pd: PhantomData,
         };
         //        4!("adaptive_predict decision {}, is_prec {}",decision,local.dfa.is_precedence_dfa());
 
@@ -328,18 +471,17 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// instead of re-walking `la(1)..la(k)` through Stage 1 to rediscover the
     /// conflict.
     #[inline(never)]
-    pub fn adaptive_predict_conflict<'input, 'arena, TF, P>(
+    pub fn adaptive_predict_conflict<'input, 'arena, TF>(
         &self,
         decision: i32,
         state: i32,
         sll_min_alt: i32,
-        parser: &mut P,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'arena: 'sim,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let dfa_ref = self
             .decision_to_dfa(decision as usize)
@@ -347,14 +489,14 @@ impl<'sim> ParserATNSimulator<'sim> {
         // A precedence loop restart has to reapply the precedence filter, which
         // only the lazy path does, so those decisions take it.
         if dfa_ref.is_precedence_dfa() {
-            return self.adaptive_predict(decision, state, parser);
+            return self.adaptive_predict_dyn(decision, state, parser);
         }
         match self.prediction_mode.get() {
             PredictionMode::SLL => return Ok(sll_min_alt),
             // Exact-ambiguity detection reports through the ambiguity path of
             // `adaptive_predict`, so that mode keeps the lazy route.
             PredictionMode::LL_EXACT_AMBIG_DETECTION => {
-                return self.adaptive_predict(decision, state, parser)
+                return self.adaptive_predict_dyn(decision, state, parser)
             }
             PredictionMode::LL => {}
         }
@@ -366,13 +508,12 @@ impl<'sim> ParserATNSimulator<'sim> {
         let scratch = self.base.scratch.acquire();
         let mut merge_cache = MergeCache::new(&scratch);
         let mut local = Local {
-            outer_context: parser.get_current_context(),
+            outer_context: parser.get_current_context().map(|ctx| ctx as _),
             dfa_ref,
             merge_cache: &mut merge_cache,
             precedence: parser.get_precedence(),
             state,
             parser,
-            pd: PhantomData,
         };
 
         let outer_context = match local.outer_context() {
@@ -409,7 +550,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// the double-walk penalty of restarting Stage 1 from the decision start.
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
-    pub fn resume_from_continuation<'input, 'arena, TF, P>(
+    pub fn resume_from_continuation<'input, 'arena, TF>(
         &self,
         decision: i32,
         state: i32,
@@ -417,19 +558,18 @@ impl<'sim> ParserATNSimulator<'sim> {
         total_slots: usize,
         continuation: crate::dfa::static_parser_dfa::ContinuationView<'_>,
         start_index: isize,
-        parser: &mut P,
+        parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'arena: 'sim,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         self.start_index.set(start_index);
         let scratch = self.base.scratch.acquire();
         let mut merge_cache = MergeCache::new(&scratch);
         let mut local = Local {
-            outer_context: parser.get_current_context(),
+            outer_context: parser.get_current_context().map(|ctx| ctx as _),
             dfa_ref: self
                 .decision_to_dfa(decision as usize)
                 .expect("decision is valid"),
@@ -437,7 +577,6 @@ impl<'sim> ParserATNSimulator<'sim> {
             precedence: parser.get_precedence(),
             state,
             parser,
-            pd: PhantomData,
         };
 
         let s_cont = match local.dfa_ref.get_continuation_state(slot) {
@@ -460,9 +599,9 @@ impl<'sim> ParserATNSimulator<'sim> {
 
     /// Materializes the dynamic DFA state of a continuation and caches it in
     /// the decision's continuation slot.
-    fn materialize_continuation<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn materialize_continuation<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         continuation: crate::dfa::static_parser_dfa::ContinuationView<'_>,
         slot: usize,
         total_slots: usize,
@@ -471,7 +610,6 @@ impl<'sim> ParserATNSimulator<'sim> {
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let atn = self.atn();
         // The context DAG is topological, so every parent is built before the
@@ -519,16 +657,15 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     #[allow(non_snake_case)]
-    fn exec_atn<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn exec_atn<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         s0: &'sim DFAState<'sim, ATNConfigSet<'sim>>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let mut previousD = s0;
 
@@ -559,51 +696,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             let dfa = local.dfa_ref;
             let Dstate = D;
             if Dstate.requires_full_context() && self.prediction_mode.get() != PredictionMode::SLL {
-                let mut conflicting_alts = Cow::Borrowed(Dstate.configs().conflicting_alts());
-                if !Dstate.predicates().is_empty() {
-                    let conflict_index = local.input().index();
-                    if conflict_index != self.start_index.get() {
-                        local.input().seek(self.start_index.get())
-                    }
-
-                    conflicting_alts =
-                        Cow::Owned(self.eval_semantic_context(local, Dstate.predicates(), true));
-                    //                    println!("conflicting_alts {:?}",&conflicting_alts);
-                    if conflicting_alts.len() == 1 {
-                        return Ok(conflicting_alts.iter().next().unwrap() as i32);
-                    }
-
-                    if conflict_index != self.start_index.get() {
-                        local.input().seek(conflict_index)
-                    }
-                }
-
-                self.report_attempting_full_context(
-                    dfa,
-                    &conflicting_alts,
-                    Dstate.configs(),
-                    self.start_index.get(),
-                    local.input().index(),
-                    local.parser,
-                );
-                let atn_start_state = dfa.atn_start_state;
-
-                let s0_closure = self.compute_start_state(
-                    atn_start_state,
-                    match local.outer_context() {
-                        Some(outer_context) => PredictionContext::from_rule_context_with_neutral(
-                            self.atn(),
-                            outer_context,
-                            local.parser.neutral_call_sites(),
-                            local.merge_cache.scratch,
-                        ),
-                        None => PredictionContextRef::new_empty(),
-                    },
-                    true,
-                    local,
-                )?;
-
-                return self.exec_atn_with_full_context(local, s0_closure);
+                return self.exec_atn_at_conflict(local, Dstate);
             }
 
             if Dstate.is_accept_state() {
@@ -644,19 +737,76 @@ impl<'sim> ParserATNSimulator<'sim> {
         }
     }
 
+    /// Predicts at the DFA state `conflict`, an SLL conflict that needs full
+    /// context. The input stands on the token that led into `conflict`.
+    fn exec_atn_at_conflict<'input, 'arena, 'scratch, 'cache, TF>(
+        &self,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
+        conflict: &'sim DFAState<'sim, ATNConfigSet<'sim>>,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        'sim: 'scratch,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        let dfa = local.dfa_ref;
+        let mut conflicting_alts = Cow::Borrowed(conflict.configs().conflicting_alts());
+        if !conflict.predicates().is_empty() {
+            let conflict_index = local.input().index();
+            if conflict_index != self.start_index.get() {
+                local.input().seek(self.start_index.get())
+            }
+
+            conflicting_alts =
+                Cow::Owned(self.eval_semantic_context(local, conflict.predicates(), true));
+            if conflicting_alts.len() == 1 {
+                return Ok(conflicting_alts.iter().next().unwrap() as i32);
+            }
+
+            if conflict_index != self.start_index.get() {
+                local.input().seek(conflict_index)
+            }
+        }
+
+        self.report_attempting_full_context(
+            dfa,
+            &conflicting_alts,
+            conflict.configs(),
+            self.start_index.get(),
+            local.input().index(),
+            local.parser,
+        );
+
+        let s0_closure = self.compute_start_state(
+            dfa.atn_start_state,
+            match local.outer_context() {
+                Some(outer_context) => PredictionContext::from_rule_context_with_neutral(
+                    self.atn(),
+                    outer_context,
+                    local.parser.neutral_call_sites(),
+                    local.merge_cache.scratch,
+                ),
+                None => PredictionContextRef::new_empty(),
+            },
+            true,
+            local,
+        )?;
+
+        self.exec_atn_with_full_context(local, s0_closure)
+    }
+
     #[allow(non_snake_case)]
-    fn compute_target_state<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn compute_target_state<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         // dfa: &mut DFA,
         previousD: &'sim DFAState<'sim, ATNConfigSet<'sim>>,
         t: i32,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<&'sim DFAState<'sim, ATNConfigSet<'sim>>, ANTLRError>
     where
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         //        println!("source config {:?}",dfa.states.read()[previousD].configs.as_ref());
         let reach = {
@@ -737,29 +887,28 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     #[inline(never)]
-    fn exec_atn_with_full_context<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn exec_atn_with_full_context<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         s0: MutableATNConfigSet<'scratch>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         #[cfg(feature = "perf-counters")]
         let span = predict_timing::Span::start();
-        let predicted = self.exec_atn_full_context::<TF, P>(local, s0);
+        let predicted = self.exec_atn_full_context::<TF>(local, s0);
         #[cfg(feature = "perf-counters")]
         span.charge(self.base.full_ll_time);
         predicted
     }
 
     #[inline(always)]
-    fn exec_atn_full_context<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn exec_atn_full_context<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         // _D: &DFAState,
         s0: MutableATNConfigSet<'scratch>,
     ) -> Result<i32, ANTLRError>
@@ -767,7 +916,6 @@ impl<'sim> ParserATNSimulator<'sim> {
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         #[cfg(feature = "perf-counters")]
         self.base
@@ -853,19 +1001,18 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     // ATNConfigSet is pretty big so should be boxed to move it cheaper
-    fn compute_reach_set<'a, 'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn compute_reach_set<'a, 'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         closure: impl Iterator<Item = &'a ATNConfig<'scratch>>,
         t: i32,
         full_ctx: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<Option<MutableATNConfigSet<'scratch>>, ANTLRError>
     where
         'scratch: 'a,
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         //        println!("in computeReachSet, starting closure: {:?}",closure);
         let mut intermediate = MutableATNConfigSet::new(local.scratch(), full_ctx);
@@ -920,7 +1067,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         };
 
         if t == TOKEN_EOF {
-            reach = self.remove_all_configs_not_in_rule_stop_state::<TF::Tok>(
+            reach = self.remove_all_configs_not_in_rule_stop_state(
                 reach,
                 look_to_end_of_rule,
                 local.merge_cache,
@@ -955,7 +1102,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             .all(|c| c.get_state().state_type() == ATNStateType::RuleStop)
     }
 
-    fn remove_all_configs_not_in_rule_stop_state<'a, Tok: Token>(
+    fn remove_all_configs_not_in_rule_stop_state<'a>(
         &self,
         configs: MutableATNConfigSet<'a>,
         look_to_end_of_rule: bool,
@@ -976,7 +1123,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             }
 
             if look_to_end_of_rule && state.has_epsilon_only_transitions() {
-                let next_tokens = self.atn().next_tokens::<Tok>(&state);
+                let next_tokens = self.atn().next_tokens(&state);
                 if next_tokens.contains(TOKEN_EPSILON) {
                     let end_of_rule_state =
                         self.atn().rule_to_stop_state[state.get_rule_index() as usize];
@@ -988,18 +1135,17 @@ impl<'sim> ParserATNSimulator<'sim> {
         result
     }
 
-    fn compute_start_state<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn compute_start_state<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         a: ATNStateRef,
         initial_ctx: PredictionContextRef<'scratch>,
         full_ctx: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<MutableATNConfigSet<'scratch>, ANTLRError>
     where
         'input: 'arena,
         'sim: 'scratch,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         //        let initial_ctx = PredictionContext::prediction_context_from_rule_context(self.atn(),ctx);
         let mut configs = MutableATNConfigSet::new(local.scratch(), full_ctx);
@@ -1025,15 +1171,14 @@ impl<'sim> ParserATNSimulator<'sim> {
         Ok(configs)
     }
 
-    fn apply_precedence_filter<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn apply_precedence_filter<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         configs: &MutableATNConfigSet<'scratch>,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> MutableATNConfigSet<'scratch>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         //println!("apply_precedence_filter");
         let mut states_from_alt1 = HashMap::new_in(local.scratch());
@@ -1044,11 +1189,9 @@ impl<'sim> ParserATNSimulator<'sim> {
                 continue;
             }
 
-            let updated_sem_ctx = config.semantic_context().eval_precedence(
-                local.scratch(),
-                local.parser,
-                local.outer_context(),
-            );
+            let updated_sem_ctx = config
+                .semantic_context()
+                .eval_precedence(local.scratch(), local.parser);
 
             if let Some(updated_sem_ctx) = updated_sem_ctx {
                 states_from_alt1.insert(config.get_state(), config.get_context());
@@ -1167,18 +1310,16 @@ impl<'sim> ParserATNSimulator<'sim> {
         'scratch,
         'cache,
         TF,
-        P,
     >(
         &self,
         configs: impl Iterator<Item = &'a ATNConfig<'scratch>>,
         full_context: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> i32
     where
         'scratch: 'a,
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let (sem_valid_configs, sem_invalid_configs) =
             self.split_according_to_semantic_validity(configs, full_context, local);
@@ -1198,17 +1339,16 @@ impl<'sim> ParserATNSimulator<'sim> {
         INVALID_ALT
     }
 
-    fn split_according_to_semantic_validity<'a, 'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn split_according_to_semantic_validity<'a, 'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         configs: impl Iterator<Item = &'a ATNConfig<'scratch>>,
         full_context: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> (MutableATNConfigSet<'scratch>, MutableATNConfigSet<'scratch>)
     where
         'scratch: 'a,
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let mut succeeded = MutableATNConfigSet::new(local.scratch(), full_context);
         let mut failed = MutableATNConfigSet::new(local.scratch(), full_context);
@@ -1246,16 +1386,15 @@ impl<'sim> ParserATNSimulator<'sim> {
         }
     }
 
-    fn eval_semantic_context<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn eval_semantic_context<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         pred_predictions: &'sim [PredPrediction<'sim>],
         complete: bool,
     ) -> BitSet
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let mut predictions = BitSet::new();
         for pred in pred_predictions {
@@ -1282,9 +1421,9 @@ impl<'sim> ParserATNSimulator<'sim> {
         predictions
     }
 
-    fn eval_predicate<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn eval_predicate<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         pred: &SemanticContext,
         _alt: i32,
         _full_ctx: bool,
@@ -1292,13 +1431,12 @@ impl<'sim> ParserATNSimulator<'sim> {
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
-        pred.evaluate(local.parser, local.outer_context)
+        pred.evaluate(local.parser)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn closure<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn closure<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         config: ATNConfig<'scratch>,
         configs: &mut MutableATNConfigSet<'scratch>,
@@ -1306,12 +1444,11 @@ impl<'sim> ParserATNSimulator<'sim> {
         collect_predicates: bool,
         full_ctx: bool,
         treat_eofas_epsilon: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<(), ANTLRError>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         //        println!("cl{}", config.get_state());
         let initial_depth = 0;
@@ -1332,7 +1469,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn closure_checking_stop_state<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn closure_checking_stop_state<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         mut config: ATNConfig<'scratch>,
         configs: &mut MutableATNConfigSet<'scratch>,
@@ -1341,12 +1478,11 @@ impl<'sim> ParserATNSimulator<'sim> {
         full_ctx: bool,
         depth: i32,
         treat_eofas_epsilon: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<(), ANTLRError>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         crate::check_thread_stack!(self.closure_checking_stop_state(
             config,
@@ -1426,7 +1562,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn closure_work<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn closure_work<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         config: ATNConfig<'scratch>,
         configs: &mut MutableATNConfigSet<'scratch>,
@@ -1435,12 +1571,11 @@ impl<'sim> ParserATNSimulator<'sim> {
         full_ctx: bool,
         depth: i32,
         treat_eofas_epsilon: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Result<(), ANTLRError>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let p = config.get_state();
         if !p.has_epsilon_only_transitions() {
@@ -1576,7 +1711,7 @@ impl<'sim> ParserATNSimulator<'sim> {
     //    fn get_rule_name(&self, index: i32) -> String { unimplemented!() }
 
     #[allow(clippy::too_many_arguments)]
-    fn get_epsilon_target<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn get_epsilon_target<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         config: &ATNConfig<'scratch>,
         t: &Transition,
@@ -1584,12 +1719,11 @@ impl<'sim> ParserATNSimulator<'sim> {
         in_context: bool,
         full_ctx: bool,
         treat_eofas_epsilon: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Option<ATNConfig<'scratch>>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         match t.transition_type() {
             TransitionType::Epsilon => Some(config.clone().with_state(t.get_target())),
@@ -1632,19 +1766,18 @@ impl<'sim> ParserATNSimulator<'sim> {
         config.clone().with_state(t.get_target())
     }
 
-    fn precedence_transition<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn precedence_transition<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         config: &ATNConfig<'scratch>,
         pt: &PrecedencePredicateTransition,
         collect_predicates: bool,
         in_context: bool,
         full_ctx: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Option<ATNConfig<'scratch>>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         if collect_predicates && in_context {
             if full_ctx {
@@ -1681,19 +1814,18 @@ impl<'sim> ParserATNSimulator<'sim> {
         None
     }
 
-    fn pred_transition<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn pred_transition<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
         config: &ATNConfig<'scratch>,
         pt: &PredicateTransition,
         collect_predicates: bool,
         in_context: bool,
         full_ctx: bool,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
     ) -> Option<ATNConfig<'scratch>>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         #[allow(clippy::nonminimal_bool)]
         if collect_predicates && (!pt.is_ctx_dependent() || (pt.is_ctx_dependent() && in_context)) {
@@ -1774,15 +1906,14 @@ impl<'sim> ParserATNSimulator<'sim> {
     //
     //    fn dump_dead_end_configs(&self, nvae: * NoViableAltError) { unimplemented!() }
     //
-    fn no_viable_alt<'input, 'arena, 'scratch, 'cache, TF, P>(
+    fn no_viable_alt<'input, 'arena, 'scratch, 'cache, TF>(
         &self,
-        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF, P>,
+        local: &mut Local<'input, 'arena, 'sim, 'scratch, 'cache, TF>,
         start_index: isize,
     ) -> ANTLRError
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         let start_token = local.parser.get_input_stream().get(start_index);
         let start_token = OwningToken::from(start_token as &dyn Token);
@@ -1829,52 +1960,44 @@ impl<'sim> ParserATNSimulator<'sim> {
         Ok(dfa.add_state(state, self))
     }
 
-    fn report_attempting_full_context<'input, 'arena, TF, P>(
+    fn report_attempting_full_context<'input, 'arena, TF>(
         &self,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         conflicting_alts: &BitSet,
         configs: &ATNConfigSet<'sim>,
         start_index: isize,
         stop_index: isize,
-        parser: &mut P,
+        parser: &(dyn Parser<'input, 'arena, TF> + '_),
     ) where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
-        //        let ambig_index = parser.get_current_token().get_token_index();
-        parser
-            .get_error_lister_dispatch()
-            .report_attempting_full_context(
-                parser,
-                dfa,
-                start_index,
-                stop_index,
-                conflicting_alts,
-                configs,
-            )
+        parser.report_attempting_full_context(
+            dfa,
+            start_index,
+            stop_index,
+            conflicting_alts,
+            configs,
+        )
     }
 
-    fn report_context_sensitivity<'input, 'arena, 'scratch, TF, P>(
+    fn report_context_sensitivity<'input, 'arena, 'scratch, TF>(
         &self,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         prediction: i32,
         configs: &MutableATNConfigSet<'scratch>,
         start_index: isize,
         stop_index: isize,
-        parser: &mut P,
+        parser: &(dyn Parser<'input, 'arena, TF> + '_),
     ) where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
-        parser
-            .get_error_lister_dispatch()
-            .report_context_sensitivity(parser, dfa, start_index, stop_index, prediction, configs)
+        parser.report_context_sensitivity(dfa, start_index, stop_index, prediction, configs)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn report_ambiguity<'input, 'arena, 'scratch, TF, P>(
+    fn report_ambiguity<'input, 'arena, 'scratch, TF>(
         &self,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         start_index: isize,
@@ -1882,21 +2005,12 @@ impl<'sim> ParserATNSimulator<'sim> {
         exact: bool,
         ambig_alts: &BitSet,
         configs: &MutableATNConfigSet<'scratch>,
-        parser: &mut P,
+        parser: &(dyn Parser<'input, 'arena, TF> + '_),
     ) where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
-        parser.get_error_lister_dispatch().report_ambiguity(
-            parser,
-            dfa,
-            start_index,
-            stop_index,
-            exact,
-            ambig_alts,
-            configs,
-        )
+        parser.report_ambiguity(dfa, start_index, stop_index, exact, ambig_alts, configs)
     }
 }
 
@@ -1909,6 +2023,7 @@ impl<'sim> IATNSimulator<'sim, ATNConfigSet<'sim>> for ParserATNSimulator<'sim> 
         self.base.atn()
     }
 
+    #[inline]
     fn decision_to_dfa(&self, decision: usize) -> Option<&'sim DFA<'sim, ATNConfigSet<'sim>>> {
         self.base.decision_to_dfa(decision)
     }
@@ -2185,7 +2300,6 @@ mod tests {
                             precedence: 0,
                             state: 0,
                             parser: &mut *parser,
-                            pd: PhantomData,
                         };
 
                         sim.closure(

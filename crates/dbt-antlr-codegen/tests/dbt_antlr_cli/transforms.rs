@@ -76,7 +76,7 @@ mod precedence_ladder_differential {
 
     impl<'input: 'arena, 'arena, R> ErrorListener<'input, 'arena, R> for CountingErrors
     where
-        R: Recognizer<'input, 'arena>,
+        R: Recognizer<'input, 'arena> + ?Sized,
     {
         fn syntax_error(
             &self,
@@ -542,7 +542,7 @@ mod trivial_inline_differential {
 
     impl<'input: 'arena, 'arena, R> ErrorListener<'input, 'arena, R> for CountingErrors
     where
-        R: Recognizer<'input, 'arena>,
+        R: Recognizer<'input, 'arena> + ?Sized,
     {
         fn syntax_error(
             &self,

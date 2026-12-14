@@ -32,12 +32,12 @@ use std::fmt::Write;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::error_listener::ErrorListener;
 use dbt_antlr_runtime::errors::ANTLRError;
+use dbt_antlr_runtime::parser::DynParser;
 use dbt_antlr_runtime::parser_rule_context::ParserRuleContext as _;
 use dbt_antlr_runtime::recognizer::Recognizer;
 use dbt_antlr_runtime::rule_context::RuleContext as _;
 use dbt_antlr_runtime::token::Token;
 use dbt_antlr_runtime::token_factory::{CommonTokenFactory, TokenFactory};
-use dbt_antlr_runtime::token_stream::TokenStream;
 use dbt_antlr_runtime::tree::{ParseTreeListener, TerminalNode};
 use dbt_antlr_runtime::{Arena, InputStream, Parser};
 use serial_test::serial;
@@ -230,17 +230,11 @@ fn test_ast_type_variance() {
         input: &'input str,
     }
 
-    impl<'input, 'arena, Input, TF>
-        ErrorListener<
-            'input,
-            'arena,
-            visitorcalcparser::BaseParserType<'input, 'arena, Input, TF>,
-            TF::Tok,
-        > for ErrorListenerImpl<'input>
+    impl<'input, 'arena, TF> ErrorListener<'input, 'arena, DynParser<'input, 'arena, TF>, TF::Tok>
+        for ErrorListenerImpl<'input>
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        Input: TokenStream<'input, 'arena, TF> + 'arena,
     {
     }
 
@@ -332,7 +326,7 @@ fn test_error_listeners_ordering_and_dispatch() {
     impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for RecordingErrorListener
     where
         'input: 'arena,
-        R: Recognizer<'input, 'arena, Tok>,
+        R: Recognizer<'input, 'arena, Tok> + ?Sized,
         Tok: Token + 'input,
     {
         fn syntax_error(
@@ -379,9 +373,7 @@ fn test_error_listeners_ordering_and_dispatch() {
         assert!(events.borrow()[2].starts_with("third:"));
 
         events.borrow_mut().clear();
-        parser
-            .get_error_lister_dispatch()
-            .syntax_error(&*parser, None, 1, 0, "direct", None);
+        parser.notify_error_listeners("direct".to_owned(), None, None);
         assert_eq!(
             *events.borrow(),
             vec![

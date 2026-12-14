@@ -3,10 +3,9 @@ use crate::atn::atn_simulator::IATNSimulator;
 use crate::atn::transition::PredicateTransition;
 use crate::interval_set::IntervalSet;
 use crate::parser::Parser;
-use crate::rule_context::states_stack;
+use crate::rule_context::{states_stack, RuleContext};
 use crate::token::{OwningToken, Token};
 use crate::token_factory::TokenFactory;
-use crate::tree::TreeNode;
 use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
@@ -116,16 +115,15 @@ impl Deref for ANTLRError {
 ///
 /// A missing context models the empty context (invoking state -1, no
 /// parent), whose stack is empty.
-fn rule_stack<'input, 'arena, TF, P>(recog: &P) -> Vec<i32>
+fn rule_stack<'input, 'arena, TF>(recog: &(dyn Parser<'input, 'arena, TF> + '_)) -> Vec<i32>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     recog
         .get_current_context()
         .into_iter()
-        .flat_map(states_stack)
+        .flat_map(|ctx| states_stack(ctx))
         .collect()
 }
 
@@ -174,11 +172,25 @@ impl ANTLRError {
         ANTLRErrorKind::FallThrough(Arc::new(NestingLimitExceededError)).into()
     }
 
+    #[inline]
     pub fn no_alt<'input, 'arena, TF, P>(recog: &mut P, state: i32) -> Self
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        Self::no_alt_dyn(recog.as_dyn_parser(), state)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn no_alt_dyn<'input, 'arena, TF>(
+        recog: &(dyn Parser<'input, 'arena, TF> + '_),
+        state: i32,
+    ) -> Self
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         ANTLRErrorKind::NoAltError(NoViableAltError {
             base: BaseRecognitionError {
@@ -193,6 +205,7 @@ impl ANTLRError {
         .into()
     }
 
+    #[inline]
     pub fn no_alt_full<'input, 'arena, TF, P>(
         recog: &mut P,
         state: i32,
@@ -202,7 +215,22 @@ impl ANTLRError {
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        Self::no_alt_full_dyn(recog.as_dyn_parser(), state, start_token, offending_token)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn no_alt_full_dyn<'input, 'arena, TF>(
+        recog: &(dyn Parser<'input, 'arena, TF> + '_),
+        state: i32,
+        start_token: OwningToken,
+        offending_token: OwningToken,
+    ) -> Self
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         ANTLRErrorKind::NoAltError(NoViableAltError {
             base: BaseRecognitionError {
@@ -217,11 +245,25 @@ impl ANTLRError {
         .into()
     }
 
+    #[inline]
     pub fn input_mismatch<'input, 'arena, TF, P>(recognizer: &mut P, state: i32) -> Self
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        Self::input_mismatch_dyn(recognizer.as_dyn_parser(), state)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn input_mismatch_dyn<'input, 'arena, TF>(
+        recognizer: &(dyn Parser<'input, 'arena, TF> + '_),
+        state: i32,
+    ) -> Self
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         ANTLRErrorKind::InputMismatchError(InputMisMatchError {
             base: BaseRecognitionError::new(recognizer, state),
@@ -229,16 +271,37 @@ impl ANTLRError {
         .into()
     }
 
+    #[inline]
     pub fn input_mismatch_with_state<'input, 'arena, TF, P>(
         recognizer: &mut P,
         recovery_state: i32,
         offending_state: i32,
-        ctx: &'arena TreeNode<'input, 'arena, P::Node, TF::Tok>,
+        ctx: &'arena dyn RuleContext<'arena>,
     ) -> Self
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        Self::input_mismatch_with_state_dyn(
+            recognizer.as_dyn_parser(),
+            recovery_state,
+            offending_state,
+            ctx,
+        )
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn input_mismatch_with_state_dyn<'input, 'arena, TF>(
+        recognizer: &(dyn Parser<'input, 'arena, TF> + '_),
+        recovery_state: i32,
+        offending_state: i32,
+        ctx: &'arena dyn RuleContext<'arena>,
+    ) -> Self
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         let mut a = InputMisMatchError {
             base: BaseRecognitionError::new(recognizer, recovery_state),
@@ -248,6 +311,7 @@ impl ANTLRError {
         ANTLRErrorKind::InputMismatchError(a).into()
     }
 
+    #[inline]
     pub fn failed_predicate<'input, 'arena, TF, P>(
         recog: &mut P,
         state: i32,
@@ -257,7 +321,22 @@ impl ANTLRError {
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        Self::failed_predicate_dyn(recog.as_dyn_parser(), state, predicate, msg)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn failed_predicate_dyn<'input, 'arena, TF>(
+        recog: &(dyn Parser<'input, 'arena, TF> + '_),
+        state: i32,
+        predicate: Option<String>,
+        msg: Option<String>,
+    ) -> Self
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         let tr = recog
             .get_interpreter()
@@ -384,6 +463,7 @@ pub struct BaseRecognitionError {
 
 impl BaseRecognitionError {
     /// Returns tokens that were expected by parser in error place
+    #[inline]
     pub fn get_expected_tokens<'a, 'input, 'arena, TF, P>(
         &'a self,
         recognizer: &P,
@@ -391,19 +471,32 @@ impl BaseRecognitionError {
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.get_expected_tokens_dyn(recognizer.as_dyn_parser())
+    }
+
+    fn get_expected_tokens_dyn<'a, 'input, 'arena, TF>(
+        &'a self,
+        recognizer: &(dyn Parser<'input, 'arena, TF> + '_),
+    ) -> Cow<'a, IntervalSet>
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
     {
         recognizer
             .get_interpreter()
             .atn()
-            .get_expected_tokens::<TF::Tok>(self.offending_state, self.states_stack.iter().copied())
+            .get_expected_tokens(self.offending_state, self.states_stack.iter().copied())
     }
 
-    fn new<'input, 'arena, TF, P>(recog: &mut P, state: i32) -> BaseRecognitionError
+    fn new<'input, 'arena, TF>(
+        recog: &(dyn Parser<'input, 'arena, TF> + '_),
+        state: i32,
+    ) -> BaseRecognitionError
     where
         'input: 'arena,
         TF: TokenFactory<'input, 'arena> + 'arena,
-        P: Parser<'input, 'arena, TF>,
     {
         BaseRecognitionError {
             message: "".to_owned(),

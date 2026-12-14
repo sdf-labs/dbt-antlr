@@ -15,6 +15,7 @@ use crate::atn::parser_atn_simulator::MergeCache;
 use crate::bump_pool;
 use crate::parser_rule_context::BaseParserRuleContext;
 use crate::rule_context::{EmptyCustomRuleContext, EmptyNodeKind};
+use crate::tree::TreeNode;
 
 fn root_is_wildcard() -> bool {
     true

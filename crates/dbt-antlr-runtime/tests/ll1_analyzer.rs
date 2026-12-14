@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 
 use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::rule_context::EmptyNodeKind;
-use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
+use dbt_antlr_runtime::token::TOKEN_EPSILON;
 
 const A: i32 = 1;
 const P: i32 = 2;
@@ -44,8 +43,7 @@ fn ladder(name: &str, depth: usize, last: &str) -> ATN {
 }
 
 fn rule_look(atn: &ATN, rule: usize) -> Vec<i32> {
-    let tokens = atn
-        .next_tokens_in_ctx::<EmptyNodeKind, CommonToken<'_>>(atn.rule_to_start_state[rule], None);
+    let tokens = atn.next_tokens_in_ctx(atn.rule_to_start_state[rule], None);
     tokens
         .as_interval_set()
         .into_iter()

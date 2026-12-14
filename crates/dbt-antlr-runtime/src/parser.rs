@@ -1,23 +1,25 @@
 //! Base parser implementation
-use std::borrow::{Borrow, Cow};
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt::{Debug, Formatter};
 use std::marker::PhantomData;
 use std::ops::{Deref, DerefMut};
 
+use bit_set::BitSet;
+
 use crate::arena::Arena;
+use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
 use crate::atn::atn_simulator::{IATNSimulator, ParserATNSimulatorManager};
 use crate::atn::parser_atn_simulator::ParserATNSimulator;
 use crate::atn::prediction_mode::PredictionMode;
 use crate::atn::ATN;
-use crate::error_listener::{
-    ConsoleErrorListener, ErrorListener, ErrorListenerDelegate, ProxyErrorListener,
-};
+use crate::dfa::DFA;
+use crate::error_listener::{ErrorListener, ErrorListenerSet};
 use crate::error_strategy::ErrorStrategy;
 use crate::errors::ANTLRError;
 use crate::interval_set::IntervalSet;
-use crate::recognizer::{Actions, Recognizer};
-use crate::rule_context::{states_stack, RuleContext as _};
+use crate::recognizer::{Actions, Recognizer, RecognizerNode};
+use crate::rule_context::{states_stack, RuleContext};
 use crate::token::{OwningToken, Token, TOKEN_EOF};
 use crate::token_factory::TokenFactory;
 use crate::token_stream::TokenStream;
@@ -27,7 +29,15 @@ use crate::tree::{
 use crate::utils::cell_update;
 use crate::vocabulary::Vocabulary;
 
+/// A type-erased parser. The error listeners of a parser get the parser as
+/// this type.
+pub type DynParser<'input, 'arena, TF> = dyn Parser<'input, 'arena, TF> + 'arena;
+
 /// parser functionality required for `ParserATNSimulator` to work
+///
+/// This trait is dyn-compatible. The prediction and error recovery code of the
+/// runtime gets the parser as a `dyn Parser`, so all parsers of a binary share
+/// one copy of that code.
 #[allow(missing_docs)]
 pub trait Parser<'input, 'arena, TF>: Recognizer<'input, 'arena, TF::Tok>
 where
@@ -45,7 +55,9 @@ where
     /// [crate::atn::parser_atn_simulator::ParserATNSimulator::adaptive_predict]
     /// reads the outer context through this accessor, and treats `None` as the
     /// empty context (invoking state -1, no parent).
-    fn get_current_context(&self) -> Option<&'arena TreeNode<'input, 'arena, Self::Node, TF::Tok>>;
+    fn get_current_context(
+        &self,
+    ) -> Option<&'arena dyn crate::parser_rule_context::ParserRuleContext<'input, 'arena>>;
 
     fn consume(
         &mut self,
@@ -54,11 +66,9 @@ where
     where
         Self: Sized;
 
-    fn precpred(
-        &self,
-        localctx: Option<&TreeNode<'input, 'arena, Self::Node, TF::Tok>>,
-        precedence: i32,
-    ) -> bool;
+    /// Returns true if `precedence` is at least the precedence of the current
+    /// left-recursive rule.
+    fn precpred(&self, precedence: i32) -> bool;
 
     fn get_input_stream_mut(&mut self) -> &mut dyn TokenStream<'input, 'arena, TF>;
     fn get_input_stream(&self) -> &dyn TokenStream<'input, 'arena, TF>;
@@ -72,9 +82,10 @@ where
 
     fn add_error_listener(
         &mut self,
-        listener: Box<dyn ErrorListener<'input, 'arena, Self, TF::Tok> + 'input>,
-    ) where
-        Self: Sized;
+        listener: Box<
+            dyn ErrorListener<'input, 'arena, DynParser<'input, 'arena, TF>, TF::Tok> + 'input,
+        >,
+    );
 
     fn remove_error_listeners(&mut self);
 
@@ -84,11 +95,40 @@ where
         offending_token: Option<isize>,
         err: Option<&ANTLRError>,
     );
-    fn get_error_lister_dispatch<'a>(
-        &'a self,
-    ) -> Box<dyn ErrorListener<'input, 'arena, Self, TF::Tok> + 'a>
-    where
-        Self: Sized;
+
+    /// Sends [`ErrorListener::report_attempting_full_context`] to the error
+    /// listeners.
+    fn report_attempting_full_context<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        conflicting_alts: &BitSet,
+        configs: &ATNConfigSet,
+    );
+
+    /// Sends [`ErrorListener::report_context_sensitivity`] to the error
+    /// listeners.
+    fn report_context_sensitivity<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        prediction: i32,
+        configs: &MutableATNConfigSet,
+    );
+
+    /// Sends [`ErrorListener::report_ambiguity`] to the error listeners.
+    #[allow(clippy::too_many_arguments)]
+    fn report_ambiguity<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        exact: bool,
+        ambig_alts: &BitSet,
+        configs: &MutableATNConfigSet,
+    );
 
     fn is_expected_token(&self, symbol: i32) -> bool;
 
@@ -101,6 +141,181 @@ where
     fn get_precedence(&self) -> i32;
 
     fn get_rule_invocation_stack(&self) -> Vec<String>;
+
+    /// Returns this parser as a `dyn Parser`.
+    ///
+    /// Code that the compiler copies for each parser type must use this
+    /// method to get a `dyn Parser`. Each code generation unit that converts
+    /// a parser type to `dyn Parser` gets its own copy of the vtable and of
+    /// the drop glue of that type.
+    #[doc(hidden)]
+    fn as_dyn_parser(&self) -> &(dyn Parser<'input, 'arena, TF> + '_);
+
+    /// Returns this parser as a mutable `dyn Parser` (see
+    /// [`Self::as_dyn_parser`]).
+    #[doc(hidden)]
+    fn as_dyn_parser_mut(&mut self) -> &mut (dyn Parser<'input, 'arena, TF> + '_);
+}
+
+#[inline(never)]
+fn expected_tokens<'a, 'input, 'arena, TF>(
+    parser: &'a (dyn Parser<'input, 'arena, TF> + '_),
+    state: i32,
+) -> Cow<'a, IntervalSet>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    let ctx = parser.get_current_context().unwrap();
+    parser
+        .get_interpreter()
+        .atn()
+        .get_expected_tokens(state, states_stack(ctx))
+}
+
+#[inline(never)]
+fn expected_tokens_at_rule_start<'a, 'input, 'arena, TF>(
+    parser: &'a (dyn Parser<'input, 'arena, TF> + '_),
+) -> Cow<'a, IntervalSet>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    let ctx = parser.get_current_context().unwrap();
+    let atn = parser.get_interpreter().atn();
+    let state = atn.rule_to_start_state[ctx.get_rule_index()].get_state_number();
+    atn.get_expected_tokens(state, states_stack(ctx))
+}
+
+#[inline(never)]
+fn rule_invocation_stack<'input, 'arena, TF>(
+    parser: &(dyn Parser<'input, 'arena, TF> + '_),
+) -> Vec<String>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    let mut vec = Vec::new();
+    let rule_names = parser.get_rule_names();
+    let mut ctx: &dyn RuleContext<'arena> = parser.get_current_context().unwrap();
+    loop {
+        let rule_index = ctx.get_rule_index();
+        vec.push(rule_names.get(rule_index).unwrap_or(&"n/a").to_string());
+        ctx = if let Some(parent) = ctx.get_parent_ctx() {
+            parent
+        } else {
+            break;
+        }
+    }
+    vec
+}
+
+/// The error of a static table walk without an edge and without a fallback
+/// alternative. The walk started at `start_index` and stopped at `cursor`.
+#[cold]
+#[inline(never)]
+fn dfa_no_viable_alt<'input, 'arena, TF>(
+    parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
+    atn_state: i32,
+    start_index: isize,
+    cursor: isize,
+) -> ANTLRError
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    let start = OwningToken::from(parser.get_input_stream().get(start_index) as &dyn Token);
+    parser.get_input_stream_mut().seek(cursor);
+    let offending = parser.get_input_stream_mut().lt(1);
+    let error = match offending {
+        Some(offending) => ANTLRError::no_alt_full(
+            parser,
+            atn_state,
+            start,
+            OwningToken::from(offending as &dyn Token),
+        ),
+        None => ANTLRError::no_alt(parser, atn_state),
+    };
+    parser.get_input_stream_mut().seek(start_index);
+    error
+}
+
+/// Resolves a table walk that stopped at an escape or a conflict escape (see
+/// [`BaseParser::dfa_terminal`]).
+#[cold]
+#[inline(never)]
+fn dfa_escape<'input, 'arena, TF>(
+    parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
+    table: &crate::dfa::static_parser_dfa::StaticParserTable,
+    decision: i32,
+    atn_state: i32,
+    outcome: Option<crate::dfa::static_parser_dfa::Outcome>,
+    start_index: isize,
+) -> Result<i32, ANTLRError>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    use crate::dfa::static_parser_dfa::Outcome;
+
+    match outcome {
+        Some(Outcome::Escape(Some(slot))) => parser.get_interpreter().resume_from_continuation(
+            decision,
+            atn_state,
+            slot as usize,
+            table.num_continuations(),
+            table.continuation_at(slot),
+            start_index,
+            parser,
+        ),
+        Some(Outcome::Conflict(min_alt)) => {
+            debug_assert_eq!(parser.get_input_stream().index(), start_index);
+            parser
+                .get_interpreter()
+                .adaptive_predict_conflict(decision, atn_state, min_alt, parser)
+        }
+        _ => {
+            debug_assert_eq!(parser.get_input_stream().index(), start_index);
+            Ok(crate::atn::INVALID_ALT)
+        }
+    }
+}
+
+/// Consumes up to `count` tokens, but never the EOF token.
+#[inline(never)]
+fn skip_tokens<'input, 'arena, TF>(input: &mut dyn TokenStream<'input, 'arena, TF>, count: usize)
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    for _ in 0..count {
+        if input.la(1) != TOKEN_EOF {
+            input.consume();
+        }
+    }
+}
+
+#[inline(never)]
+fn dump_dfa<'input, 'arena, TF>(parser: &(dyn Parser<'input, 'arena, TF> + '_))
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    let mut seen_one = false;
+    for i in 0..parser.get_atn().decision_to_state.len() {
+        let dfa = parser
+            .get_interpreter()
+            .decision_to_dfa(i)
+            .expect("dfa should exist for each decision");
+        if !dfa.is_empty() {
+            if seen_one {
+                println!()
+            }
+            println!("Decision {}:", dfa.decision);
+            print!("{}", dfa.to_string(parser.get_vocabulary()));
+            seen_one = true;
+        }
+    }
 }
 
 /// The parser state that the neutral parse of a shared-descent group saves and
@@ -215,11 +430,11 @@ where
     'input: 'arena,
     // Grammar-specific implementation of parser functionality required for
     // `ParserATNSimulator` to work
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     // Token factory used by the input stream
     TF: TokenFactory<'input, 'arena> + 'arena,
     // Token stream (lexer)
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     interp: Option<ParserATNSimulator<'arena>>,
@@ -246,9 +461,7 @@ where
     parse_listeners: Vec<Box<Node::Listener>>,
     listeners_active: bool,
     _syntax_errors: Cell<i32>,
-    has_default_console_listener: bool,
-    primary_error_listener: Option<ErrorListenerDelegate<'input, 'arena, Self, TF::Tok>>,
-    error_listeners: Vec<ErrorListenerDelegate<'input, 'arena, Self, TF::Tok>>,
+    error_listeners: ErrorListenerSet<'input, 'arena, TF>,
     /// Mutes the parse listeners while it is above zero. A counter, because
     /// the neutral parses of nested shared-descent groups nest (see
     /// [`Self::begin_neutral_parse`]).
@@ -273,9 +486,9 @@ impl<'input, 'arena, Ext, Node, Input, TF> Debug
     for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
@@ -289,9 +502,9 @@ impl<'input, 'arena, Ext, Node, Input, TF> Deref
     for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     type Target = Ext;
@@ -305,9 +518,9 @@ impl<'input, 'arena, Ext, Node, Input, TF> DerefMut
     for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     fn deref_mut(&mut self) -> &mut Self::Target {
@@ -318,7 +531,7 @@ where
 pub trait ParserRecog<'input, 'arena, R, Tok>: Actions<'input, 'arena, R, Tok>
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
+    R: RecognizerNode<'input, 'arena, Tok>,
     Tok: Token + 'input,
 {
     fn get_atn_simulator_man(&self) -> &'static ParserATNSimulatorManager;
@@ -328,20 +541,19 @@ impl<'input, 'arena, Ext, Node, Input, TF> Recognizer<'input, 'arena, TF::Tok>
     for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
-    type Node = Node;
+    fn sempred(&mut self, rule_index: i32, pred_index: i32, ctx_dependent: bool) -> bool {
+        let localctx = if ctx_dependent { self.ctx() } else { None };
+        Ext::sempred(localctx, rule_index, pred_index, self)
+    }
 
-    fn sempred(
-        &mut self,
-        localctx: Option<&'arena TreeNode<'input, 'arena, Node, TF::Tok>>,
-        rule_index: i32,
-        action_index: i32,
-    ) -> bool {
-        Ext::sempred(localctx, rule_index, action_index, self)
+    fn action(&mut self, rule_index: i32, action_index: i32) {
+        let localctx = self.ctx();
+        Ext::action(localctx, rule_index, action_index, self)
     }
 
     fn get_rule_names(&self) -> &[&str] {
@@ -361,13 +573,25 @@ where
     }
 }
 
+impl<'input, 'arena, Ext, Node, Input, TF> RecognizerNode<'input, 'arena, TF::Tok>
+    for BaseParser<'input, 'arena, Ext, Node, Input, TF>
+where
+    'input: 'arena,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
+    Node: NodeKindType<'arena, TF::Tok>,
+{
+    type Node = Node;
+}
+
 impl<'input, 'arena, Ext, Node, Input, TF> Parser<'input, 'arena, TF>
     for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     fn get_arena(&self) -> &'arena Arena {
@@ -387,9 +611,11 @@ where
         self.input.get_token_source().get_token_factory()
     }
 
-    #[inline(always)]
-    fn get_current_context(&self) -> Option<&'arena TreeNode<'input, 'arena, Node, TF::Tok>> {
-        self.ctx()
+    #[inline]
+    fn get_current_context(
+        &self,
+    ) -> Option<&'arena dyn crate::parser_rule_context::ParserRuleContext<'input, 'arena>> {
+        self.ctx().map(|ctx| ctx as _)
     }
 
     #[inline]
@@ -402,18 +628,17 @@ where
         self.consume_current(o, is_eof, err_handler)
     }
 
-    fn precpred(
-        &self,
-        _localctx: Option<&TreeNode<'input, 'arena, Node, TF::Tok>>,
-        precedence: i32,
-    ) -> bool {
+    #[inline]
+    fn precpred(&self, precedence: i32) -> bool {
         precedence >= self.get_precedence()
     }
 
+    #[inline]
     fn get_input_stream_mut(&mut self) -> &mut dyn TokenStream<'input, 'arena, TF> {
-        &mut self.input //.as_mut()
+        &mut self.input
     }
 
+    #[inline]
     fn get_input_stream(&self) -> &dyn TokenStream<'input, 'arena, TF> {
         &self.input
     }
@@ -424,36 +649,23 @@ where
     }
 
     fn get_expected_tokens_at_rule_start<'a>(&'a self) -> Cow<'a, IntervalSet> {
-        let ctx = self.ctx().unwrap();
-        let state = self.interp.as_ref().unwrap().atn().rule_to_start_state[ctx.get_rule_index()]
-            .get_state_number();
-        self.get_expected_tokens(state)
+        expected_tokens_at_rule_start(self)
     }
 
     fn get_expected_tokens<'a>(&'a self, state: i32) -> Cow<'a, IntervalSet> {
-        let states_stack = states_stack(self.ctx().unwrap());
-        self.interp
-            .as_ref()
-            .unwrap()
-            .atn()
-            .get_expected_tokens::<TF::Tok>(state, states_stack)
+        expected_tokens(self, state)
     }
 
     fn add_error_listener(
         &mut self,
-        listener: Box<dyn ErrorListener<'input, 'arena, Self, TF::Tok> + 'input>,
+        listener: Box<
+            dyn ErrorListener<'input, 'arena, DynParser<'input, 'arena, TF>, TF::Tok> + 'input,
+        >,
     ) {
-        let delegate = ErrorListenerDelegate::new(listener);
-        if self.primary_error_listener.is_none() {
-            self.primary_error_listener = Some(delegate);
-        } else {
-            self.error_listeners.push(delegate);
-        }
+        self.error_listeners.add(listener);
     }
 
     fn remove_error_listeners(&mut self) {
-        self.has_default_console_listener = false;
-        self.primary_error_listener = None;
         self.error_listeners.clear();
     }
 
@@ -464,59 +676,63 @@ where
         err: Option<&ANTLRError>,
     ) {
         cell_update(&self._syntax_errors, |it| it + 1);
-        if !self.has_default_console_listener
-            && self.primary_error_listener.is_none()
-            && self.error_listeners.is_empty()
-        {
-            return;
-        }
-        let offending_token: Option<&_> = match offending_token {
-            None => Some(self.get_current_token().borrow()),
-            Some(x) => Some(self.input.get(x).borrow()),
-        };
-        let line = offending_token.map_or(0, |x| x.get_line());
-        let column = offending_token.map_or(-1, |x| x.get_char_position_in_line());
-
-        if self.has_default_console_listener {
-            ConsoleErrorListener.syntax_error(
-                self,
-                offending_token.map(|x| x as _),
-                line,
-                column,
-                &msg,
-                err,
-            );
-        }
-        if let Some(ref listener) = self.primary_error_listener {
-            listener.syntax_error(
-                self,
-                offending_token.map(|x| x as _),
-                line,
-                column,
-                &msg,
-                err,
-            );
-        }
-        for listener in self.error_listeners.iter() {
-            listener.syntax_error(
-                self,
-                offending_token.map(|x| x as _),
-                line,
-                column,
-                &msg,
-                err,
-            )
-        }
+        self.error_listeners.notify(self, msg, offending_token, err);
     }
 
-    fn get_error_lister_dispatch<'a>(
-        &'a self,
-    ) -> Box<dyn ErrorListener<'input, 'arena, Self, TF::Tok> + 'a> {
-        Box::new(ProxyErrorListener {
-            has_default_console_listener: self.has_default_console_listener,
-            primary: self.primary_error_listener.as_ref(),
-            delegates: self.error_listeners.borrow(),
-        })
+    fn report_attempting_full_context<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        conflicting_alts: &BitSet,
+        configs: &ATNConfigSet,
+    ) {
+        self.error_listeners.report_attempting_full_context(
+            self,
+            dfa,
+            start_index,
+            stop_index,
+            conflicting_alts,
+            configs,
+        );
+    }
+
+    fn report_context_sensitivity<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        prediction: i32,
+        configs: &MutableATNConfigSet,
+    ) {
+        self.error_listeners.report_context_sensitivity(
+            self,
+            dfa,
+            start_index,
+            stop_index,
+            prediction,
+            configs,
+        );
+    }
+
+    fn report_ambiguity<'sim>(
+        &self,
+        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
+        start_index: isize,
+        stop_index: isize,
+        exact: bool,
+        ambig_alts: &BitSet,
+        configs: &MutableATNConfigSet,
+    ) {
+        self.error_listeners.report_ambiguity(
+            self,
+            dfa,
+            start_index,
+            stop_index,
+            exact,
+            ambig_alts,
+            configs,
+        );
     }
 
     fn is_expected_token(&self, _symbol: i32) -> bool {
@@ -534,19 +750,19 @@ where
     }
 
     fn get_rule_invocation_stack(&self) -> Vec<String> {
-        let mut vec = Vec::new();
-        let rule_names = self.get_rule_names();
-        let mut ctx = self.get_current_context().unwrap();
-        loop {
-            let rule_index = ctx.get_rule_index();
-            vec.push(rule_names.get(rule_index).unwrap_or(&"n/a").to_string());
-            ctx = if let Some(parent) = ctx.get_parent() {
-                parent
-            } else {
-                break;
-            }
-        }
-        vec
+        rule_invocation_stack(self)
+    }
+
+    // All conversions of `BaseParser` to `dyn Parser` are in this file. Thus
+    // the code that the compiler makes for one parser type has one vtable.
+    #[inline(never)]
+    fn as_dyn_parser(&self) -> &(dyn Parser<'input, 'arena, TF> + '_) {
+        self
+    }
+
+    #[inline(never)]
+    fn as_dyn_parser_mut(&mut self) -> &mut (dyn Parser<'input, 'arena, TF> + '_) {
+        self
     }
 }
 
@@ -554,9 +770,9 @@ where
 impl<'input, 'arena, Ext, Node, Input, TF> BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     /// Replaces the input token stream.
@@ -582,9 +798,7 @@ where
             parse_listeners: vec![],
             listeners_active: false,
             _syntax_errors: Cell::new(0),
-            has_default_console_listener: true,
-            primary_error_listener: None,
-            error_listeners: Vec::new(),
+            error_listeners: ErrorListenerSet::new(),
             muted: 0,
             resume: None,
             neutral_call_sites: Vec::new(),
@@ -600,6 +814,19 @@ where
 
     pub fn get_interpreter_mut(&mut self) -> &mut ParserATNSimulator<'arena> {
         self.interp.as_mut().unwrap()
+    }
+
+    /// Returns true if `precedence` is at least the precedence of the current
+    /// left-recursive rule.
+    ///
+    /// Generated parsers call this form. `_localctx` has no effect.
+    #[inline]
+    pub fn precpred(
+        &self,
+        _localctx: Option<&TreeNode<'input, 'arena, Node, TF::Tok>>,
+        precedence: i32,
+    ) -> bool {
+        precedence >= self.get_precedence()
     }
 
     /// Predicts the alternative of a decision with its static SLL DFA table.
@@ -869,19 +1096,7 @@ where
         if let Some(fallback) = table.fallback(state as i32) {
             return Ok(fallback);
         }
-        let start = OwningToken::from(self.input.get(start_index) as &dyn Token);
-        self.input.seek(cursor);
-        let error = match self.input.lt(1) {
-            Some(offending) => ANTLRError::no_alt_full(
-                self,
-                atn_state,
-                start,
-                OwningToken::from(offending as &dyn Token),
-            ),
-            None => ANTLRError::no_alt(self, atn_state),
-        };
-        self.input.seek(start_index);
-        Err(error)
+        Err(dfa_no_viable_alt(self, atn_state, start_index, cursor))
     }
 
     /// Resolves a table walk that stopped at an escape, conflict escape, or
@@ -899,29 +1114,12 @@ where
         use crate::dfa::static_parser_dfa::Outcome;
 
         match outcome {
-            Some(Outcome::Escape(Some(slot))) => self.get_interpreter().resume_from_continuation(
-                decision,
-                atn_state,
-                slot as usize,
-                table.num_continuations(),
-                table.continuation_at(slot),
-                start_index,
-                self,
-            ),
-            Some(Outcome::Conflict(min_alt)) => {
-                debug_assert_eq!(self.input.index(), start_index);
-                self.get_interpreter()
-                    .adaptive_predict_conflict(decision, atn_state, min_alt, self)
-            }
             Some(Outcome::Guarded(guard)) => {
                 debug_assert_eq!(self.input.index(), start_index);
                 let defers = self.guard_defers(table, guard.group);
                 Ok(if defers { guard.defer_alt } else { guard.alt })
             }
-            _ => {
-                debug_assert_eq!(self.input.index(), start_index);
-                Ok(crate::atn::INVALID_ALT)
-            }
+            _ => dfa_escape(self, table, decision, atn_state, outcome, start_index),
         }
     }
 
@@ -1017,11 +1215,7 @@ where
         let mark = self.input.mark();
         // Skip by consuming, not by index arithmetic: a channel-filtering
         // stream has off-channel tokens between the prefix tokens.
-        for _ in 0..prefix_len {
-            if self.input.la(1) != TOKEN_EOF {
-                self.input.consume();
-            }
-        }
+        skip_tokens(&mut self.input, prefix_len);
         let neutral = NeutralParse {
             start_index,
             mark,
@@ -1709,30 +1903,16 @@ where
 
     /// Text representation of generated DFA for debugging purposes
     pub fn dump_dfa(&self) {
-        let mut seen_one = false;
-        for i in 0..self.get_atn().decision_to_state.len() {
-            let dfa = self
-                .get_interpreter()
-                .decision_to_dfa(i)
-                .expect("dfa should exist for each decision");
-            if !dfa.is_empty() {
-                if seen_one {
-                    println!()
-                }
-                println!("Decision {}:", dfa.decision);
-                print!("{}", dfa.to_string(self.get_vocabulary()));
-                seen_one = true;
-            }
-        }
+        dump_dfa(self)
     }
 }
 
 impl<'input, 'arena, Ext, Node, Input, TF> Drop for BaseParser<'input, 'arena, Ext, Node, Input, TF>
 where
     'input: 'arena,
-    Ext: ParserRecog<'input, 'arena, Self, TF::Tok>,
+    Ext: ParserRecog<'input, 'arena, Self, TF::Tok> + 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    Input: TokenStream<'input, 'arena, TF>,
+    Input: TokenStream<'input, 'arena, TF> + 'arena,
     Node: NodeKindType<'arena, TF::Tok>,
 {
     fn drop(&mut self) {

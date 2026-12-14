@@ -206,7 +206,7 @@ where
         self.base.get_dfa_string()
     }
 
-    #[inline]
+    #[inline(always)]
     fn advance_on_channel(&mut self, mut i: usize) -> (isize, &'arena TF::Tok, i32, bool) {
         let tokens = &self.base.tokens;
         let len = tokens.len();
@@ -222,7 +222,7 @@ where
         self.advance_on_channel_fetch()
     }
 
-    #[inline]
+    #[inline(never)]
     fn advance_on_channel_fetch(&mut self) -> (isize, &'arena TF::Tok, i32, bool) {
         while let Some(tok) = self.base.fetch_buffered_one() {
             let on_channel = tok.get_channel() == self.channel;

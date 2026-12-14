@@ -64,6 +64,13 @@ where
         None
     }
 
+    /// Returns true if this node is an error node.
+    #[doc(hidden)]
+    #[inline]
+    fn is_error_node(&self) -> bool {
+        false
+    }
+
     /// Return combined text of this AST node.
     /// To create resulting string it does traverse whole subtree,
     /// also it includes only tokens added to the parse tree

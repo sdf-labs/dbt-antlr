@@ -41,7 +41,7 @@ use dbt_antlr_runtime::analysis::{
 
 use super::closure::{Taint, taint_of};
 use dbt_antlr_runtime::dfa::static_parser_dfa::VIRTUAL_ALT_BASE;
-use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
+use dbt_antlr_runtime::token::TOKEN_EPSILON;
 
 /// Most leading tokens a group may share before its shared rule.
 const MAX_PREFIX_TOKENS: usize = 2;
@@ -697,7 +697,7 @@ fn ended_states(atn: &ATN, follow_states: impl Iterator<Item = i32>) -> BTreeSet
 /// and whether the continuation can reach the end without a token.
 fn first_set(atn: &ATN, state_number: i32) -> (BTreeSet<i32>, bool) {
     let state = atn.make_state_ref(state_number);
-    let tokens = atn.next_tokens::<CommonToken<'static>>(&state);
+    let tokens = atn.next_tokens(&state);
     let mut first = BTreeSet::new();
     for interval in tokens.as_slice() {
         first.extend((interval.a..=interval.b).filter(|token| *token != TOKEN_EPSILON));
@@ -708,10 +708,7 @@ fn first_set(atn: &ATN, state_number: i32) -> (BTreeSet<i32>, bool) {
 /// Whether `state` can reach the stop state of its rule without consuming a
 /// token.
 fn nullable_to_stop(atn: &ATN, state: ATNStateRef) -> bool {
-    state.state_type() == ATNStateType::RuleStop
-        || atn
-            .next_tokens::<CommonToken<'static>>(&state)
-            .contains(TOKEN_EPSILON)
+    state.state_type() == ATNStateType::RuleStop || atn.next_tokens(&state).contains(TOKEN_EPSILON)
 }
 /// Whether `left` and `right` share any token type other than
 /// [`TOKEN_EPSILON`].
@@ -840,7 +837,7 @@ fn compute_exit_continue(atn: &ATN, shared_rule: usize) -> BTreeSet<i32> {
             continue;
         }
         let state_ref = atn.make_state_ref(state.get_state_number());
-        let tokens = atn.next_tokens::<CommonToken<'static>>(&state_ref);
+        let tokens = atn.next_tokens(&state_ref);
         if tokens.contains(TOKEN_EPSILON) {
             for interval in tokens.as_slice() {
                 out.extend((interval.a..=interval.b).filter(|token| *token != TOKEN_EPSILON));
@@ -863,7 +860,7 @@ fn compute_exit_continue(atn: &ATN, shared_rule: usize) -> BTreeSet<i32> {
             .iter()
             .map(|transition| {
                 let target = transition.get_target();
-                atn.next_tokens::<CommonToken<'static>>(&target)
+                atn.next_tokens(&target)
             })
             .collect();
         for (i, left) in transitions.iter().enumerate() {
@@ -880,10 +877,7 @@ fn compute_exit_continue(atn: &ATN, shared_rule: usize) -> BTreeSet<i32> {
                     &mut visiting,
                 ) {
                     let state_ref = atn.make_state_ref(state);
-                    for interval in atn
-                        .next_tokens::<CommonToken<'static>>(&state_ref)
-                        .as_slice()
-                    {
+                    for interval in atn.next_tokens(&state_ref).as_slice() {
                         out.extend(
                             (interval.a..=interval.b).filter(|token| *token != TOKEN_EPSILON),
                         );
@@ -927,8 +921,8 @@ fn co_reachable_on_exit(
             out.insert(s2.get_state_number());
         }
 
-        let next1 = atn.next_tokens::<CommonToken<'static>>(&s1);
-        let next2 = atn.next_tokens::<CommonToken<'static>>(&s2);
+        let next1 = atn.next_tokens(&s1);
+        let next2 = atn.next_tokens(&s2);
         for (&target1, label1) in &c1.token_moves {
             for (&target2, label2) in &c2.token_moves {
                 if target1 != target2
@@ -945,7 +939,7 @@ fn co_reachable_on_exit(
                     work.push((follow1, follow2));
                 }
             }
-            let first1 = atn.next_tokens::<CommonToken<'static>>(&callee1);
+            let first1 = atn.next_tokens(&callee1);
             if !intervals_intersect(first1, next2) {
                 continue;
             }
@@ -957,7 +951,7 @@ fn co_reachable_on_exit(
         }
         let mut non_tail2 = Vec::new();
         for &(callee2, follow2) in &c2.rule_moves {
-            let first2 = atn.next_tokens::<CommonToken<'static>>(&callee2);
+            let first2 = atn.next_tokens(&callee2);
             if !intervals_intersect(first2, next1) {
                 continue;
             }

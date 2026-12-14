@@ -1252,14 +1252,14 @@ impl<'sim> LexerATNSimulator<'sim> {
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
         if !speculative {
-            return lexer.sempred(None, rule_index, pred_index);
+            return lexer.sempred(rule_index, pred_index, false);
         }
 
         let index = lexer.input().index();
         let marker = lexer.input().mark();
         self.consume(lexer.input());
 
-        let result = lexer.sempred(None, rule_index, pred_index);
+        let result = lexer.sempred(rule_index, pred_index, false);
 
         lexer.input().seek(index);
         lexer.input().release(marker);
