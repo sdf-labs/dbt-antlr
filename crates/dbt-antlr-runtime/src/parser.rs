@@ -59,12 +59,11 @@ where
         &self,
     ) -> Option<&'arena dyn crate::parser_rule_context::ParserRuleContext<'input, 'arena>>;
 
+    /// Consumes the current token, and adds it to the current rule context.
     fn consume(
         &mut self,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
-    ) -> Result<(), ANTLRError>
-    where
-        Self: Sized;
+        err_handler: &mut dyn ErrorStrategy<'input, 'arena, TF>,
+    ) -> Result<(), ANTLRError>;
 
     /// Returns true if `precedence` is at least the precedence of the current
     /// left-recursive rule.
@@ -618,14 +617,11 @@ where
         self.ctx().map(|ctx| ctx as _)
     }
 
-    #[inline]
     fn consume(
         &mut self,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut dyn ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<(), ANTLRError> {
-        let o = self.get_current_token();
-        let is_eof = self.input.la(1) == TOKEN_EOF;
-        self.consume_current(o, is_eof, err_handler)
+        self.consume_dyn(err_handler)
     }
 
     #[inline]
@@ -877,7 +873,7 @@ where
         &mut self,
         decision: i32,
         atn_state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<i32, ANTLRError> {
         let alt = self.dfa_walk_sync(decision, atn_state, err_handler)?;
         if alt >= crate::dfa::static_parser_dfa::VIRTUAL_ALT_BASE {
@@ -893,7 +889,7 @@ where
         &mut self,
         decision: i32,
         atn_state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<i32, ANTLRError> {
         self.dfa_walk_sync(decision, atn_state, err_handler)
     }
@@ -904,7 +900,7 @@ where
         &mut self,
         decision: i32,
         atn_state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<i32, ANTLRError> {
         self.get_interpreter()
             .adaptive_predict_sync(decision, atn_state, self, err_handler)
@@ -921,7 +917,7 @@ where
     pub fn sync_or_no_alt(
         &mut self,
         atn_state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<(), ANTLRError> {
         if err_handler.sync(self, atn_state)? {
             Ok(())
@@ -950,7 +946,7 @@ where
         &mut self,
         decision: i32,
         atn_state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<i32, ANTLRError> {
         self.dfa_walk_with(decision, |parser, table, token, entry| {
             parser.dfa_walk_steps_sync(table, decision, atn_state, token, entry, err_handler)
@@ -1001,7 +997,7 @@ where
         atn_state: i32,
         token: i32,
         entry: u16,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<i32, ANTLRError> {
         self.dfa_walk_steps(table, decision, atn_state, token, entry)
             .or_else(|error| {
@@ -1565,14 +1561,36 @@ where
         &mut self,
         o: &'arena TF::Tok,
         is_eof: bool,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<(), ANTLRError> {
         if !is_eof {
+            self.input.consume();
+        }
+        if err_handler.in_error_recovery_mode_for(self) {
+            return self.consume_error_node(o);
+        }
+        self.add_token_node(o)
+    }
+
+    /// Consumes the current token like [`Self::consume`], for an error
+    /// strategy that is a `dyn ErrorStrategy`.
+    #[inline(never)]
+    fn consume_dyn(
+        &mut self,
+        err_handler: &mut dyn ErrorStrategy<'input, 'arena, TF>,
+    ) -> Result<(), ANTLRError> {
+        let o = self.get_current_token();
+        if self.input.la(1) != TOKEN_EOF {
             self.input.consume();
         }
         if err_handler.in_error_recovery_mode(self) {
             return self.consume_error_node(o);
         }
+        self.add_token_node(o)
+    }
+
+    #[inline(always)]
+    fn add_token_node(&mut self, o: &'arena TF::Tok) -> Result<(), ANTLRError> {
         let node = self.create_token_node(o)?;
         self.add_child_to_ctx(node);
         if self.listeners_active {
@@ -1586,7 +1604,7 @@ where
     fn match_recover_inline(
         &mut self,
         state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         let token = err_handler.recover_inline(self, state)?;
         if token.get_token_index() == -1 {
@@ -1596,12 +1614,25 @@ where
         Ok(token)
     }
 
+    /// Consumes the current token, and adds it to the current rule context.
+    ///
+    /// Generated parsers call this form with their concrete error strategy.
+    #[inline]
+    pub fn consume(
+        &mut self,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
+    ) -> Result<(), ANTLRError> {
+        let o = self.get_current_token();
+        let is_eof = self.input.la(1) == TOKEN_EOF;
+        self.consume_current(o, is_eof, err_handler)
+    }
+
     #[inline]
     pub fn match_token(
         &mut self,
         ttype: i32,
         state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         if self.input.la(1) == ttype {
             let token = self.get_current_token();
@@ -1610,7 +1641,7 @@ where
                 self.matched_eof = true;
             }
 
-            err_handler.report_match(self);
+            err_handler.report_match_for(self);
             self.consume_current(token, is_eof, err_handler)?;
             Ok(token)
         } else {
@@ -1622,11 +1653,11 @@ where
     pub fn match_wildcard(
         &mut self,
         state: i32,
-        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF>,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         if self.input.la(1) > 0 {
             let token = self.get_current_token();
-            err_handler.report_match(self);
+            err_handler.report_match_for(self);
             self.consume_current(token, false, err_handler)?;
             Ok(token)
         } else {

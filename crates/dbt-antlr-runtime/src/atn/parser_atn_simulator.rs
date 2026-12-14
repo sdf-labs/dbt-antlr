@@ -20,7 +20,7 @@ use crate::atn::atn_state::{
 };
 use crate::atn::{ATN, INVALID_ALT};
 use crate::dfa::{DFAState, PredPrediction, ProposedDFAState, DFA};
-use crate::error_strategy::{sync_and_predict_again, ErrorStrategy};
+use crate::error_strategy::{sync_and_predict_again, ErrorStrategy, ErrorStrategyDelegate};
 use crate::errors::ANTLRError;
 use crate::int_stream::EOF;
 use crate::parser::Parser;
@@ -164,7 +164,14 @@ impl<'sim> ParserATNSimulator<'sim> {
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
     {
-        self.adaptive_predict_with(decision, state, parser, None)
+        // The error strategy type of generated parsers, so that this form and
+        // `adaptive_predict_sync` share one copy of `adaptive_predict_with`.
+        self.adaptive_predict_with(
+            decision,
+            state,
+            parser,
+            None::<&mut ErrorStrategyDelegate<'input, 'arena, TF>>,
+        )
     }
 
     /// Predicts like [`Self::adaptive_predict`], and syncs at `state` with
@@ -174,18 +181,19 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// the rule. After each sync that consumed tokens, the prediction starts
     /// again.
     #[inline]
-    pub fn adaptive_predict_sync<'input, 'arena, TF, P>(
+    pub fn adaptive_predict_sync<'input, 'arena, TF, P, E>(
         &self,
         decision: i32,
         state: i32,
         parser: &mut P,
-        err_handler: &mut dyn ErrorStrategy<'input, 'arena, TF, P>,
+        err_handler: &mut E,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'arena: 'sim,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
+        E: ErrorStrategy<'input, 'arena, TF>,
     {
         self.adaptive_predict_with(decision, state, parser, Some(err_handler))
     }
@@ -198,18 +206,19 @@ impl<'sim> ParserATNSimulator<'sim> {
     /// the concrete token stream of the parser to be fast. The ATN simulation
     /// gets the parser as a `dyn Parser`.
     #[inline(never)]
-    fn adaptive_predict_with<'input, 'arena, TF, P>(
+    fn adaptive_predict_with<'input, 'arena, TF, P, E>(
         &self,
         decision: i32,
         state: i32,
         parser: &mut P,
-        err_handler: Option<&mut dyn ErrorStrategy<'input, 'arena, TF, P>>,
+        err_handler: Option<&mut E>,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
         'arena: 'sim,
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
+        E: ErrorStrategy<'input, 'arena, TF>,
     {
         #[cfg(feature = "perf-counters")]
         let span = predict_timing::Span::start();

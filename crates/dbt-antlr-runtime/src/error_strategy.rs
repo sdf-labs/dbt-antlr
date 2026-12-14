@@ -38,14 +38,13 @@ use crate::utils::escape_whitespaces;
 /// Implementations of this interface should report syntax errors by calling [`Parser::notifyErrorListeners`]
 ///
 /// [`Parser::notifyErrorListeners`]: crate::parser::Parser::notifyErrorListeners
-pub trait ErrorStrategy<'input, 'arena, TF, P>
+pub trait ErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     ///Reset the error handler state for the specified `recognizer`.
-    fn reset(&mut self, recognizer: &mut P);
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>);
 
     /// This method is called when an unexpected symbol is encountered during an
     /// inline match operation, such as `Parser::match`. If the error
@@ -63,7 +62,7 @@ where
     /// Returns `ANTLRError` if can't recover from unexpected input symbol
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError>;
 
@@ -72,7 +71,11 @@ where
     /// generated for a rule method.
     ///
     ///
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError>;
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError>;
 
     /// This method provides the error handler with an opportunity to handle
     /// syntactic or semantic errors in the input stream before they result in
@@ -101,53 +104,90 @@ where
     /// at `state` again. Otherwise, it should return `Ok(false)` when it did
     /// not change the input. Note: do NOT return `Ok(true)` without a consumed
     /// token: that leads to an infinite loop.
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError>;
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError>;
 
     /// Tests whether or not {@code recognizer} is in the process of recovering
     /// from an error. In error recovery mode, `Parser::consume` will create
     /// `ErrorNode` leaf instead of `TerminalNode` one  
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool;
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool;
 
     /// Report any kind of `ANTLRError`. This method is called by
     /// the default exception handler generated for a rule method.
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError);
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError);
 
     /// This method is called when the parser successfully matches an input
     /// symbol.
-    fn report_match(&mut self, recognizer: &mut P);
+    fn report_match(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>);
+
+    /// Calls [`Self::report_match`] with a concrete parser type.
+    ///
+    /// The parser calls this form for each matched token. An implementation
+    /// can override it with a form that does not convert `recognizer` to a
+    /// `dyn Parser`.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, recognizer: &mut P)
+    where
+        Self: Sized,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.report_match(recognizer.as_dyn_parser_mut())
+    }
+
+    /// Calls [`Self::in_error_recovery_mode`] with a concrete parser type
+    /// (see [`Self::report_match_for`]).
+    #[doc(hidden)]
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, recognizer: &mut P) -> bool
+    where
+        Self: Sized,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.in_error_recovery_mode(recognizer.as_dyn_parser_mut())
+    }
+
+    /// Moves the state out of this strategy if it is a [`BailErrorStrategy`].
+    ///
+    /// [`ErrorStrategyDelegate`] stores a `BailErrorStrategy` inline, so that
+    /// a matched token does not call the strategy through a vtable.
+    #[doc(hidden)]
+    fn take_bail(&mut self) -> Option<BailErrorStrategy<'input, 'arena, TF>> {
+        None
+    }
 }
 
 /// This is the default implementation of `ErrorStrategy` used for
 /// error reporting and recovery in ANTLR parsers.
 #[derive(Debug)]
-pub struct DefaultErrorStrategy<'input, 'arena, TF, P>
+pub struct DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     error_recovery_mode: bool,
     last_error_index: isize,
     last_error_states: Option<IntervalSetBuf>,
-    pd: PhantomData<(&'arena &'input (), TF, P)>,
+    pd: PhantomData<(&'arena &'input (), TF)>,
 }
 
-impl<'input, 'arena, TF, P> Default for DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> Default for DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<'input, 'arena, TF, P> DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates new instance of `DefaultErrorStrategy`
     pub fn new() -> Self {
@@ -159,12 +199,12 @@ where
         }
     }
 
-    fn begin_error_condition(&mut self, _recognizer: &P) {
+    fn begin_error_condition(&mut self) {
         self.error_recovery_mode = true;
     }
 
     #[inline(always)]
-    fn end_error_condition(&mut self, _recognizer: &P) {
+    fn end_error_condition(&mut self) {
         if self.error_recovery_mode {
             self.end_error_condition_cold();
         }
@@ -178,7 +218,11 @@ where
         self.last_error_states = None;
     }
 
-    fn report_no_viable_alternative(&self, recognizer: &mut P, e: &NoViableAltError) -> String {
+    fn report_no_viable_alternative(
+        &self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &NoViableAltError,
+    ) -> String {
         let input = if e.start_token.get_token_type() == TOKEN_EOF {
             "<EOF>".to_owned()
         } else {
@@ -191,7 +235,11 @@ where
         format!("no viable alternative at input '{}'", input)
     }
 
-    fn report_input_mismatch(&self, recognizer: &P, e: &InputMisMatchError) -> String {
+    fn report_input_mismatch(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+        e: &InputMisMatchError,
+    ) -> String {
         format!(
             "mismatched input {} expecting {}",
             self.get_token_error_display(&e.base.offending_token),
@@ -201,7 +249,11 @@ where
         )
     }
 
-    fn report_failed_predicate(&self, recognizer: &P, e: &FailedPredicateError) -> String {
+    fn report_failed_predicate(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+        e: &FailedPredicateError,
+    ) -> String {
         format!(
             "rule {} {}",
             recognizer.get_rule_names()[recognizer.get_current_context().unwrap().get_rule_index()],
@@ -209,12 +261,16 @@ where
         )
     }
 
-    fn report_unwanted_token(&mut self, recognizer: &mut P, state: i32) {
+    fn report_unwanted_token(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
@@ -224,12 +280,16 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn report_missing_token(&mut self, recognizer: &mut P, state: i32) {
+    fn report_missing_token(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
@@ -243,7 +303,11 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn single_token_insertion(&mut self, recognizer: &mut P, state: i32) -> bool {
+    fn single_token_insertion(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> bool {
         let current_token = recognizer.get_input_stream_mut().la(1);
 
         let atn = recognizer.get_interpreter().atn();
@@ -264,7 +328,7 @@ where
 
     fn single_token_deletion(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<Option<&'arena TF::Tok>, ANTLRError> {
         let next_token_type = recognizer.get_input_stream_mut().la(2);
@@ -279,7 +343,11 @@ where
         Ok(None)
     }
 
-    fn get_missing_symbol(&self, recognizer: &mut P, state: i32) -> &'arena mut TF::Tok {
+    fn get_missing_symbol(
+        &self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> &'arena mut TF::Tok {
         let expected = self.get_expected_tokens(recognizer, state);
         let expected_token_type = expected.get_min().unwrap_or(TOKEN_INVALID_TYPE);
         let token_text = if expected_token_type == TOKEN_EOF {
@@ -307,7 +375,11 @@ where
         )
     }
 
-    fn get_expected_tokens<'r>(&self, recognizer: &'r P, state: i32) -> Cow<'r, IntervalSet> {
+    fn get_expected_tokens<'r>(
+        &self,
+        recognizer: &'r dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Cow<'r, IntervalSet> {
         recognizer.get_expected_tokens(state)
     }
 
@@ -320,7 +392,10 @@ where
         format!("'{}'", escape_whitespaces(s, false))
     }
 
-    fn get_error_recovery_set(&self, recognizer: &P) -> IntervalSetBuf {
+    fn get_error_recovery_set(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+    ) -> IntervalSetBuf {
         let atn = recognizer.get_interpreter().atn();
         let mut ctx: Option<&dyn RuleContext> =
             recognizer.get_current_context().map(|ctx| ctx as _);
@@ -341,7 +416,11 @@ where
         recover_set
     }
 
-    fn consume_until(&mut self, recognizer: &mut P, set: &IntervalSet) -> Result<(), ANTLRError> {
+    fn consume_until(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        set: &IntervalSet,
+    ) -> Result<(), ANTLRError> {
         let mut ttype = recognizer.get_input_stream_mut().la(1);
         while ttype != TOKEN_EOF && !set.contains(ttype) {
             recognizer.consume(self)?;
@@ -374,7 +453,7 @@ where
     #[inline(never)]
     fn skipped_subrule(
         &self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Option<SkippedSubrule<'input, 'arena>> {
         if self.error_recovery_mode {
@@ -425,22 +504,21 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF>
+    for DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    fn reset(&mut self, recognizer: &mut P) {
-        self.end_error_condition(recognizer)
+    fn reset(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+        self.end_error_condition()
     }
 
     #[cold]
     #[inline(never)]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         let t = self
@@ -467,7 +545,11 @@ where
     }
 
     #[cold]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         let recovery_state = e.get_recovery_state().unwrap_or_else(|| {
             recognizer
                 .get_current_context()
@@ -498,7 +580,11 @@ where
     }
 
     #[cold]
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError> {
         if self.in_error_recovery_mode(recognizer) {
             return Ok(false);
         }
@@ -533,16 +619,16 @@ where
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, _recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         self.error_recovery_mode
     }
 
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let msg = match e.as_ref() {
             ANTLRErrorKind::NoAltError(e) => self.report_no_viable_alternative(recognizer, e),
             ANTLRErrorKind::InputMismatchError(e) => self.report_input_mismatch(recognizer, e),
@@ -554,9 +640,24 @@ where
     }
 
     #[inline(always)]
-    fn report_match(&mut self, recognizer: &mut P) {
-        self.end_error_condition(recognizer);
-        //println!("matched token succesfully {}", recognizer.get_input_stream().la(1))
+    fn report_match(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+        self.end_error_condition();
+    }
+
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, _recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.end_error_condition();
+    }
+
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, _recognizer: &mut P) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.error_recovery_mode
     }
 }
 
@@ -586,24 +687,26 @@ where
 /// [`ParserRuleContext.exception`]: todo
 /// */
 #[derive(Default, Debug)]
-pub struct BailErrorStrategy<'input, 'arena, TF, P>(DefaultErrorStrategy<'input, 'arena, TF, P>)
+pub struct BailErrorStrategy<'input, 'arena, TF>(DefaultErrorStrategy<'input, 'arena, TF>)
 where
     'input: 'arena,
-    TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>;
+    TF: TokenFactory<'input, 'arena> + 'arena;
 
-impl<'input, 'arena, TF, P> BailErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> BailErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates new instance of `BailErrorStrategy`
     pub fn new() -> Self {
         Self(DefaultErrorStrategy::new())
     }
 
-    fn process_error(&self, _recognizer: &mut P, e: &ANTLRError) -> ANTLRError {
+    fn process_error(
+        &self,
+        _recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> ANTLRError {
         ANTLRError::fall_through(Arc::new(ParseCancelledError(e.clone())))
     }
 }
@@ -625,22 +728,20 @@ impl Display for ParseCancelledError {
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for BailErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF> for BailErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     #[inline(always)]
-    fn reset(&mut self, recognizer: &mut P) {
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         self.0.reset(recognizer)
     }
 
     #[cold]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         let err = ANTLRError::input_mismatch(recognizer, state);
@@ -649,61 +750,72 @@ where
     }
 
     #[cold]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         Err(self.process_error(recognizer, e))
     }
 
     #[inline(always)]
-    fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        _state: i32,
+    ) -> Result<bool, ANTLRError> {
         Ok(false)
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         self.0.in_error_recovery_mode(recognizer)
     }
 
     #[inline(always)]
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         self.0.report_error(recognizer, e)
     }
 
     #[inline(always)]
-    fn report_match(&mut self, _recognizer: &mut P) {}
+    fn report_match(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {}
+
+    fn take_bail(&mut self) -> Option<BailErrorStrategy<'input, 'arena, TF>> {
+        Some(std::mem::replace(self, Self::new()))
+    }
 }
 
-enum ErrorStrategyRepr<'input, 'arena, TF, P>
+enum ErrorStrategyRepr<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    Default(DefaultErrorStrategy<'input, 'arena, TF, P>),
+    Default(DefaultErrorStrategy<'input, 'arena, TF>),
+    Bail(BailErrorStrategy<'input, 'arena, TF>),
     Custom { data: *mut (), vtable: *const () },
 }
 
-/// Internal error-strategy wrapper that stores `DefaultErrorStrategy` inline
-/// and type-erases custom boxed strategies covariantly over `'input`.
+/// Internal error-strategy wrapper that stores `DefaultErrorStrategy` and
+/// `BailErrorStrategy` inline and type-erases custom boxed strategies
+/// covariantly over `'input`.
 ///
 /// NOTE: this is an *internal* type, declared public only because generated
 /// parsers hold it as a field.
-pub struct ErrorStrategyDelegate<'input, 'arena, TF, P>
+pub struct ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    repr: ErrorStrategyRepr<'input, 'arena, TF, P>,
+    repr: ErrorStrategyRepr<'input, 'arena, TF>,
 
-    // Invariant over 'arena, covariant over 'input, TF, P
-    _marker: PhantomData<(&'input (), *mut &'arena (), TF, P)>,
+    // Invariant over 'arena, covariant over 'input, TF
+    _marker: PhantomData<(&'input (), *mut &'arena (), TF)>,
 }
 
-impl<'input, 'arena, TF, P> fmt::Debug for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> fmt::Debug for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.repr {
@@ -711,6 +823,11 @@ where
                 .debug_struct("ErrorStrategyDelegate")
                 .field("kind", &"default")
                 .field("error_recovery_mode", &s.error_recovery_mode)
+                .finish_non_exhaustive(),
+            ErrorStrategyRepr::Bail(s) => f
+                .debug_struct("ErrorStrategyDelegate")
+                .field("kind", &"bail")
+                .field("error_recovery_mode", &s.0.error_recovery_mode)
                 .finish_non_exhaustive(),
             ErrorStrategyRepr::Custom { data, .. } => f
                 .debug_struct("ErrorStrategyDelegate")
@@ -720,11 +837,10 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates an inline `DefaultErrorStrategy` delegate with no heap allocation.
     #[inline]
@@ -739,7 +855,13 @@ where
     ///
     /// This is an internal type that is only meant to be constructed by
     /// generated code, NOT for public consumption.
-    pub unsafe fn new(s: Box<dyn ErrorStrategy<'input, 'arena, TF, P> + 'arena>) -> Self {
+    pub unsafe fn new(mut s: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        if let Some(bail) = s.take_bail() {
+            return Self {
+                repr: ErrorStrategyRepr::Bail(bail),
+                _marker: PhantomData,
+            };
+        }
         let raw = Box::into_raw(s);
         // SAFETY: *mut dyn Trait is a fat pointer (data_ptr, vtable_ptr).
         let (data, vtable): (*mut (), *const ()) = unsafe { std::mem::transmute(raw) };
@@ -753,33 +875,99 @@ where
     unsafe fn custom_as_mut_dyn<'a>(
         data: *mut (),
         vtable: *const (),
-    ) -> &'a mut (dyn ErrorStrategy<'input, 'arena, TF, P> + 'arena) {
+    ) -> &'a mut (dyn ErrorStrategy<'input, 'arena, TF> + 'arena) {
         // SAFETY: the [ErrorStrategy] trait is covariant over 'input and
         // 'arena, and the caller holds `&mut self` for the lifetime of the call.
         std::mem::transmute((data, vtable))
     }
 
     /// Reports and recovers from a rule error, or returns unrecoverable errors.
-    #[cold]
-    #[inline(never)]
-    pub fn handle_rule_error(
+    ///
+    /// Generated parsers call this method and the methods below with their
+    /// concrete parser type. These methods convert the parser with
+    /// [`Parser::as_dyn_parser_mut`] before they call the [`ErrorStrategy`]
+    /// methods. Thus the generated code does not make its own vtable for the
+    /// parser type.
+    #[inline]
+    pub fn handle_rule_error<P>(
         &mut self,
         recognizer: &mut P,
+        e: ANTLRError,
+    ) -> Result<(), ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.handle_rule_error_dyn(recognizer.as_dyn_parser_mut(), e)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn handle_rule_error_dyn(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         e: ANTLRError,
     ) -> Result<(), ANTLRError> {
         if !e.is_recoverable() {
             return Err(e);
         }
-        self.report_error(recognizer, &e);
-        self.recover(recognizer, &e)
+        ErrorStrategy::report_error(self, recognizer, &e);
+        ErrorStrategy::recover(self, recognizer, &e)
+    }
+
+    /// Calls [`ErrorStrategy::sync`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn sync<P>(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::sync(self, recognizer.as_dyn_parser_mut(), state)
+    }
+
+    /// Calls [`ErrorStrategy::recover_inline`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn recover_inline<P>(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::recover_inline(self, recognizer.as_dyn_parser_mut(), state)
+    }
+
+    /// Calls [`ErrorStrategy::recover`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn recover<P>(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::recover(self, recognizer.as_dyn_parser_mut(), e)
+    }
+
+    /// Calls [`ErrorStrategy::report_error`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn report_error<P>(&mut self, recognizer: &mut P, e: &ANTLRError)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::report_error(self, recognizer.as_dyn_parser_mut(), e)
+    }
+
+    /// Calls [`ErrorStrategy::report_match`] (see [`Self::handle_rule_error`]).
+    #[inline(always)]
+    pub fn report_match<P>(&mut self, recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.report_match_for(recognizer)
     }
 }
 
-impl<'input, 'arena, TF, P> Drop for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> Drop for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn drop(&mut self) {
         if let ErrorStrategyRepr::Custom { data, vtable } = self.repr {
@@ -790,17 +978,17 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF>
+    for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     #[inline(always)]
-    fn reset(&mut self, recognizer: &mut P) {
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.reset(recognizer),
+            ErrorStrategyRepr::Bail(s) => s.reset(recognizer),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.reset(recognizer)
             }
@@ -810,11 +998,12 @@ where
     #[inline(always)]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.recover_inline(recognizer, state),
+            ErrorStrategyRepr::Bail(s) => s.recover_inline(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover_inline(recognizer, state)
             }
@@ -822,9 +1011,14 @@ where
     }
 
     #[inline(always)]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.recover(recognizer, e),
+            ErrorStrategyRepr::Bail(s) => s.recover(recognizer, e),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover(recognizer, e)
             }
@@ -833,9 +1027,14 @@ where
 
     #[cold]
     #[inline(never)]
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.sync(recognizer, state),
+            ErrorStrategyRepr::Bail(s) => s.sync(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.sync(recognizer, state)
             }
@@ -843,9 +1042,10 @@ where
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.in_error_recovery_mode(recognizer),
+            ErrorStrategyRepr::Default(s) => s.error_recovery_mode,
+            ErrorStrategyRepr::Bail(s) => s.0.error_recovery_mode,
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }
                     .in_error_recovery_mode(recognizer)
@@ -854,9 +1054,10 @@ where
     }
 
     #[inline(always)]
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.report_error(recognizer, e),
+            ErrorStrategyRepr::Bail(s) => s.report_error(recognizer, e),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.report_error(recognizer, e)
             }
@@ -864,13 +1065,72 @@ where
     }
 
     #[inline(always)]
-    fn report_match(&mut self, recognizer: &mut P) {
+    fn report_match(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.report_match(recognizer),
+            ErrorStrategyRepr::Default(s) => s.end_error_condition(),
+            ErrorStrategyRepr::Bail(_) => {}
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.report_match(recognizer)
             }
         }
+    }
+
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        match &mut self.repr {
+            ErrorStrategyRepr::Default(s) => s.end_error_condition(),
+            ErrorStrategyRepr::Bail(_) => {}
+            ErrorStrategyRepr::Custom { data, vtable } => {
+                Self::report_match_custom(*data, *vtable, recognizer)
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, recognizer: &mut P) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        match &mut self.repr {
+            ErrorStrategyRepr::Default(s) => s.error_recovery_mode,
+            ErrorStrategyRepr::Bail(s) => s.0.error_recovery_mode,
+            ErrorStrategyRepr::Custom { data, vtable } => {
+                Self::in_error_recovery_mode_custom(*data, *vtable, recognizer)
+            }
+        }
+    }
+}
+
+impl<'input, 'arena, TF> ErrorStrategyDelegate<'input, 'arena, TF>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    #[cold]
+    #[inline(never)]
+    fn report_match_custom<P>(data: *mut (), vtable: *const (), recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        unsafe { Self::custom_as_mut_dyn(data, vtable) }
+            .report_match(recognizer.as_dyn_parser_mut())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn in_error_recovery_mode_custom<P>(
+        data: *mut (),
+        vtable: *const (),
+        recognizer: &mut P,
+    ) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        unsafe { Self::custom_as_mut_dyn(data, vtable) }
+            .in_error_recovery_mode(recognizer.as_dyn_parser_mut())
     }
 }
 
@@ -892,11 +1152,11 @@ where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
     P: Parser<'input, 'arena, TF>,
-    E: ErrorStrategy<'input, 'arena, TF, P> + ?Sized,
+    E: ErrorStrategy<'input, 'arena, TF> + ?Sized,
 {
     loop {
         if !matches!(error.as_ref(), ANTLRErrorKind::NoAltError(_))
-            || !err_handler.sync(recognizer, state)?
+            || !err_handler.sync(recognizer.as_dyn_parser_mut(), state)?
         {
             return Err(error);
         }

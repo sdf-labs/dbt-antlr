@@ -101,15 +101,18 @@ type ExplainTok<'input> = dbt_antlr_runtime::token::CommonToken<'input>;
 /// simulation.
 struct FailFast;
 
-impl<'input, 'arena>
-    ErrorStrategy<'input, 'arena, CommonTokenFactory<'input, 'arena>, ExplainBase<'input, 'arena>>
+impl<'input: 'arena, 'arena> ErrorStrategy<'input, 'arena, CommonTokenFactory<'input, 'arena>>
     for FailFast
 {
-    fn reset(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>) {}
+    fn reset(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
+    ) {
+    }
 
     fn recover_inline(
         &mut self,
-        recognizer: &mut ExplainBase<'input, 'arena>,
+        recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
         state: i32,
     ) -> Result<&'arena ExplainTok<'input>, ANTLRError> {
         Err(ANTLRError::input_mismatch(recognizer, state))
@@ -117,7 +120,7 @@ impl<'input, 'arena>
 
     fn recover(
         &mut self,
-        _recognizer: &mut ExplainBase<'input, 'arena>,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
         e: &ANTLRError,
     ) -> Result<(), ANTLRError> {
         Err(e.clone())
@@ -125,19 +128,31 @@ impl<'input, 'arena>
 
     fn sync(
         &mut self,
-        _recognizer: &mut ExplainBase<'input, 'arena>,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
         _state: i32,
     ) -> Result<bool, ANTLRError> {
         Ok(false)
     }
 
-    fn in_error_recovery_mode(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>) -> bool {
+    fn in_error_recovery_mode(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
+    ) -> bool {
         false
     }
 
-    fn report_error(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>, _e: &ANTLRError) {}
+    fn report_error(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
+        _e: &ANTLRError,
+    ) {
+    }
 
-    fn report_match(&mut self, _recognizer: &mut ExplainBase<'input, 'arena>) {}
+    fn report_match(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, CommonTokenFactory<'input, 'arena>>,
+    ) {
+    }
 }
 
 /// The static prediction data of the parser under test.
