@@ -611,12 +611,11 @@ while {{ Op(loopExpr, parser, file) }} {
 {%- endmacro -%}
 {%- macro LL1PlusBlockSingleAlt(choice, loopExpr, alts, preamble, iteration, followExpr, starterExpr, parser, file) -%}
 {% if preamble %}{{ Ops(preamble, parser, file) }}
-{% endif %}
-{% if starterExpr %}
+{% endif %}{% if starterExpr %}
 while !({{ Op(starterExpr, parser, file) }}) && {{ syncCall(choice.blockStartStateNumber) }} {
 {{ Ops(preamble, parser, file) | st_indent("\t") }}
 }
-{% endif %}
+{% endif -%}
 loop {
 {{ Ops(alts, parser, file) | st_indent("\t") }}
 {% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t") }}

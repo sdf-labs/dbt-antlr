@@ -558,3 +558,159 @@ line 1:8 extraneous input ';' expecting <EOF>
 [errors.static-dfa-only]
 line 1:6 missing 'a' at ';'
 line 1:8 extraneous input ';' expecting <EOF>
+
+[input]
+K11 a ;
+
+[output]
+(skipped K11 sibTwo (reqTerm a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K11 sibTwo (reqTerm a) ; <EOF>)
+
+[input]
+K11 c a ;
+
+[output]
+(skipped K11 (sibTwo c) (reqTerm a) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K11 (sibTwo c) (reqTerm a) ; <EOF>)
+
+[input]
+K11 +
+
+[output]
+(skipped K11 sibTwo (reqTerm +) <missing ';'> <EOF>)
+
+[errors]
+line 1:4 mismatched input '+' expecting {'a', 'c'}
+
+[output.static-dfa-only]
+(skipped K11 sibTwo (reqTerm +) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:4 mismatched input '+' expecting {'a', 'c'}
+
+[input]
+K11 c +
+
+[output]
+(skipped K11 (sibTwo c) (reqTerm +) <missing ';'> <EOF>)
+
+[errors]
+line 1:6 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(skipped K11 (sibTwo c) (reqTerm +) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input '+' expecting 'a'
+
+[input]
+K12 d a ;
+
+[output]
+(skipped K12 (ambigEmpty d a (leadOpt sibTwo)) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K12 (ambigEmpty d a (leadOpt sibTwo)) ; <EOF>)
+
+[input]
+K12 d a +
+
+[output]
+(skipped K12 (ambigEmpty d a (leadOpt sibTwo)) +)
+
+[errors]
+line 1:8 mismatched input '+' expecting {'b', 'c', ';'}
+
+[output.static-dfa-only]
+(skipped K12 (ambigEmpty d a (leadOpt sibTwo)) +)
+
+[errors.static-dfa-only]
+line 1:8 mismatched input '+' expecting {'b', 'c', ';'}
+
+[input]
+K12 e a +
+
+[output]
+(skipped K12 (ambigEmpty e a) +)
+
+[errors]
+line 1:8 mismatched input '+' expecting ';'
+
+[output.static-dfa-only]
+(skipped K12 (ambigEmpty e a) +)
+
+[errors.static-dfa-only]
+line 1:8 mismatched input '+' expecting ';'
+
+[input]
+K13 a ;
+
+[output]
+(skipped K13 optPre (nestedReq optE sibTwo (reqTerm a)) ; <EOF>)
+
+[output.static-dfa-only]
+(skipped K13 optPre (nestedReq optE sibTwo (reqTerm a)) ; <EOF>)
+
+[input]
+K13 +
+
+[output]
+(skipped K13 optPre (nestedReq optE sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors]
+line 1:4 mismatched input '+' expecting {'a', 'c', 'd', 'e'}
+
+[output.static-dfa-only]
+(skipped K13 optPre (nestedReq optE sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:4 mismatched input '+' expecting {'a', 'c', 'd', 'e'}
+
+[input]
+K13 d +
+
+[output]
+(skipped K13 (optPre d) (nestedReq optE sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors]
+line 1:6 mismatched input '+' expecting {'a', 'c', 'e'}
+
+[output.static-dfa-only]
+(skipped K13 (optPre d) (nestedReq optE sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input '+' expecting {'a', 'c', 'e'}
+
+[input]
+K13 e +
+
+[output]
+(skipped K13 optPre (nestedReq (optE e) sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors]
+line 1:6 mismatched input '+' expecting {'a', 'c'}
+
+[output.static-dfa-only]
+(skipped K13 optPre (nestedReq (optE e) sibTwo (reqTerm +)) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input '+' expecting {'a', 'c'}
+
+[input]
+K13 c +
+
+[output]
+(skipped K13 optPre (nestedReq optE (sibTwo c) (reqTerm +)) <missing ';'> <EOF>)
+
+[errors]
+line 1:6 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(skipped K13 optPre (nestedReq optE (sibTwo c) (reqTerm +)) <missing ';'> <EOF>)
+
+[errors.static-dfa-only]
+line 1:6 mismatched input '+' expecting 'a'

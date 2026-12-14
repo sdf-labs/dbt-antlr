@@ -74,24 +74,33 @@ where
     ///
     fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError>;
 
-    /// Synchronizes the input with the subrule decision or loop state `state`
-    /// when the current token cannot continue there.
+    /// This method provides the error handler with an opportunity to handle
+    /// syntactic or semantic errors in the input stream before they result in
+    /// an error.
     ///
-    /// Generated parsers call this method only on cold paths:
+    /// # Calling convention
+    ///
+    /// Normally, this method is only called when the parser has determined that
+    /// the input will not match the grammar, and is about to enter an error
+    /// state:
     ///
     /// - after a failed prediction at `state`,
     /// - after an LL(1) mismatch at `state`,
     /// - at a skip or a loop exit on a token outside the follow set.
     ///
-    /// The method has no effect when the current token can continue at
-    /// `state`. As a result, an interpreter can also call it before each
-    /// decision.
+    /// *However*, this behavior should be understood as only an optimization,
+    /// NOT an API contract -- a parser may call this method before each
+    /// decision, at its discretion. As such, implementations must expect to be
+    /// called when current token can legitimately continue at `state` (in which
+    /// case it should generally be a no-op).
     ///
-    /// Returns `Ok(true)` when the recovery consumed one or more tokens. The
-    /// parser then evaluates the decision at `state` again. Returns
-    /// `Ok(false)` when the input did not change. Do not return `Ok(true)`
-    /// without a consumed token: the parser evaluates the decision again
-    /// after each `Ok(true)`.
+    /// # Return value
+    ///
+    /// An implementation should return `Ok(true)` when the recovery consumed
+    /// one or more tokens, which instructs the parser to evaluate the decision
+    /// at `state` again. Otherwise, it should return `Ok(false)` when it did
+    /// not change the input. Note: do NOT return `Ok(true)` without a consumed
+    /// token: that leads to an infinite loop.
     fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError>;
 
     /// Tests whether or not {@code recognizer} is in the process of recovering
@@ -339,20 +348,26 @@ where
         Ok(())
     }
 
-    /// Finds the subrule that the eager sync of ANTLR4 records before the
-    /// failed match at `state`.
+    /// Finds the subrule that an "eager" sync (i.e. one that is called before
+    /// each decision) would record before the failed match at `state`.
     ///
     /// A skipped subrule adds its tokens to the expected tokens of the
-    /// mismatch. For example, with `s : r ';' ;` and `r : 'a' 'b'? ;`, the
-    /// input `a +` expects `{'b', ';'}`.
+    /// mismatch. For example, with
     ///
-    /// After the last consumed token, the eager sync records the first
-    /// decision where the current token cannot continue and the subrule can
-    /// end the rule. It drops that record at each decision that can consume
-    /// the current token. This function rebuilds the record from the right
-    /// spine of the parse tree. It splits the parse after the last consumed
-    /// token into one segment for each context on the spine. Then it replays
-    /// the segments in parse order.
+    /// ```ignore
+    /// s : r ';' ;
+    /// r : 'a' 'b'? ;
+    /// ```
+    ///
+    /// , the error input `a +` should expect `{'b', ';'}`.
+    ///
+    /// After the last consumed token, an eager sync would record the first
+    /// decision where the current token cannot continue and the subrule can end
+    /// the rule. It drops that record at each decision that can consume the
+    /// current token. This function rebuilds the record from the right spine of
+    /// the parse tree: it splits the parse after the last consumed token into
+    /// one segment for each context on the spine, then replays the segments in
+    /// parse order.
     #[cold]
     #[inline(never)]
     fn skipped_subrule(
@@ -375,33 +390,31 @@ where
                 .lt(-1)
                 .map(|token| token.get_token_index()),
         );
-        // In the current context, a skipped subrule must add a token that
-        // `state` does not expect. In a completed child context, all of its
-        // tokens add to the expected tokens.
-        let current_next = atn.next_tokens::<TF::Tok>(&current);
-        let adds = |candidate: &ATNStateRef, at_current: bool| {
+        // At a state inside a rule, a skipped subrule must add a token that the
+        // segment end does not expect. At a rule stop state, every token of the
+        // rule adds to the expected tokens.
+        let adds = |candidate: &ATNStateRef, end: &ATNStateRef| {
             let mut added = atn.next_tokens::<TF::Tok>(candidate).to_owned();
             added.remove_one(TOKEN_EPSILON);
-            if at_current {
-                added.substract(current_next);
+            if end.get_state_type_id() != ATNSTATE_RULE_STOP {
+                added.substract(atn.next_tokens::<TF::Tok>(end));
             }
             added.length() > 0
         };
         let mut skipped = None;
-        for (index, segment) in segments.iter().enumerate().rev() {
-            let at_current = index == 0;
+        for segment in segments.iter().rev() {
             if atn.next_tokens::<TF::Tok>(&segment.start).contains(token) {
                 // A decision of the segment expected the current token, so the
                 // first later decision that cannot take it starts a new record.
                 skipped = mismatch_frontier::<TF::Tok>(atn, segment.start, segment.end, token)
-                    .filter(|frontier| adds(frontier, at_current))
+                    .filter(|frontier| adds(frontier, &segment.end))
                     .map(|frontier| SkippedSubrule {
-                        state: frontier.get_state_number(),
+                        state: frontier,
                         ctx: segment.ctx,
                     });
-            } else if skipped.is_none() && adds(&segment.start, at_current) {
+            } else if skipped.is_none() && adds(&segment.start, &segment.end) {
                 skipped = Some(SkippedSubrule {
-                    state: segment.start.get_state_number(),
+                    state: segment.start,
                     ctx: segment.ctx,
                 });
             }
@@ -444,7 +457,7 @@ where
             Some(skipped) => Err(ANTLRError::input_mismatch_with_state(
                 recognizer,
                 state,
-                skipped.state,
+                skipped.state.get_state_number(),
                 skipped.ctx,
             )),
             None => Err(ANTLRError::input_mismatch(recognizer, state)),
@@ -905,7 +918,7 @@ where
     Node: NodeKindType<'arena, Tok>,
     Tok: Token + 'input,
 {
-    state: i32,
+    state: ATNStateRef,
     ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
 }
 
@@ -923,14 +936,13 @@ where
 }
 
 /// Splits the parse from the token at index `last_token` to the state
-/// `current` of the context `ctx` into segments.
+/// `current` of the context `ctx` into segments, in reverse parse order.
 ///
-/// Each context on the right spine of the parse tree has one segment. The
-/// first segment is the one of `ctx`. Each next segment is the one of a
-/// deeper context, and it ends at the stop state of its rule.
+/// If an active context on the call stack has not consumed a token yet,
+/// this function climbs to its parent context at the invoking state.
 fn parse_segments<'input, 'arena, Node, Tok>(
     atn: &ATN,
-    mut ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+    ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
     current: ATNStateRef,
     last_token: Option<isize>,
 ) -> Vec<Segment<'input, 'arena, Node, Tok>>
@@ -939,18 +951,80 @@ where
     Node: NodeKindType<'arena, Tok>,
     Tok: Token + 'input,
 {
+    enum Step<'input, 'arena, Node, Tok>
+    where
+        'input: 'arena,
+        Node: NodeKindType<'arena, Tok>,
+        Tok: Token + 'input,
+    {
+        Context {
+            ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+            children: &'arena [&'arena TreeNode<'input, 'arena, Node, Tok>],
+            end: ATNStateRef,
+            is_active: bool,
+        },
+        Segment(Segment<'input, 'arena, Node, Tok>),
+    }
+
     let mut segments = Vec::new();
-    let mut end = current;
-    loop {
-        if ctx.get_child_count() == 0 {
-            // A completed rule that matched no tokens.
+    let mut stack = vec![Step::Context {
+        ctx,
+        children: ctx.children_slice(),
+        end: current,
+        is_active: true,
+    }];
+
+    while let Some(step) = stack.pop() {
+        let (ctx, children, end, is_active) = match step {
+            Step::Context {
+                ctx,
+                children,
+                end,
+                is_active,
+            } => (ctx, children, end, is_active),
+            Step::Segment(segment) => {
+                if epsilon_reaches::<Tok>(atn, segment.start, segment.end) {
+                    segments.push(segment);
+                }
+                continue;
+            }
+        };
+
+        let climb = |stack: &mut Vec<Step<'input, 'arena, Node, Tok>>| {
+            if !is_active {
+                return;
+            }
+            let Some(parent) = ctx.get_parent() else {
+                return;
+            };
+            let Some((call, _)) = call_states(atn, ctx, parent.get_rule_index()) else {
+                return;
+            };
+            let parent_children = parent.children_slice();
+            let completed = match parent_children.last() {
+                Some(last) if std::ptr::eq(*last, ctx) => {
+                    &parent_children[..parent_children.len() - 1]
+                }
+                _ => parent_children,
+            };
+            stack.push(Step::Context {
+                ctx: parent,
+                children: completed,
+                end: call,
+                is_active: true,
+            });
+        };
+
+        if children.is_empty() {
             let start = atn.rule_to_start_state[ctx.get_rule_index()];
-            if !segments.is_empty() && epsilon_reaches::<Tok>(atn, start, end) {
+            if epsilon_reaches::<Tok>(atn, start, end) {
                 segments.push(Segment { start, end, ctx });
             }
-            break;
+            climb(&mut stack);
+            continue;
         }
-        let Some(trailing) = trailing_child(ctx, last_token) else {
+
+        let Some(trailing) = trailing_child(children, last_token) else {
             break;
         };
         let mut child = trailing.child;
@@ -967,15 +1041,33 @@ where
             };
             child = empty_rule;
         }
-        let Some(start) = call_follow_state(atn, child) else {
+        let Some((call, follow)) = call_states(atn, child, ctx.get_rule_index()) else {
             break;
         };
-        if !epsilon_reaches::<Tok>(atn, start, end) {
+        if !epsilon_reaches::<Tok>(atn, follow, end) {
             break;
         }
-        segments.push(Segment { start, end, ctx });
-        ctx = child;
-        end = atn.rule_to_stop_state[child.get_rule_index()];
+        segments.push(Segment {
+            start: follow,
+            end,
+            ctx,
+        });
+        if trailing.all_empty {
+            // Every completed child of `ctx` matched no tokens. The walk also
+            // records the prefix of `ctx` before `call` and climbs if `ctx` is active.
+            climb(&mut stack);
+            stack.push(Step::Segment(Segment {
+                start: atn.rule_to_start_state[ctx.get_rule_index()],
+                end: call,
+                ctx,
+            }));
+        }
+        stack.push(Step::Context {
+            ctx: child,
+            children: child.children_slice(),
+            end: atn.rule_to_stop_state[child.get_rule_index()],
+            is_active: false,
+        });
     }
     segments
 }
@@ -1027,7 +1119,7 @@ fn mismatch_frontier<Tok: Token>(
     frontier
 }
 
-/// The child of a context that consumed the last token.
+/// The rightmost completed child of a context at `last_token`.
 struct TrailingChild<'input, 'arena, Node, Tok>
 where
     'input: 'arena,
@@ -1037,6 +1129,8 @@ where
     child: &'arena TreeNode<'input, 'arena, Node, Tok>,
     /// The rule without tokens after a terminal `child`.
     empty_rule_after: Option<&'arena TreeNode<'input, 'arena, Node, Tok>>,
+    /// True when every completed child of the context matched no tokens.
+    all_empty: bool,
 }
 
 /// Whether the rule context `node` matched no tokens.
@@ -1076,10 +1170,10 @@ where
     end.is_none_or(|index| index >= 0) && end == last_token
 }
 
-/// Finds the child of `ctx` that consumed the last token, at index
+/// Finds the child in `children` that consumed the last token, at index
 /// `last_token`. The search steps back over trailing rules without tokens.
 fn trailing_child<'input, 'arena, Node, Tok>(
-    ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+    children: &[&'arena TreeNode<'input, 'arena, Node, Tok>],
     last_token: Option<isize>,
 ) -> Option<TrailingChild<'input, 'arena, Node, Tok>>
 where
@@ -1087,7 +1181,6 @@ where
     Node: NodeKindType<'arena, Tok>,
     Tok: Token + 'input,
 {
-    let children = ctx.children_slice();
     let mut index = children.len().checked_sub(1)?;
     let mut child = children[index];
     if !ends_at(child, last_token) {
@@ -1102,22 +1195,27 @@ where
             return Some(TrailingChild {
                 child: previous,
                 empty_rule_after: Some(child),
+                all_empty: false,
             });
         }
         index -= 1;
         child = previous;
     }
+    let all_empty = index == 0 && child.as_terminal_node().is_none() && is_empty_rule(child);
     Some(TrailingChild {
         child,
         empty_rule_after: None,
+        all_empty,
     })
 }
 
-/// The follow state of the rule call that created the context `node`.
-fn call_follow_state<'input, 'arena, Node, Tok>(
+/// The invoking state and follow state in `parent_rule` of the rule call
+/// that created the context `node`.
+fn call_states<'input, 'arena, Node, Tok>(
     atn: &ATN,
     node: &TreeNode<'input, 'arena, Node, Tok>,
-) -> Option<ATNStateRef>
+    parent_rule: usize,
+) -> Option<(ATNStateRef, ATNStateRef)>
 where
     'input: 'arena,
     Node: NodeKindType<'arena, Tok>,
@@ -1127,10 +1225,14 @@ where
     if invoking_state < 0 {
         return None;
     }
-    let transition = atn.get_state(invoking_state).get_transitions().first()?;
+    let call = atn.make_state_ref(invoking_state);
+    if call.get_rule_index() as usize != parent_rule {
+        return None;
+    }
+    let transition = call.get_transitions().first()?;
     let rule_transition = transition.try_as::<RuleTransition>()?;
     (transition.get_target().get_rule_index() as usize == node.get_rule_index())
-        .then_some(rule_transition.follow_state)
+        .then_some((call, rule_transition.follow_state))
 }
 
 /// Whether a path without tokens in the rule of `from` leads to `target`.

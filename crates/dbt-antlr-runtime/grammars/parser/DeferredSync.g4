@@ -59,6 +59,9 @@ skipped
     | 'K8' samePostTerm ';' EOF
     | 'K9' trailStar ';' EOF
     | 'K10' conjuredTerm ';' EOF
+    | 'K11' sibTwo reqTerm ';' EOF
+    | 'K12' ambigEmpty ';' EOF
+    | 'K13' optPre nestedReq ';' EOF
     ;
 
 termOpt : 'a' 'b'? ;
@@ -69,6 +72,12 @@ sibTwo : 'c'? ;
 ambigTerm : 'd' 'a' 'b'? | 'e' 'a' 'c'? ;
 samePostTerm : ('d' 'a' | 'e' 'a') 'b'? ;
 conjuredTerm : 'd' 'a' 'b'? ;
+reqTerm : 'a' 'b'? ;
+ambigEmpty : 'd' 'a' leadOpt | 'e' 'a' ;
+leadOpt : 'b'? sibTwo ;
+optPre : 'd'? ;
+optE : 'e'? ;
+nestedReq : optE sibTwo reqTerm ;
 
 ID : [f-z]+ ;
 WS : [ \t\r\n]+ -> skip ;

@@ -46,7 +46,7 @@ use crate::optimization::{AtnFallback, DescentGroup, DescentPlan, StaticParserTa
 
 const TOKEN_EOF: i32 = -1;
 const INLINE_TEST_SET_WORD_SIZE: i32 = 32;
-/// The largest number of bit windows of an inline sync test; a larger set
+/// The largest number of bit windows of an inline sync test. A larger set
 /// uses a bit table.
 const MAX_INLINE_TEST_SET_WINDOWS: usize = 2;
 
@@ -1219,7 +1219,11 @@ impl RuleWalk<'_, '_> {
                         choice,
                         loop_expr: Box::new(self.test_set_inline(loop_back_look)),
                         alts,
-                        preamble: vec![capture_next_token_type()],
+                        preamble: if starter_expr.is_some() {
+                            vec![capture_next_token_type()]
+                        } else {
+                            Vec::new()
+                        },
                         iteration: vec![capture_next_token_type()],
                         follow_expr,
                         starter_expr,

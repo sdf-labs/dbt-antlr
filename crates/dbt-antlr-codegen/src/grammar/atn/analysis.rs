@@ -215,6 +215,8 @@ fn nullable_rule_indices(graph: &FinalizedAtnGraph) -> BTreeSet<usize> {
     }
 }
 
+// TODO: unify with runtime::error_strategy::epsilon_reaches, when we get rid of
+// `FinalizedAtnGraph` and move all codegen analysis onto runtime::atn::ATN
 fn epsilon_reaches(
     graph: &FinalizedAtnGraph,
     transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,

@@ -122,6 +122,7 @@ fn deferred_sync_skips_blocks_that_can_end_the_rule() {
         // the block, so the loop adds only the sync at its loop back.
         assert_eq!(count("altPlus", "err_handler.sync("), 1, "{what}");
         assert_eq!(count("altPlus", "sync_or_no_alt("), 1, "{what}");
+        assert_eq!(count("altPlus", "input.la(1)"), 3, "{what}");
 
         assert_eq!(count("ll1Alt", "sync_or_no_alt("), 1, "{what}");
         assert_eq!(count("ll1Opt", "err_handler.sync("), 1, "{what}");
