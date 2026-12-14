@@ -3,7 +3,8 @@
 //! Writer for the compact binary ATN byte format.
 //!
 //! Generated parsers and lexers embed one compact byte stream and decode it
-//! with `dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer`.
+//! with `CompactATNDeserializer` in `dbt-antlr-runtime`. The wire format
+//! layout is documented in `dbt_antlr_runtime::atn::atn_compact_deserializer`.
 
 use std::collections::HashMap;
 
@@ -48,7 +49,7 @@ pub(crate) fn encode_compact_atn(atn: &ATN) -> Vec<u8> {
     } else {
         GRAMMAR_TYPE_PARSER
     });
-    write_svarint(atn.max_token_type, &mut out);
+    write_biased_i32(atn.max_token_type, &mut out);
     write_uvarint(compact_u32(atn.states_count()), &mut out);
     write_uvarint(compact_u32(atn.rule_to_start_state.len()), &mut out);
     write_uvarint(compact_u32(sets.len()), &mut out);
@@ -113,10 +114,14 @@ fn encode_sets(sets: &[&IntervalSet], out: &mut Vec<u8>) {
         let mut prev_stop: Option<i64> = None;
         for interval in intervals {
             match prev_stop {
-                None => write_svarint(interval.a, out),
+                None => write_biased_i32(interval.a, out),
                 Some(prev) => {
                     let gap = u32::try_from(i64::from(interval.a) - prev)
                         .expect("interval set ranges are strictly ascending");
+                    assert!(
+                        gap >= 2,
+                        "interval set ranges are disjoint and non-adjacent"
+                    );
                     write_uvarint(gap, out);
                 }
             }
@@ -135,7 +140,7 @@ fn encode_rules(atn: &ATN, is_lexer: bool, out: &mut Vec<u8>) {
         write_svarint(delta_i32(start_num - prev_start), out);
         prev_start = start_num;
         if is_lexer {
-            write_svarint(atn.rule_to_token_type[index], out);
+            write_biased_i32(atn.rule_to_token_type[index], out);
         }
     }
 }
@@ -301,7 +306,7 @@ fn encode_transition(
             let range = transition
                 .try_as::<RangeTransition>()
                 .expect("range transition has range payload");
-            write_svarint(range.start(), out);
+            write_biased_i32(range.start(), out);
             let len = u32::try_from(i64::from(range.stop()) - i64::from(range.start()))
                 .expect("range start does not exceed stop");
             write_uvarint(len, out);
@@ -310,21 +315,21 @@ fn encode_transition(
             let predicate = transition
                 .try_as::<PredicateTransition>()
                 .expect("predicate transition has predicate payload");
-            write_svarint(predicate.rule_index(), out);
-            write_svarint(predicate.pred_index(), out);
+            write_biased_i32(predicate.rule_index(), out);
+            write_biased_i32(predicate.pred_index(), out);
         }
         TransitionType::Atom => {
             let atom = transition
                 .try_as::<AtomTransition>()
                 .expect("atom transition has atom payload");
-            write_svarint(atom.label(), out);
+            write_biased_i32(atom.label(), out);
         }
         TransitionType::Action => {
             let action = transition
                 .try_as::<ActionTransition>()
                 .expect("action transition has action payload");
-            write_svarint(action.rule_index(), out);
-            write_svarint(action.action_index(), out);
+            write_biased_i32(action.rule_index(), out);
+            write_biased_i32(action.action_index(), out);
         }
         TransitionType::Set | TransitionType::NotSet => {
             let set = transition
@@ -364,30 +369,30 @@ fn encode_lexer_actions(actions: &[LexerAction], out: &mut Vec<u8>) {
         match *action {
             LexerAction::Channel(channel) => {
                 out.push(0);
-                write_svarint(channel, out);
+                write_biased_i32(channel, out);
             }
             LexerAction::Custom {
                 rule_index,
                 action_index,
             } => {
                 out.push(1);
-                write_svarint(rule_index, out);
-                write_svarint(action_index, out);
+                write_biased_i32(rule_index, out);
+                write_biased_i32(action_index, out);
             }
             LexerAction::Mode(mode) => {
                 out.push(2);
-                write_svarint(mode, out);
+                write_biased_i32(mode, out);
             }
             LexerAction::More => out.push(3),
             LexerAction::PopMode => out.push(4),
             LexerAction::PushMode(mode) => {
                 out.push(5);
-                write_svarint(mode, out);
+                write_biased_i32(mode, out);
             }
             LexerAction::Skip => out.push(6),
             LexerAction::Type(ttype) => {
                 out.push(7);
-                write_svarint(ttype, out);
+                write_biased_i32(ttype, out);
             }
             LexerAction::IndexedCustom { .. } => {
                 unreachable!("position-fixed actions have no ATN encoding")
@@ -414,8 +419,19 @@ fn write_svarint(value: i32, out: &mut Vec<u8>) {
     write_uvarint(zigzag, out);
 }
 
+fn write_biased_i32(value: i32, out: &mut Vec<u8>) {
+    let encoded =
+        u32::try_from(i64::from(value) + 1).expect("compact ATN biased i32 must be >= -1");
+    write_uvarint(encoded, out);
+}
+
 fn compact_u32(value: usize) -> u32 {
-    u32::try_from(value).expect("compact ATN value exceeds u32")
+    let raw = u32::try_from(value).expect("compact ATN count exceeds u32");
+    assert!(
+        raw < i32::MAX as u32,
+        "compact ATN count exceeds i32::MAX - 1"
+    );
+    raw
 }
 
 fn delta_i32(value: i64) -> i32 {
@@ -505,6 +521,25 @@ mod tests {
                 shift += 7;
             }
             let decoded = ((raw >> 1) as i32) ^ -((raw & 1) as i32);
+            assert_eq!(decoded, value);
+        }
+    }
+
+    #[test]
+    fn biased_i32_round_trips_edge_values() {
+        for value in [-1, 0, 1, 63, 64, 65, 97, 122, 126, 127, 128, i32::MAX] {
+            let mut buf = Vec::new();
+            write_biased_i32(value, &mut buf);
+            if (-1..=126).contains(&value) {
+                assert_eq!(buf.len(), 1, "value {value} fits in 1 byte");
+            }
+            let mut raw = 0u32;
+            let mut shift = 0u32;
+            for &b in &buf {
+                raw |= u32::from(b & 0x7f) << shift;
+                shift += 7;
+            }
+            let decoded = (raw as i64 - 1) as i32;
             assert_eq!(decoded, value);
         }
     }

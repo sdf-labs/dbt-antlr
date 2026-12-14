@@ -195,6 +195,6 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(_serializedATN)
         .expect("invalid compact parser ATN")
 });
-static _serializedATN: &[u8] = b"\
-    ATN\x01\x01\x02\x06\x01\0\0\0\x02\x01\x04\x07\x01\x15\x02\x01\x15\
-    \x01\x01\x01\x05A\0";
+const _serializedATN: &[u8] = b"\
+    ATN\x01\x01\x02\x06\x01\0\0\0\x02\x01\x04\x07\x01\x15\x02\x01\x15\0\
+    \x01\x01\x05A\0";

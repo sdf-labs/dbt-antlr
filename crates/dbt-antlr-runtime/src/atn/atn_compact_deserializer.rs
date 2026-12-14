@@ -1,7 +1,48 @@
-//! Deserializer for the compact binary ATN format.
+//! Deserializer for the compact binary ATN format (version 1).
 //!
 //! Generated parsers and lexers embed one compact byte stream and decode it
 //! with [`CompactATNDeserializer`] into an [`ATN`].
+//!
+//! ## Wire format (version 1)
+//!
+//! Primitives:
+//! - `uvarint`: unsigned LEB128 (up to 32 bits).
+//! - `svarint`: zigzag-encoded `i32` written as `uvarint` (used for signed deltas and precedence).
+//! - `biased_i32`: `(value + 1) as u32` written as `uvarint` (used for values `>= -1`).
+//!
+//! Sections in stream order:
+//! 1. **Header**: `b"ATN"`, version (`1u8`), grammar type (`0 = lexer`, `1 = parser`),
+//!    `max_token_type` (`biased_i32`), `state_count`, `rule_count`, `set_count`,
+//!    `decision_count` (`uvarint`); lexers also append `mode_count`, `lexer_action_count`.
+//! 2. **Sets** (`set_count`): each set starts with `interval_count` (`uvarint`), then
+//!    canonical sorted, disjoint, non-adjacent intervals: first interval stores
+//!    `start` (`biased_i32`) and `len` (`uvarint`); each next interval stores
+//!    `gap = start - prev_stop >= 2` (`uvarint`) and `len` (`uvarint`).
+//! 3. **Rules** (`rule_count`): start state delta from the previous start (base `0`,
+//!    `svarint`); lexers also append `rule_to_token_type` (`biased_i32`).
+//! 4. **States and inline transitions** (`state_count`): each state starts with a 1-byte tag:
+//!    - bits `0..=3`: state kind (`ATNSTATE_BASIC..=ATNSTATE_LOOP_END`)
+//!    - bit `4` (`PRIMARY`): `is_left_recursive` on `RuleStart`, `non_greedy` on decisions
+//!    - bit `5` (`RULE_CHANGED`): appends `rule_index` delta from the previous state (base `0`, `svarint`)
+//!    - bit `6` (`EXPLICIT_EDGE_COUNT`): appends `edge_count` (`uvarint`); when unset,
+//!      `RuleStop` has 0 edges (return edges are synthesized on load) and other states have 1 edge
+//!    - bit `7` (`PRECEDENCE_DECISION`): `is_precedence` on `StarLoopEntry`
+//!
+//!    Block-start states (`BasicBlockStart`, `PlusBlockStart`, `StarBlockStart`) and `LoopEnd`
+//!    follow with a link state delta from `src` (`svarint`, `-1 - src` when absent).
+//!    Each inline transition starts with a 1-byte tag:
+//!    - bits `0..=3`: transition kind (`TRANSITION_EPSILON..=TRANSITION_PRECEDENCE`)
+//!    - bit `4` (`NEXT_STATE`): target (or `RuleTransition.follow_state`) is `src + 1` (delta omitted)
+//!    - bit `5` (`EXTRA`): non-zero precedence on `Rule`, `is_ctx_dependent` on `Predicate`/`Action`
+//!    - bits `6..=7`: reserved (must be `0`)
+//!
+//!    `Rule` transitions omit `target` (derived from `rule_to_start_state[rule_index]`) and write
+//!    `rule_index` (`uvarint`), optional `follow - src` (`svarint`), and optional `precedence` (`svarint`).
+//!    Other transitions write optional `target - src` (`svarint`) followed by kind-specific payloads.
+//! 5. **Decisions** (`decision_count`): decision state delta from the previous decision (base `0`, `svarint`).
+//! 6. **Modes** (lexer only, `mode_count`): mode start state number (`uvarint`).
+//! 7. **Lexer actions** (lexer only, `lexer_action_count`): 1-byte action type followed by
+//!    `biased_i32` payload arguments for action kinds that carry data.
 
 use std::fmt::{self, Formatter};
 
@@ -14,10 +55,11 @@ use crate::atn::lexer_action::{
 };
 use crate::atn::transition::*;
 use crate::atn::ATN;
-use crate::interval_set::{IntervalSet, IntervalSetBuf};
+use crate::interval_set::{Interval, IntervalSet, IntervalSetBuf};
 
 const COMPACT_ATN_MAGIC: [u8; 3] = *b"ATN";
 const COMPACT_ATN_VERSION: u8 = 1;
+const MAX_COMPACT_COUNT: u32 = i32::MAX as u32 - 1;
 
 const GRAMMAR_TYPE_LEXER: u8 = 0;
 const GRAMMAR_TYPE_PARSER: u8 = 1;
@@ -52,6 +94,13 @@ pub enum CompactATNError {
     UnexpectedEof,
     /// A varint exceeds 32 bits.
     VarintOverflow,
+    /// A section or item count exceeds the maximum supported ATN index.
+    CountTooLarge {
+        /// The count field that exceeded the limit.
+        what: &'static str,
+        /// The decoded count value.
+        count: u32,
+    },
     /// An index points outside its table.
     IndexOutOfBounds {
         /// The table that the index addresses.
@@ -92,6 +141,18 @@ pub enum CompactATNError {
         /// The required kind name.
         expected: &'static str,
     },
+    /// A rule has no rule stop state.
+    MissingRuleStop {
+        /// The rule index.
+        rule: usize,
+    },
+    /// More than one rule stop state belongs to the same rule.
+    DuplicateRuleStop {
+        /// The rule index.
+        rule: usize,
+        /// The duplicate rule stop state number.
+        state: usize,
+    },
     /// An interval or range has bounds outside `i32` or out of order.
     InvalidRangeBounds {
         /// The range start value.
@@ -126,6 +187,9 @@ impl fmt::Display for CompactATNError {
             }
             CompactATNError::UnexpectedEof => write!(f, "unexpected end of compact ATN stream"),
             CompactATNError::VarintOverflow => write!(f, "compact ATN varint exceeds 32 bits"),
+            CompactATNError::CountTooLarge { what, count } => {
+                write!(f, "{what} {count} exceeds maximum {MAX_COMPACT_COUNT}")
+            }
             CompactATNError::IndexOutOfBounds { what, index, count } => {
                 write!(f, "{what} index {index} outside 0..{count}")
             }
@@ -146,6 +210,12 @@ impl fmt::Display for CompactATNError {
             }
             CompactATNError::UnexpectedStateKind { state, expected } => {
                 write!(f, "state {state} is not a {expected} state")
+            }
+            CompactATNError::MissingRuleStop { rule } => {
+                write!(f, "rule {rule} has no rule stop state")
+            }
+            CompactATNError::DuplicateRuleStop { rule, state } => {
+                write!(f, "rule {rule} has duplicate rule stop state {state}")
             }
             CompactATNError::InvalidRangeBounds { start, stop } => {
                 write!(f, "invalid range bounds {start}..={stop}")
@@ -239,19 +309,29 @@ fn read_header(reader: &mut ByteReader<'_>) -> Result<Header, CompactATNError> {
         GRAMMAR_TYPE_PARSER => false,
         found => return Err(CompactATNError::InvalidGrammarType { found }),
     };
-    let max_token_type = reader.read_svarint()?;
-    let state_count = reader.read_uvarint()? as usize;
-    let rule_count = reader.read_uvarint()? as usize;
-    let set_count = reader.read_uvarint()? as usize;
-    let decision_count = reader.read_uvarint()? as usize;
+    let max_token_type = reader.read_biased_i32()?;
+    let state_count = read_count(reader, "state count")?;
+    let rule_count = read_count(reader, "rule count")?;
+    let set_count = read_count(reader, "set count")?;
+    let decision_count = read_count(reader, "decision count")?;
     let (mode_count, lexer_action_count) = if is_lexer {
         (
-            reader.read_uvarint()? as usize,
-            reader.read_uvarint()? as usize,
+            read_count(reader, "mode count")?,
+            read_count(reader, "lexer action count")?,
         )
     } else {
         (0, 0)
     };
+    let rule_min_bytes = if is_lexer { 2 } else { 1 };
+    let min_body_bytes = state_count
+        .checked_add(set_count)
+        .and_then(|n| n.checked_add(decision_count))
+        .and_then(|n| n.checked_add(mode_count))
+        .and_then(|n| n.checked_add(lexer_action_count))
+        .and_then(|n| rule_count.checked_mul(rule_min_bytes)?.checked_add(n));
+    if min_body_bytes.is_none_or(|n| n > reader.remaining()) {
+        return Err(CompactATNError::UnexpectedEof);
+    }
     Ok(Header {
         is_lexer,
         max_token_type,
@@ -270,16 +350,22 @@ fn read_sets(
 ) -> Result<Vec<&'static IntervalSet>, CompactATNError> {
     let mut sets = Vec::with_capacity(set_count);
     for _ in 0..set_count {
-        let interval_count = reader.read_uvarint()? as usize;
-        let mut set = IntervalSetBuf::new();
+        let interval_count = read_count(reader, "set interval count")?;
+        if interval_count
+            .checked_mul(2)
+            .is_none_or(|n| n > reader.remaining())
+        {
+            return Err(CompactATNError::UnexpectedEof);
+        }
+        let mut intervals = Vec::with_capacity(interval_count);
         let mut prev_stop: Option<i64> = None;
         for _ in 0..interval_count {
             let start = match prev_stop {
-                None => i64::from(reader.read_svarint()?),
+                None => i64::from(reader.read_biased_i32()?),
                 Some(prev) => {
                     let gap = i64::from(reader.read_uvarint()?);
                     let a = prev + gap;
-                    if gap == 0 || a > i64::from(i32::MAX) {
+                    if gap < 2 || a > i64::from(i32::MAX) {
                         return Err(CompactATNError::InvalidRangeBounds {
                             start: prev,
                             stop: a,
@@ -293,10 +379,15 @@ fn read_sets(
             if stop > i64::from(i32::MAX) {
                 return Err(CompactATNError::InvalidRangeBounds { start, stop });
             }
-            set.add_range(start as i32, stop as i32);
+            intervals.push(Interval {
+                a: start as i32,
+                b: stop as i32,
+            });
             prev_stop = Some(stop);
         }
-        sets.push(set.into_static() as &'static IntervalSet);
+        sets.push(
+            IntervalSetBuf::from_sorted_disjoint(intervals).into_static() as &'static IntervalSet,
+        );
     }
     Ok(sets)
 }
@@ -321,7 +412,7 @@ fn read_rules(
         atn.rule_to_start_state[i] = atn.make_state_ref(start_idx);
         prev_start = start;
         if header.is_lexer {
-            atn.rule_to_token_type.push(reader.read_svarint()?);
+            atn.rule_to_token_type.push(reader.read_biased_i32()?);
         }
     }
     Ok(())
@@ -359,16 +450,27 @@ fn read_states_and_edges(
 
         if kind == ATNSTATE_RULE_STOP {
             let rule_slot = check_index("rule stop rule", rule_index, header.rule_count)?;
+            if atn.rule_to_stop_state[rule_slot].get_state_number() != ATNSTATE_INVALID_STATE_NUMBER
+            {
+                return Err(CompactATNError::DuplicateRuleStop {
+                    rule: rule_slot,
+                    state: src,
+                });
+            }
             atn.rule_to_stop_state[rule_slot] = atn.make_state_ref(src as i32);
         } else {
             let edge_count = if tag & STATE_FLAG_EXPLICIT_EDGE_COUNT != 0 {
-                reader.read_uvarint()? as usize
+                read_count(reader, "state transition count")?
             } else {
                 1
             };
+            if edge_count > reader.remaining() {
+                return Err(CompactATNError::UnexpectedEof);
+            }
+            state.reserve_exact_transitions(edge_count);
             for _ in 0..edge_count {
                 let transition = read_transition(reader, atn, src, header, sets)?;
-                state.add_transition(transition);
+                state.push_transition_unchecked(transition);
             }
         }
 
@@ -513,7 +615,7 @@ fn read_transition(
     let transition = match kind {
         TRANSITION_EPSILON => EpsilonTransition::create(target, 0),
         TRANSITION_RANGE => {
-            let start = reader.read_svarint()?;
+            let start = reader.read_biased_i32()?;
             let len = i64::from(reader.read_uvarint()?);
             let stop = i64::from(start) + len;
             if stop > i64::from(i32::MAX) {
@@ -525,23 +627,23 @@ fn read_transition(
             RangeTransition::create(target, start, stop as i32)
         }
         TRANSITION_PREDICATE => {
-            let rule_index = reader.read_svarint()?;
+            let rule_index = reader.read_biased_i32()?;
             if rule_index != -1 {
                 check_index("predicate rule", i64::from(rule_index), header.rule_count)?;
             }
-            let pred_index = reader.read_svarint()?;
+            let pred_index = reader.read_biased_i32()?;
             PredicateTransition::create(target, extra, rule_index, pred_index)
         }
         TRANSITION_ATOM => {
-            let label = reader.read_svarint()?;
+            let label = reader.read_biased_i32()?;
             AtomTransition::create(target, label)
         }
         TRANSITION_ACTION => {
-            let rule_index = reader.read_svarint()?;
+            let rule_index = reader.read_biased_i32()?;
             if rule_index != -1 {
                 check_index("action rule", i64::from(rule_index), header.rule_count)?;
             }
-            let action_index = reader.read_svarint()?;
+            let action_index = reader.read_biased_i32()?;
             ActionTransition::create(target, extra, rule_index, action_index, 0)
         }
         TRANSITION_SET => {
@@ -598,10 +700,7 @@ fn link_rule_stops(atn: &mut ATN) -> Result<(), CompactATNError> {
         }
         let stop_ref = atn.rule_to_stop_state[i];
         if stop_ref.state_type() != ATNStateType::RuleStop {
-            return Err(CompactATNError::UnexpectedStateKind {
-                state: i,
-                expected: "rule stop",
-            });
+            return Err(CompactATNError::MissingRuleStop { rule: i });
         }
         unsafe {
             if let Some(RuleStartState {
@@ -627,10 +726,14 @@ fn read_decisions(
         let state_num = prev + i64::from(reader.read_svarint()?);
         let idx = check_state_index("decision state", state_num, state_count)?;
         prev = state_num;
+        let Some(decision) = atn.get_state_mut(idx).get_decision_mut() else {
+            return Err(CompactATNError::UnexpectedStateKind {
+                state: idx as usize,
+                expected: "decision",
+            });
+        };
+        *decision = i as i32;
         atn.decision_to_state.push(atn.make_state_ref(idx));
-        if let Some(decision) = atn.get_state_mut(idx).get_decision_mut() {
-            *decision = i as i32;
-        }
     }
     Ok(())
 }
@@ -662,17 +765,17 @@ fn read_lexer_actions(
     for _ in 0..action_count {
         let action_type = reader.read_u8()?;
         let action = match i32::from(action_type) {
-            LEXER_ACTION_TYPE_CHANNEL => LexerAction::Channel(reader.read_svarint()?),
+            LEXER_ACTION_TYPE_CHANNEL => LexerAction::Channel(reader.read_biased_i32()?),
             LEXER_ACTION_TYPE_CUSTOM => LexerAction::Custom {
-                rule_index: reader.read_svarint()?,
-                action_index: reader.read_svarint()?,
+                rule_index: reader.read_biased_i32()?,
+                action_index: reader.read_biased_i32()?,
             },
-            LEXER_ACTION_TYPE_MODE => LexerAction::Mode(reader.read_svarint()?),
+            LEXER_ACTION_TYPE_MODE => LexerAction::Mode(reader.read_biased_i32()?),
             LEXER_ACTION_TYPE_MORE => LexerAction::More,
             LEXER_ACTION_TYPE_POP_MODE => LexerAction::PopMode,
-            LEXER_ACTION_TYPE_PUSH_MODE => LexerAction::PushMode(reader.read_svarint()?),
+            LEXER_ACTION_TYPE_PUSH_MODE => LexerAction::PushMode(reader.read_biased_i32()?),
             LEXER_ACTION_TYPE_SKIP => LexerAction::Skip,
-            LEXER_ACTION_TYPE_TYPE => LexerAction::Type(reader.read_svarint()?),
+            LEXER_ACTION_TYPE_TYPE => LexerAction::Type(reader.read_biased_i32()?),
             _ => return Err(CompactATNError::InvalidLexerActionType { value: action_type }),
         };
         atn.lexer_actions.push(action);
@@ -740,16 +843,24 @@ fn state_factory(kind: i32, rule_index: i32, state_number: i32, tag: u8) -> ATNS
     }
 }
 
-fn check_index(what: &'static str, index: i64, count: usize) -> Result<usize, CompactATNError> {
-    if index < 0 || index as usize >= count {
-        return Err(CompactATNError::IndexOutOfBounds { what, index, count });
+fn read_count(reader: &mut ByteReader<'_>, what: &'static str) -> Result<usize, CompactATNError> {
+    let raw = reader.read_uvarint()?;
+    if raw > MAX_COMPACT_COUNT {
+        return Err(CompactATNError::CountTooLarge { what, count: raw });
     }
-    Ok(index as usize)
+    Ok(raw as usize)
+}
+
+fn check_index(what: &'static str, index: i64, count: usize) -> Result<usize, CompactATNError> {
+    match usize::try_from(index) {
+        Ok(slot) if slot < count => Ok(slot),
+        _ => Err(CompactATNError::IndexOutOfBounds { what, index, count }),
+    }
 }
 
 fn check_state_index(what: &'static str, index: i64, count: usize) -> Result<i32, CompactATNError> {
     let slot = check_index(what, index, count)?;
-    Ok(slot as i32)
+    i32::try_from(slot).map_err(|_| CompactATNError::IndexOutOfBounds { what, index, count })
 }
 
 struct ByteReader<'a> {
@@ -783,6 +894,8 @@ impl<'a> ByteReader<'a> {
         let mut shift = 0u32;
         loop {
             let byte = self.read_u8()?;
+            // Reject overflow bits 4..=6 and continuation bit 7 on the 5th byte
+            // so `shift` never reaches 35 and overflows the `u32` shift.
             if shift == 28 && byte >= 0x10 {
                 return Err(CompactATNError::VarintOverflow);
             }
@@ -797,5 +910,13 @@ impl<'a> ByteReader<'a> {
     fn read_svarint(&mut self) -> Result<i32, CompactATNError> {
         let raw = self.read_uvarint()?;
         Ok(((raw >> 1) as i32) ^ -((raw & 1) as i32))
+    }
+
+    fn read_biased_i32(&mut self) -> Result<i32, CompactATNError> {
+        let raw = self.read_uvarint()?;
+        if raw > i32::MAX as u32 + 1 {
+            return Err(CompactATNError::VarintOverflow);
+        }
+        Ok((raw as i64 - 1) as i32)
     }
 }

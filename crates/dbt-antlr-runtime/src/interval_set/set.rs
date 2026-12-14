@@ -158,6 +158,14 @@ impl IntervalSetBuf {
         }
     }
 
+    pub(crate) fn from_sorted_disjoint(intervals: Vec<Interval>) -> Self {
+        debug_assert!(intervals.iter().all(|iv| iv.a <= iv.b));
+        debug_assert!(intervals
+            .windows(2)
+            .all(|pair| i64::from(pair[0].b) + 1 < i64::from(pair[1].a)));
+        Self { intervals }
+    }
+
     pub fn as_interval_set(&self) -> &IntervalSet {
         IntervalSet::from_slice(&self.intervals)
     }

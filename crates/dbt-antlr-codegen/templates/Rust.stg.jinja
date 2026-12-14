@@ -1374,7 +1374,7 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(_serializedATN)
         .expect("invalid compact lexer ATN")
 });
-static _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
+const _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
 {%- endmacro -%}
 {#- StaticLexerTables replaces SerializedATN for `--static-lexer-dfa` lexers: the
     `_STATIC_LEXER_TABLE_*` statics carry the packed static DFA image. When
@@ -1389,7 +1389,7 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(_serializedATN)
         .expect("invalid compact lexer ATN")
 });
-static _serializedATN: &[u8] = {{ atn.serialized | rust_bytes }};
+const _serializedATN: &[u8] = {{ atn.serialized | rust_bytes }};
 {% endif %}static _STATIC_LEXER_TABLES: LazyLock<StaticLexerTables> =
     LazyLock::new(|| StaticLexerTables::from_image(&_STATIC_LEXER_TABLE_WORDS).expect("invalid static lexer DFA table image; regenerate the lexer"));
 static _STATIC_LEXER_TABLE_WORDS: [u32; {{ model.words | length }}] = [
@@ -1413,7 +1413,7 @@ static _ATN: LazyLock<ATN> = LazyLock::new(|| {
         .deserialize(_serializedATN)
         .expect("invalid compact parser ATN")
 });
-static _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
+const _serializedATN: &[u8] = {{ model.serialized | rust_bytes }};
 {%- if model.staticTables %}
 static _STATIC_PARSER_TABLES: LazyLock<StaticParserTables> = LazyLock::new(|| {
     StaticParserTables::from_image(&_STATIC_PARSER_TABLE_WORDS)

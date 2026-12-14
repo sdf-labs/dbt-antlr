@@ -945,7 +945,7 @@ mod tests {
             "the lexer installs the static tables"
         );
         assert!(
-            lexer.contains("static _serializedATN: &[u8] = b\""),
+            lexer.contains("const _serializedATN: &[u8] = b\""),
             "the escaping rules keep the ATN for the lazy hand-off"
         );
         let parser = fs::read_to_string(generated.join("antlrv4parser.rs"))

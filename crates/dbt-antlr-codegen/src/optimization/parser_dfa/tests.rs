@@ -797,7 +797,7 @@ fn table_build_is_deterministic() {
 }
 
 #[test]
-fn emitted_tables_validate_against_the_packed_atn() {
+fn emitted_tables_validate_against_the_compact_atn() {
     use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
     use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
 
