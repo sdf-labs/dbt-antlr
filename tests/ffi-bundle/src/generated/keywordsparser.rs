@@ -1,7 +1,7 @@
-// Generated from KeywordsParser.g4 by dbt-antlr 0.17
+// Generated from KeywordsParser.g4 by dbt-antlr 0.18
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
-dbt_antlr_runtime::check_version!("0","17");
+dbt_antlr_runtime::check_version!("0","18");
 pub const KeywordsParser_CLASS:i32=1; 
 pub const KeywordsParser_LAMBDA:i32=2; 
 pub const KeywordsParser_BOOM:i32=3; 
