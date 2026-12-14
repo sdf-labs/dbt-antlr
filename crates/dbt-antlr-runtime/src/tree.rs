@@ -447,7 +447,10 @@ where
         self.body.get() as *mut (&'input (), *mut &'arena ())
     }
 
-    #[allow(dead_code)]
+    pub(crate) fn get_start_token(&self) -> Option<&'arena Tok> {
+        self.as_rule_context_common().and_then(|ctx| ctx.start)
+    }
+
     pub(crate) fn get_stop_token(&self) -> Option<&'arena Tok> {
         self.as_rule_context_common().and_then(|ctx| ctx.stop)
     }

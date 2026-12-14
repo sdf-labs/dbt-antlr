@@ -515,54 +515,124 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentOuterMostAltCodeBlock.al
 {% endif %}{% if ops %}{{ Ops(ops, parser, file) }}
 {% endif %}}
 {%- endmacro -%}
-{%- macro sync(parser, state, indent="") -%}
-{% if not parser.omitSync %}{{ indent }}{{ self() }}.err_handler.sync(&mut {{ self() }}.base, {{ state }})?;{{ "\n" }}{% endif %}
+{#- syncCall: the cold sync at `state` of a block whose subrule cannot end the
+    rule (`choice.sync`). It evaluates to whether the sync consumed tokens.
+    After each sync that consumed tokens, the block decides again. -#}
+{%- macro syncCall(state) -%}
+{{ self() }}.err_handler.sync(&mut {{ self() }}.base, {{ state }})?
 {%- endmacro -%}
+{#- adaptivePredict: `adaptive_predict`, in its syncing form when the block
+    syncs. -#}
+{%- macro adaptivePredict(choice, state) -%}
+{% if choice.sync %}{{ self() }}.base.adaptive_predict_sync({{ choice.decision }}, {{ state }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ state }}, &mut {{ self() }}.base)?{% endif %}
+{%- endmacro -%}
+{#- The blocks below never sync on the hot path. A block whose subrule cannot
+    end the rule (`choice.sync`) syncs only when the current token cannot
+    continue: a failed prediction, the default arm of an LL(1) match, or a
+    skip or loop exit on a token outside the follow set (`followExpr`). A
+    `(...)+` block also syncs at its block start when the first token cannot
+    start an iteration (`starterExpr`). -#}
 {%- macro LL1AltBlock(choice, preamble, alts, error, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% if choice.sync %}
+loop {
+{% endif %}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
 {% endif %}match {{ self() }}.base.input.la(1) {
 {% for alt in alts %}    {{ cases(choice.altLook[loop.index0], parser) }} => {
 {{ Op(alt, parser, file) | st_indent("        ") }}{{ "}" }}
-{% endfor %}	_ => Err({{ Op(error, parser, file) }})?
+{% endfor %}
+{% if choice.sync %}
+	_ => {
+		{{ self() }}.base.sync_or_no_alt({{ choice.stateNumber }}, &mut {{ self() }}.err_handler)?;
+		continue
+	}
 }
+break
+}
+{%- else %}
+	_ => Err({{ Op(error, parser, file) }})?
+}
+{%- endif %}
 {%- endmacro -%}
-{%- macro LL1OptionalBlock(choice, alts, error, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}match {{ self() }}.base.input.la(1) {
+{%- macro LL1OptionalBlock(choice, alts, error, followExpr, parser, file) -%}
+{% if followExpr %}
+loop {
+{% endif %}
+match {{ self() }}.base.input.la(1) {
 {% for alt in alts %}{{ cases(choice.altLook[loop.index0], parser) }}
 	=> {
 {{ Op(alt, parser, file) | st_indent("    	") }}
     {{ "}" }}
-{% endfor %}	_ => {}
+{% endfor %}
+{% if followExpr %}
+	_la => {
+		if !({{ Op(followExpr, parser, file) }}) && {{ syncCall(choice.stateNumber) }} {
+			continue
+		}
+	}
 }
+break
+}
+{%- else %}
+	_ => {}
+}
+{%- endif %}
 {%- endmacro -%}
-{#- LL1OptionalBlockSingleAlt: the `followExpr` argument appears only in a
-    commented-out else branch; it is not used. -#}
-{%- macro LL1OptionalBlockSingleAlt(choice, expr, alts, preamble, error, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
-{% endif %}if {{ Op(expr, parser, file) }} {
+{%- macro LL1OptionalBlockSingleAlt(choice, expr, alts, preamble, error, followExpr, parser, file) -%}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% endif %}
+{% if followExpr %}
+while !({{ Op(expr, parser, file) }}) && !({{ Op(followExpr, parser, file) }}) && {{ syncCall(choice.stateNumber) }} {
+{{ Ops(preamble, parser, file) | st_indent("\t") }}
+}
+{% endif %}
+if {{ Op(expr, parser, file) }} {
 {{ Ops(alts, parser, file) | st_indent("\t") }}
 }{{ "\n" }}
 {%- endmacro -%}
-{%- macro LL1StarBlockSingleAlt(choice, loopExpr, alts, preamble, iteration, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
-{% endif %}while {{ Op(loopExpr, parser, file) }} {
+{%- macro LL1StarBlockSingleAlt(choice, loopExpr, alts, preamble, iteration, followExpr, parser, file) -%}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% endif %}
+{% if followExpr %}
+while !({{ Op(loopExpr, parser, file) }}) && !({{ Op(followExpr, parser, file) }}) && {{ syncCall(choice.stateNumber) }} {
+{{ Ops(preamble, parser, file) | st_indent("\t") }}
+}
+{% endif %}
+while {{ Op(loopExpr, parser, file) }} {
 {{ Ops(alts, parser, file) | st_indent("\t") }}
-{{ sync(parser, choice.loopBackStateNumber, "\t") }}{% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t") }}
-{% endif %}}
+{% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t") }}
+{% endif %}
+{% if followExpr %}
+	while !({{ Op(loopExpr, parser, file) }}) && !({{ Op(followExpr, parser, file) }}) && {{ syncCall(choice.loopBackStateNumber) }} {
+{{ Ops(iteration, parser, file) | st_indent("\t\t") }}
+	}
+{% endif %}
+}
 {%- endmacro -%}
-{%- macro LL1PlusBlockSingleAlt(choice, loopExpr, alts, preamble, iteration, parser, file) -%}
-{{ sync(parser, choice.blockStartStateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
-{% endif %}loop {
+{%- macro LL1PlusBlockSingleAlt(choice, loopExpr, alts, preamble, iteration, followExpr, starterExpr, parser, file) -%}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% endif %}{% if starterExpr %}
+while !({{ Op(starterExpr, parser, file) }}) && {{ syncCall(choice.blockStartStateNumber) }} {
+{{ Ops(preamble, parser, file) | st_indent("\t") }}
+}
+{% endif -%}
+loop {
 {{ Ops(alts, parser, file) | st_indent("\t") }}
-{{ sync(parser, choice.stateNumber, "\t") }}{% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t") }}
-{% endif %}	if !({{ Op(loopExpr, parser, file) }}) {break}
+{% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t") }}
+{% endif %}
+{% if followExpr %}
+	while !({{ Op(loopExpr, parser, file) }}) && !({{ Op(followExpr, parser, file) }}) && {{ syncCall(choice.stateNumber) }} {
+{{ Ops(iteration, parser, file) | st_indent("\t\t") }}
+	}
+{% endif %}
+	if !({{ Op(loopExpr, parser, file) }}) {break}
 }
 {%- endmacro -%}
 
 {#- LL(*) stuff -#}
 {%- macro AltBlock(choice, preamble, alts, error, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
-{% endif %}match {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.base)? {
+{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% endif %}match {{ adaptivePredict(choice, choice.stateNumber) }} {
 {% for alt in alts %}
 	{{ loop.index }} =>{
 {{ Op(alt, parser, file) | st_indent("\t\t") }}
@@ -573,7 +643,7 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentOuterMostAltCodeBlock.al
 }
 {%- endmacro -%}
 {%- macro OptionalBlock(choice, alts, error, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}match {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.base)? {
+match {{ adaptivePredict(choice, choice.stateNumber) }} {
 {% for alt in alts %}
 	x if x == {{ loop.index }}{% if not choice.greedy %}+1{% endif %}=>{
 {{ Op(alt, parser, file) | st_indent("\t\t") }}
@@ -583,17 +653,27 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentOuterMostAltCodeBlock.al
 }
 {%- endmacro -%}
 {%- macro StarBlock(choice, alts, iteration, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}_alt = {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.base)?;
+_alt = {{ adaptivePredict(choice, choice.stateNumber) }};
 while { _alt!={{ choice.exitAlt }} && _alt!=INVALID_ALT } {
 	if _alt==1{% if not choice.greedy %}+1{% endif %} {
 {% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t\t") }}
 {% endif %}{{ Ops(alts, parser, file) | st_indent("\t\t") }} {{ "" }}
 	}
-{{ sync(parser, choice.loopBackStateNumber, "\t") }}	_alt = {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.loopBackStateNumber }}, &mut {{ self() }}.base)?;
+	_alt = {{ adaptivePredict(choice, choice.loopBackStateNumber) }};
 }
 {%- endmacro -%}
-{%- macro PlusBlock(choice, alts, error, parser, file) -%}
-{{ sync(parser, choice.blockStartStateNumber) }}_alt = 1{% if not choice.greedy %}+1{% endif %};
+{#- plusBlockStart: the sync at the block start of a `(...)+` block when the
+    first token cannot start an iteration. -#}
+{%- macro plusBlockStart(choice, starterExpr, parser, file) -%}
+{% if starterExpr %}
+_la = {{ self() }}.base.input.la(1);
+while !({{ Op(starterExpr, parser, file) }}) && {{ syncCall(choice.blockStartStateNumber) }} {
+	_la = {{ self() }}.base.input.la(1);
+}
+{% endif %}
+{%- endmacro -%}
+{%- macro PlusBlock(choice, alts, error, starterExpr, parser, file) -%}
+{{ plusBlockStart(choice, starterExpr, parser, file) }}_alt = 1{% if not choice.greedy %}+1{% endif %};
 loop {
 	match _alt {
 {% for alt in alts %}
@@ -603,15 +683,15 @@ loop {
 
 	_ => Err({{ Op(error, parser, file) }})?
 	}
-{{ sync(parser, choice.loopBackStateNumber, "\t") }}	_alt = {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.loopBackStateNumber }}, &mut {{ self() }}.base)?;
+	_alt = {{ adaptivePredict(choice, choice.loopBackStateNumber) }};
 	if _alt=={{ choice.exitAlt }} || _alt==INVALID_ALT { break }
 }
 {%- endmacro -%}
 {%- macro staticDFAPredict(choice, state) -%}
-{ let _sdp = {{ self() }}.base.dfa_predict({{ choice.decision }}, {{ state }})?; {% if choice.tableCanDefer %}if _sdp == INVALID_ALT { {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ state }}, &mut {{ self() }}.base)? } else { _sdp }{% else %}_sdp{% endif %} }
+{ let _sdp = {% if choice.sync %}{{ self() }}.base.dfa_predict_sync({{ choice.decision }}, {{ state }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.base.dfa_predict({{ choice.decision }}, {{ state }})?{% endif %}; {% if choice.tableCanDefer %}if _sdp == INVALID_ALT { {{ adaptivePredict(choice, state) }} } else { _sdp }{% else %}_sdp{% endif %} }
 {%- endmacro -%}
 {%- macro DFAAltBlock(choice, preamble, alts, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
 {% endif %}match {{ staticDFAPredict(choice, choice.stateNumber) }} {
 {% for alt in alts %}
 	{{ loop.index }} =>{
@@ -630,9 +710,9 @@ loop {
     A group's fallback is `adaptive_predict`, or under `--static-dfa-only` its
     minimum member alternative. -#}
 {%- macro DescentAltBlock(choice, preamble, alts, groups, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}{% if preamble %}{{ Ops(preamble, parser, file) }}
+{% if preamble %}{{ Ops(preamble, parser, file) }}
 {% endif %}match {
-	let _vap = {{ self() }}.base.dfa_predict_virtual({{ choice.decision }}, {{ choice.stateNumber }})?;
+	let _vap = {% if choice.sync %}{{ self() }}.base.dfa_predict_virtual_sync({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.base.dfa_predict_virtual({{ choice.decision }}, {{ choice.stateNumber }})?{% endif %};
 	match _vap {
 {% for g in groups %}		{{ g.virtualAlt }} => dbt_antlr_runtime::shared_descent!(
 			{{ self() }},
@@ -644,7 +724,7 @@ loop {
 			default: {{ g.defaultAlt }},
 			fallback: {% if g.staticFallback is not none %}{{ g.staticFallback }}{% else %}{{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.base)?{% endif %},
 		),
-{% endfor %}{% if choice.tableCanDefer %}		INVALID_ALT => {{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.base)?,
+{% endfor %}{% if choice.tableCanDefer %}		INVALID_ALT => {{ adaptivePredict(choice, choice.stateNumber) }},
 {% endif %}		_vap => _vap,
 	}
 } {
@@ -665,7 +745,7 @@ if let Some(_node) = self.base.resume_take(RULE_{{ currentRule.name }}, {{ invok
 }
 {%- endmacro -%}
 {%- macro DFAOptionalBlock(choice, alts, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}match {{ staticDFAPredict(choice, choice.stateNumber) }} {
+match {{ staticDFAPredict(choice, choice.stateNumber) }} {
 {% for alt in alts %}
 	x if x == {{ loop.index }} =>{
 {{ Op(alt, parser, file) | st_indent("\t\t") }}
@@ -675,17 +755,17 @@ if let Some(_node) = self.base.resume_take(RULE_{{ currentRule.name }}, {{ invok
 }
 {%- endmacro -%}
 {%- macro DFAStarBlock(choice, alts, iteration, parser, file) -%}
-{{ sync(parser, choice.stateNumber) }}_alt = {{ staticDFAPredict(choice, choice.stateNumber) }};
+_alt = {{ staticDFAPredict(choice, choice.stateNumber) }};
 while { _alt!={{ choice.exitAlt }} && _alt!=INVALID_ALT } {
 	if _alt==1 {
 {% if iteration %}{{ Ops(iteration, parser, file) | st_indent("\t\t") }}
 {% endif %}{{ Ops(alts, parser, file) | st_indent("\t\t") }} {{ "" }}
 	}
-{{ sync(parser, choice.loopBackStateNumber, "\t") }}	_alt = {{ staticDFAPredict(choice, choice.loopBackStateNumber) }};
+	_alt = {{ staticDFAPredict(choice, choice.loopBackStateNumber) }};
 }
 {%- endmacro -%}
-{%- macro DFAPlusBlock(choice, alts, error, parser, file) -%}
-{{ sync(parser, choice.blockStartStateNumber) }}_alt = 1;
+{%- macro DFAPlusBlock(choice, alts, error, starterExpr, parser, file) -%}
+{{ plusBlockStart(choice, starterExpr, parser, file) }}_alt = 1;
 loop {
 	match _alt {
 {% for alt in alts %}
@@ -695,17 +775,15 @@ loop {
 
 	_ => Err({{ Op(error, parser, file) }})?
 	}
-{{ sync(parser, choice.loopBackStateNumber, "\t") }}	_alt = {{ staticDFAPredict(choice, choice.loopBackStateNumber) }};
+	_alt = {{ staticDFAPredict(choice, choice.loopBackStateNumber) }};
 	if _alt=={{ choice.exitAlt }} || _alt==INVALID_ALT { break }
 }
 {%- endmacro -%}
-{#- There is no standalone Sync op: the sync calls are inlined in the choice
-    blocks. -#}
 {%- macro ThrowNoViableAlt(t) -%}
 ANTLRError::no_alt(&mut {{ self() }}.base, {{ t.stateNumber }})
 {%- endmacro -%}
 {%- macro TestSetInline(s, parser) -%}
-{% for bits in s.bitsets %}{% if bits.tokens | length > 2 %}{{ bitsetBitfieldComparison(s, bits, parser) }}{% else %}{{ bitsetInlineComparison(s, bits, parser) }}{% endif %}{{ " || " if not loop.last }}{% endfor %}
+{% if not s.bitsets %}false{% endif %}{% for bits in s.bitsets %}{% if bits.tokens | length > 2 %}{{ bitsetBitfieldComparison(s, bits, parser) }}{% else %}{{ bitsetInlineComparison(s, bits, parser) }}{% endif %}{{ " || " if not loop.last }}{% endfor %}
 {%- endmacro -%}
 {#- A shift amount must stay below 64, so that the bitfield shift is in
     range. -#}
@@ -836,13 +914,13 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {%- elif op.kind == "LL1AltBlock" -%}
 {{ LL1AltBlock(op.choice, op.preamble, op.alts, op.error, parser, file) }}
 {%- elif op.kind == "LL1OptionalBlock" -%}
-{{ LL1OptionalBlock(op.choice, op.alts, op.error, parser, file) }}
+{{ LL1OptionalBlock(op.choice, op.alts, op.error, op.followExpr, parser, file) }}
 {%- elif op.kind == "LL1OptionalBlockSingleAlt" -%}
-{{ LL1OptionalBlockSingleAlt(op.choice, op.expr, op.alts, op.preamble, op.error, parser, file) }}
+{{ LL1OptionalBlockSingleAlt(op.choice, op.expr, op.alts, op.preamble, op.error, op.followExpr, parser, file) }}
 {%- elif op.kind == "LL1StarBlockSingleAlt" -%}
-{{ LL1StarBlockSingleAlt(op.choice, op.loopExpr, op.alts, op.preamble, op.iteration, parser, file) }}
+{{ LL1StarBlockSingleAlt(op.choice, op.loopExpr, op.alts, op.preamble, op.iteration, op.followExpr, parser, file) }}
 {%- elif op.kind == "LL1PlusBlockSingleAlt" -%}
-{{ LL1PlusBlockSingleAlt(op.choice, op.loopExpr, op.alts, op.preamble, op.iteration, parser, file) }}
+{{ LL1PlusBlockSingleAlt(op.choice, op.loopExpr, op.alts, op.preamble, op.iteration, op.followExpr, op.starterExpr, parser, file) }}
 {%- elif op.kind == "AltBlock" -%}
 {{ AltBlock(op.choice, op.preamble, op.alts, op.error, parser, file) }}
 {%- elif op.kind == "OptionalBlock" -%}
@@ -850,7 +928,7 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {%- elif op.kind == "StarBlock" -%}
 {{ StarBlock(op.choice, op.alts, op.iteration, parser, file) }}
 {%- elif op.kind == "PlusBlock" -%}
-{{ PlusBlock(op.choice, op.alts, op.error, parser, file) }}
+{{ PlusBlock(op.choice, op.alts, op.error, op.starterExpr, parser, file) }}
 {%- elif op.kind == "DFAAltBlock" -%}
 {{ DFAAltBlock(op.choice, op.preamble, op.alts, parser, file) }}
 {%- elif op.kind == "DescentAltBlock" -%}
@@ -860,7 +938,7 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {%- elif op.kind == "DFAStarBlock" -%}
 {{ DFAStarBlock(op.choice, op.alts, op.iteration, parser, file) }}
 {%- elif op.kind == "DFAPlusBlock" -%}
-{{ DFAPlusBlock(op.choice, op.alts, op.error, parser, file) }}
+{{ DFAPlusBlock(op.choice, op.alts, op.error, op.starterExpr, parser, file) }}
 {%- elif op.kind == "InvokeRule" -%}
 {{ InvokeRule(op, parser) }}
 {%- elif op.kind == "MatchToken" -%}
@@ -875,6 +953,8 @@ unsafe { {{ self() }}.ctx_mut().unwrap().as_rule_context_mut::<{{ actionChunk.ct
 {{ Wildcard(op, parser) }}
 {%- elif op.kind == "TestSetInline" -%}
 {{ TestSetInline(op, parser) }}
+{%- elif op.kind == "TestSetTable" -%}
+dbt_antlr_runtime::token::token_set_contains(&[{{ op.words | join(", ") }}], {{ op.varName }})
 {%- elif op.kind == "ThrowNoViableAlt" -%}
 {{ ThrowNoViableAlt(op) }}
 {%- elif op.kind == "SemPred" -%}

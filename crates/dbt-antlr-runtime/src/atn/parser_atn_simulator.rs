@@ -21,6 +21,7 @@ use crate::atn::atn_state::{
 };
 use crate::atn::{ATN, INVALID_ALT};
 use crate::dfa::{DFAState, PredPrediction, ProposedDFAState, DFA};
+use crate::error_strategy::{sync_and_predict_again, ErrorStrategy};
 use crate::errors::ANTLRError;
 use crate::int_stream::EOF;
 use crate::parser::Parser;
@@ -156,7 +157,7 @@ impl<'sim> ParserATNSimulator<'sim> {
 
     /// Called by generated parser to choose an alternative when LL(1) parsing
     /// is not enough
-    #[inline(never)]
+    #[inline]
     pub fn adaptive_predict<'input, 'arena, TF, P>(
         &self,
         decision: i32,
@@ -169,12 +170,62 @@ impl<'sim> ParserATNSimulator<'sim> {
         TF: TokenFactory<'input, 'arena> + 'arena,
         P: Parser<'input, 'arena, TF>,
     {
+        self.adaptive_predict_with(decision, state, parser, None)
+    }
+
+    /// Predicts like [`Self::adaptive_predict`], and syncs at `state` with
+    /// `err_handler` when the prediction finds no viable alternative.
+    ///
+    /// Generated parsers use this form at decisions whose subrule cannot end
+    /// the rule. After each sync that consumed tokens, the prediction starts
+    /// again.
+    #[inline]
+    pub fn adaptive_predict_sync<'input, 'arena, TF, P>(
+        &self,
+        decision: i32,
+        state: i32,
+        parser: &mut P,
+        err_handler: &mut dyn ErrorStrategy<'input, 'arena, TF, P>,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        'arena: 'sim,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+        P: Parser<'input, 'arena, TF>,
+    {
+        self.adaptive_predict_with(decision, state, parser, Some(err_handler))
+    }
+
+    /// The prediction of [`Self::adaptive_predict`] and
+    /// [`Self::adaptive_predict_sync`]. Both forms share one instance of the
+    /// simulation.
+    #[inline(never)]
+    fn adaptive_predict_with<'input, 'arena, TF, P>(
+        &self,
+        decision: i32,
+        state: i32,
+        parser: &mut P,
+        err_handler: Option<&mut dyn ErrorStrategy<'input, 'arena, TF, P>>,
+    ) -> Result<i32, ANTLRError>
+    where
+        'input: 'arena,
+        'arena: 'sim,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+        P: Parser<'input, 'arena, TF>,
+    {
         #[cfg(feature = "perf-counters")]
         let span = predict_timing::Span::start();
         let predicted = self.predict::<TF, P>(decision, state, parser);
         #[cfg(feature = "perf-counters")]
         span.charge(self.base.adaptive_predict_time);
-        predicted
+        match (predicted, err_handler) {
+            (Err(error), Some(err_handler)) => {
+                sync_and_predict_again(parser, err_handler, state, error, |parser| {
+                    self.adaptive_predict(decision, state, parser)
+                })
+            }
+            (predicted, _) => predicted,
+        }
     }
 
     #[inline(always)]

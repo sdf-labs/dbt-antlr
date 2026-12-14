@@ -1,6 +1,7 @@
 [notes]
 Shared-descent Condition 2 exclusion witness (DescentContext.g4): no shared-descent group is emitted, so --static-parser-dfa matches full LL on both valid and invalid inputs.
---static-dfa-only: conflict/budget escape states in d/g (G4S192) resolve via MinAlt, and error recovery omits err_handler.sync.
+--static-dfa-only: conflict/budget escape states in d/g (G4S192) resolve via MinAlt.
+`two a . b , c ; ;` expects only ID: the expected tokens of a mismatch include the subrules that the parse skipped after the last consumed token, not the `(',' ID)*` loop that ANTLR4 still reports after the match of ';'.
 
 [type]
 Parser
@@ -162,7 +163,7 @@ two a . b , c ; ;
 (s two (g (h (e a . b , c)) ; ;) <EOF>)
 
 [errors]
-line 1:16 mismatched input ';' expecting {';', '.', ','}
+line 1:16 mismatched input ';' expecting ID
 
 [output.static-dfa-only]
 (s two (g (h (e a . b , c)) ; ;) <EOF>)

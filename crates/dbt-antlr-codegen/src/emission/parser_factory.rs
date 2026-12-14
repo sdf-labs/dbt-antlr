@@ -12,6 +12,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::interval_set::IntervalSet;
+use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
+
 use crate::emission::action_translator::{ActionScope, LabelDef, split_action, translate_action};
 use crate::emission::lexer_factory::{
     capitalize, collect_named_actions, escape_if_needed, rule_context_struct_name,
@@ -42,6 +46,9 @@ use crate::optimization::{AtnFallback, DescentGroup, DescentPlan, StaticParserTa
 
 const TOKEN_EOF: i32 = -1;
 const INLINE_TEST_SET_WORD_SIZE: i32 = 32;
+/// The largest number of bit windows of an inline sync test. A larger set
+/// uses a bit table.
+const MAX_INLINE_TEST_SET_WINDOWS: usize = 2;
 
 /// Builds the full `ParserFile` render context for one compiled parser unit.
 ///
@@ -116,8 +123,6 @@ pub(crate) fn build_parser_file_context(
                 .filter(|words| !words.is_empty())
                 .map(|words| StaticParserTablesModel { words }),
         },
-        omit_sync: static_tables
-            .is_some_and(|tables| tables.atn_fallback() == AtnFallback::Forbidden),
     };
 
     Ok(ParserFileContext {
@@ -136,6 +141,7 @@ struct WalkContext<'a> {
     unit: &'a GrammarUnit,
     recognizer: &'a RecognizerModel,
     graph: &'a FinalizedAtnGraph,
+    atn: &'static ATN,
     /// Synthetic block/loop states by owning model node and state kind.
     synthetic_states: BTreeMap<ModelNodeId, Vec<(AtnStateKind, usize)>>,
     /// Decision number of each decision state.
@@ -226,6 +232,7 @@ impl<'a> WalkContext<'a> {
             unit,
             recognizer,
             graph,
+            atn: compiled.atn,
             synthetic_states,
             decision_by_state,
             token_names,
@@ -238,6 +245,20 @@ impl<'a> WalkContext<'a> {
                 .map(|tables| tables.shared_rules().collect())
                 .unwrap_or_default(),
         }
+    }
+
+    /// The next tokens of `state` within its rule. The set includes
+    /// `TOKEN_EPSILON` when a path without tokens leads to the rule end.
+    fn next_tokens(&self, state: usize) -> &'static IntervalSet {
+        let state = self.atn.make_state_ref(to_i32(state));
+        self.atn.next_tokens::<CommonToken<'static>>(&state)
+    }
+
+    /// `true` when a block syncs on a mismatch at `state`: like
+    /// `DefaultErrorStrategy::sync`, which recovers only where the subrule
+    /// cannot end the rule.
+    fn syncs_at(&self, state: usize) -> bool {
+        !self.next_tokens(state).contains(TOKEN_EPSILON)
     }
 
     /// `true` when the decision predicts from a static table.
@@ -1013,8 +1034,10 @@ impl RuleWalk<'_, '_> {
         let state = self.walk.synthetic_state(owner, AtnStateKind::BlockStart)?;
         let decision = self.walk.decision(state)?;
         let look = self.walk.decision_look(state)?;
+        let sync = self.walk.syncs_at(state);
         if look.disjoint {
             let mut choice = choice_model(state, decision);
+            choice.sync = sync;
             choice.alt_look = self.alt_look_token_lists(&look.alternatives);
             Ok(SrcOpModel::LL1AltBlock {
                 choice,
@@ -1026,6 +1049,7 @@ impl RuleWalk<'_, '_> {
             })
         } else if self.walk.has_static_table(decision) {
             let mut choice = choice_model(state, decision);
+            choice.sync = sync;
             choice.table_can_defer = self.walk.static_table_defers(decision)?;
             if let Some(plan) = self.walk.descent_plan(decision) {
                 let groups = plan
@@ -1047,8 +1071,10 @@ impl RuleWalk<'_, '_> {
             })
         } else {
             self.walk.adaptive_prediction(decision)?;
+            let mut choice = choice_model(state, decision);
+            choice.sync = sync;
             Ok(SrcOpModel::AltBlock {
-                choice: choice_model(state, decision),
+                choice,
                 preamble: Vec::new(),
                 alts,
             })
@@ -1073,32 +1099,33 @@ impl RuleWalk<'_, '_> {
                 let state = self.walk.synthetic_state(owner, AtnStateKind::BlockStart)?;
                 let decision = self.walk.decision(state)?;
                 let look = self.walk.decision_look(state)?;
+                let mut choice = choice_model(state, decision);
+                choice.sync = self.walk.syncs_at(state);
                 if greedy && look.disjoint {
+                    let arm_looks = &look.alternatives[..alts.len()];
+                    let Some(arm_looks) = arm_looks
+                        .iter()
+                        .map(Option::as_ref)
+                        .collect::<Option<Vec<_>>>()
+                    else {
+                        return Err(unsupported(
+                            "optional block with empty enter look".to_owned(),
+                        ));
+                    };
+                    let follow_expr = self.sync_test(state, &arm_looks);
                     if alts.len() == 1 {
-                        let Some(enter_look) = &look.alternatives[0] else {
-                            return Err(unsupported(
-                                "optional block with empty enter look".to_owned(),
-                            ));
-                        };
-                        let follow_look = look
-                            .alternatives
-                            .get(1)
-                            .cloned()
-                            .flatten()
-                            .unwrap_or_default();
                         self.add_token_type_local("_la");
                         Ok(SrcOpModel::LL1OptionalBlockSingleAlt {
-                            choice: choice_model(state, decision),
-                            expr: Box::new(self.test_set_inline(enter_look)),
+                            choice,
+                            expr: Box::new(self.test_set_inline(arm_looks[0])),
                             alts,
                             preamble: vec![capture_next_token_type()],
                             error: Box::new(SrcOpModel::ThrowNoViableAlt {
                                 state_number: to_i32(state),
                             }),
-                            follow_expr: Box::new(self.test_set_inline(&follow_look)),
+                            follow_expr,
                         })
                     } else {
-                        let mut choice = choice_model(state, decision);
                         choice.alt_look = self.alt_look_token_lists(&look.alternatives);
                         Ok(SrcOpModel::LL1OptionalBlock {
                             choice,
@@ -1106,16 +1133,15 @@ impl RuleWalk<'_, '_> {
                             error: Box::new(SrcOpModel::ThrowNoViableAlt {
                                 state_number: to_i32(state),
                             }),
+                            follow_expr,
                         })
                     }
                 } else if greedy && self.walk.has_static_table(decision) {
                     self.walk.no_descent_groups(decision)?;
-                    let mut choice = choice_model(state, decision);
                     choice.table_can_defer = self.walk.static_table_defers(decision)?;
                     Ok(SrcOpModel::DFAOptionalBlock { choice, alts })
                 } else {
                     self.walk.adaptive_prediction(decision)?;
-                    let mut choice = choice_model(state, decision);
                     choice.greedy = greedy;
                     Ok(SrcOpModel::OptionalBlock { choice, alts })
                 }
@@ -1133,17 +1159,20 @@ impl RuleWalk<'_, '_> {
                 choice.loop_back_state_number = to_i32(loop_back);
                 choice.exit_alt = if greedy { to_i32(alts.len()) + 1 } else { 1 };
                 choice.greedy = greedy;
+                choice.sync = self.walk.syncs_at(entry);
                 if greedy && look.disjoint && alts.len() == 1 {
                     let Some(enter_look) = &look.alternatives[0] else {
                         return Err(unsupported("star block with empty enter look".to_owned()));
                     };
                     self.add_token_type_local("_la");
+                    let follow_expr = self.sync_test(entry, &[enter_look]);
                     Ok(SrcOpModel::LL1StarBlockSingleAlt {
                         choice,
                         loop_expr: Box::new(self.test_set_inline(enter_look)),
                         alts,
                         preamble: vec![capture_next_token_type()],
                         iteration: vec![capture_next_token_type()],
+                        follow_expr,
                     })
                 } else if greedy && self.walk.has_static_table(decision) {
                     self.walk.no_descent_groups(decision)?;
@@ -1176,6 +1205,8 @@ impl RuleWalk<'_, '_> {
                 choice.loop_back_state_number = to_i32(loop_back);
                 choice.exit_alt = if greedy { to_i32(alts.len()) + 1 } else { 1 };
                 choice.greedy = greedy;
+                choice.sync = self.walk.syncs_at(loop_back);
+                let starter_expr = self.plus_starter_test(block_start, &alts);
                 if greedy && look.disjoint && alts.len() == 1 {
                     let Some(loop_back_look) = &look.alternatives[0] else {
                         return Err(unsupported(
@@ -1183,35 +1214,119 @@ impl RuleWalk<'_, '_> {
                         ));
                     };
                     self.add_token_type_local("_la");
+                    let follow_expr = self.sync_test(loop_back, &[loop_back_look]);
                     Ok(SrcOpModel::LL1PlusBlockSingleAlt {
                         choice,
                         loop_expr: Box::new(self.test_set_inline(loop_back_look)),
                         alts,
-                        preamble: vec![capture_next_token_type()],
+                        preamble: if starter_expr.is_some() {
+                            vec![capture_next_token_type()]
+                        } else {
+                            Vec::new()
+                        },
                         iteration: vec![capture_next_token_type()],
-                    })
-                } else if greedy && self.walk.has_static_table(decision) {
-                    self.walk.no_descent_groups(decision)?;
-                    choice.table_can_defer = self.walk.static_table_defers(decision)?;
-                    Ok(SrcOpModel::DFAPlusBlock {
-                        choice,
-                        alts,
-                        error: Box::new(SrcOpModel::ThrowNoViableAlt {
-                            state_number: to_i32(loop_back),
-                        }),
+                        follow_expr,
+                        starter_expr,
                     })
                 } else {
-                    self.walk.adaptive_prediction(decision)?;
-                    Ok(SrcOpModel::PlusBlock {
-                        choice,
-                        alts,
-                        error: Box::new(SrcOpModel::ThrowNoViableAlt {
-                            state_number: to_i32(loop_back),
-                        }),
-                    })
+                    if starter_expr.is_some() {
+                        self.add_token_type_local("_la");
+                    }
+                    let error = Box::new(SrcOpModel::ThrowNoViableAlt {
+                        state_number: to_i32(loop_back),
+                    });
+                    if greedy && self.walk.has_static_table(decision) {
+                        self.walk.no_descent_groups(decision)?;
+                        choice.table_can_defer = self.walk.static_table_defers(decision)?;
+                        Ok(SrcOpModel::DFAPlusBlock {
+                            choice,
+                            alts,
+                            error,
+                            starter_expr,
+                        })
+                    } else {
+                        self.walk.adaptive_prediction(decision)?;
+                        Ok(SrcOpModel::PlusBlock {
+                            choice,
+                            alts,
+                            error,
+                            starter_expr,
+                        })
+                    }
                 }
             }
         }
+    }
+
+    /// The `_la` test of the next tokens of `state` that are not in
+    /// `covered`, when the block syncs at `state`. A block tests it after
+    /// the `_la` tests of `covered` failed, so it tests only the tokens
+    /// after the block.
+    fn sync_test(&self, state: usize, covered: &[&Vec<(i32, i32)>]) -> Option<Box<SrcOpModel>> {
+        if !self.walk.syncs_at(state) {
+            return None;
+        }
+        let ranges = self
+            .walk
+            .next_tokens(state)
+            .as_slice()
+            .iter()
+            .flat_map(|interval| interval.a..=interval.b)
+            .filter(|&token| {
+                token != TOKEN_EPSILON
+                    && !covered
+                        .iter()
+                        .flat_map(|ranges| ranges.iter())
+                        .any(|&(start, stop)| (start..=stop).contains(&token))
+            })
+            .map(|token| (token, token))
+            .collect::<Vec<_>>();
+        Some(Box::new(self.test_set(&ranges)))
+    }
+
+    /// The `_la` test of a token set: inline comparisons for a set of at
+    /// most two bit windows, and a bit table for a larger set.
+    fn test_set(&self, ranges: &[(i32, i32)]) -> SrcOpModel {
+        let inline = self.test_set_inline(ranges);
+        let SrcOpModel::TestSetInline { bitsets, .. } = &inline else {
+            unreachable!("test_set_inline returns TestSetInline");
+        };
+        if bitsets.len() <= MAX_INLINE_TEST_SET_WINDOWS {
+            return inline;
+        }
+        let mut words = Vec::<u64>::new();
+        for bit in ranges
+            .iter()
+            .flat_map(|(start, stop)| *start..=*stop)
+            .map(|token| usize::try_from(token + 1).expect("token types start at EOF"))
+        {
+            if words.len() <= bit / 64 {
+                words.resize(bit / 64 + 1, 0);
+            }
+            words[bit / 64] |= 1 << (bit % 64);
+        }
+        SrcOpModel::TestSetTable {
+            var_name: "_la".to_owned(),
+            words: words.iter().map(|word| format!("{word:#x}")).collect(),
+        }
+    }
+
+    /// The test of the tokens that start the first iteration of a `(...)+`
+    /// block, when its block start syncs. A block whose iteration starts
+    /// with a choice at the block start needs no test: that choice syncs
+    /// at the same state.
+    fn plus_starter_test(
+        &self,
+        block_start: usize,
+        alts: &[SrcOpModel],
+    ) -> Option<Box<SrcOpModel>> {
+        let block_start_choice = alts
+            .iter()
+            .any(|alt| leading_choice_state(alt) == Some(to_i32(block_start)));
+        if block_start_choice {
+            return None;
+        }
+        self.sync_test(block_start, &[])
     }
 
     /// `InvokeRule` (without argument handling for now). The precedence option
@@ -1836,6 +1951,23 @@ fn choice_model(state_number: usize, decision: usize) -> ChoiceModel {
         greedy: true,
         alt_look: Vec::new(),
         table_can_defer: false,
+        sync: false,
+    }
+}
+
+/// The decision state of the alternative block that `op` starts with,
+/// through nested code blocks.
+fn leading_choice_state(op: &SrcOpModel) -> Option<i32> {
+    match op {
+        SrcOpModel::CodeBlockForAlt { ops, .. }
+        | SrcOpModel::CodeBlockForOuterMostAlt { ops, .. } => {
+            ops.first().and_then(leading_choice_state)
+        }
+        SrcOpModel::LL1AltBlock { choice, .. }
+        | SrcOpModel::AltBlock { choice, .. }
+        | SrcOpModel::DFAAltBlock { choice, .. }
+        | SrcOpModel::DescentAltBlock { choice, .. } => Some(choice.state_number),
+        _ => None,
     }
 }
 

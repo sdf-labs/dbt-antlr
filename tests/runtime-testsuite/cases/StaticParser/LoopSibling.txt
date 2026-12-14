@@ -90,4 +90,4 @@ prec a * a + a : a
 (start prec (prec (prec a) * (prec (prec a) + (prec a))) : a)
 
 [errors.static-dfa-only]
-line 1:15 mismatched input ':' expecting <EOF>
+line 1:15 mismatched input ':' expecting {<EOF>, '+', '*'}

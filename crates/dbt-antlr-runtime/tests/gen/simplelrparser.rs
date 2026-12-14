@@ -240,7 +240,6 @@ where
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 13)?;
 		_alt = recog.get_interpreter().adaptive_predict(0, 13, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
@@ -258,7 +257,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 15)?;
 			_alt = recog.get_interpreter().adaptive_predict(0, 15, &mut recog.base)?;
 		}
 		}

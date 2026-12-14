@@ -215,16 +215,20 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 11)?;
 		_la = recog.base.input.la(1);
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && recog.err_handler.sync(&mut recog.base, 11)? {
+			_la = recog.base.input.la(1);
+		}
 		loop {
 			{
 			{
 			recog._stmt(10)?;
 			}
 			}
-			recog.err_handler.sync(&mut recog.base, 13)?;
 			_la = recog.base.input.la(1);
+			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && !(_la==GuardExpr_EOF) && recog.err_handler.sync(&mut recog.base, 13)? {
+				_la = recog.base.input.la(1);
+			}
 			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) {break}
 		}
 		recog.base.match_token(GuardExpr_EOF, 15, &mut recog.err_handler)?;
@@ -422,7 +426,7 @@ where
 	fn _stmt(&mut self, _invoking_state: i32) -> Result<&'arena StmtContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StmtContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StmtContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 26)?;
+		loop {
 		match recog.base.input.la(1) {
 		    GuardExpr_T__0  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -447,7 +451,12 @@ where
 		        recog.expr_rec(0, 23)?;
 		        recog.base.match_token(GuardExpr_T__2, 24, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 26))?
+			_ => {
+				recog.base.sync_or_no_alt(26, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -769,7 +778,7 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.err_handler.sync(&mut recog.base, 35)?;
+		loop {
 		match recog.base.input.la(1) {
 		    GuardExpr_T__9 |GuardExpr_ID |GuardExpr_INT  => {
 		        {
@@ -777,7 +786,6 @@ where
 		        let _local_ctx_fn = |recog: &Self| -> &'arena PredicatedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 
 		        recog._value(29)?;
-		        recog.err_handler.sync(&mut recog.base, 31)?;
 		        match recog.get_interpreter().adaptive_predict(2, 31, &mut recog.base)? {
 		        	x if x == 1=>{
 		        		{
@@ -795,18 +803,21 @@ where
 		        recog.base.match_token(GuardExpr_T__3, 33, &mut recog.err_handler)?;
 		        recog.expr_rec(3, 34)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 35))?
+			_ => {
+				recog.base.sync_or_no_alt(35, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 45)?;
 		_alt = recog.get_interpreter().adaptive_predict(5, 45, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 43)?;
-				match recog.get_interpreter().adaptive_predict(4, 43, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(4, 43, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -843,7 +854,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 47)?;
 			_alt = recog.get_interpreter().adaptive_predict(5, 47, &mut recog.base)?;
 		}
 		}
@@ -1037,7 +1047,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PredContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PredContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		recog.err_handler.sync(&mut recog.base, 55)?;
+		loop {
 		match recog.base.input.la(1) {
 		    GuardExpr_T__1 |GuardExpr_T__6 |GuardExpr_T__7  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -1069,7 +1079,12 @@ where
 		        recog.expr_rec(0, 52)?;
 		        recog.base.match_token(GuardExpr_T__10, 53, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 55))?
+			_ => {
+				recog.base.sync_or_no_alt(55, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -1126,7 +1141,7 @@ where
 	fn _value(&mut self, _invoking_state: i32) -> Result<&'arena ValueContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ValueContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ValueContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 63)?;
+		loop {
 		match recog.base.input.la(1) {
 		    GuardExpr_ID  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -1145,7 +1160,12 @@ where
 		        recog.expr_rec(0, 60)?;
 		        recog.base.match_token(GuardExpr_T__10, 61, &mut recog.err_handler)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 63))?
+			_ => {
+				recog.base.sync_or_no_alt(63, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}

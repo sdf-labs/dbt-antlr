@@ -182,15 +182,16 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog._hdr(8)?;
-		recog.err_handler.sync(&mut recog.base, 10)?;
 		_la = recog.base.input.la(1);
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 110) != 0)) && recog.err_handler.sync(&mut recog.base, 10)? {
+			_la = recog.base.input.la(1);
+		}
 		loop {
 			{
 			{
 			recog._row(9)?;
 			}
 			}
-			recog.err_handler.sync(&mut recog.base, 12)?;
 			_la = recog.base.input.la(1);
 			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 110) != 0)) {break}
 		}
@@ -285,8 +286,10 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog._field(16)?;
-		recog.err_handler.sync(&mut recog.base, 21)?;
 		_la = recog.base.input.la(1);
+		while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 21)? {
+			_la = recog.base.input.la(1);
+		}
 		while _la==CSV_T__0 {
 			{
 			{
@@ -294,11 +297,15 @@ where
 			recog._field(18)?;
 			}
 			}
-			recog.err_handler.sync(&mut recog.base, 23)?;
+			_la = recog.base.input.la(1);
+			while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 23)? {
+				_la = recog.base.input.la(1);
+			}
+		}
+		_la = recog.base.input.la(1);
+		while !(_la==CSV_T__1) && !(_la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 25)? {
 			_la = recog.base.input.la(1);
 		}
-		recog.err_handler.sync(&mut recog.base, 25)?;
-		_la = recog.base.input.la(1);
 		if _la==CSV_T__1 {
 			{
 			recog.base.match_token(CSV_T__1, 24, &mut recog.err_handler)?;
@@ -358,7 +365,6 @@ where
 	fn _field(&mut self, _invoking_state: i32) -> Result<&'arena FieldContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| FieldContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena FieldContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 32)?;
 		match recog.base.input.la(1) {
 		    CSV_TEXT  => {
 		        /*------- Outer Most Alt 1 -------*/

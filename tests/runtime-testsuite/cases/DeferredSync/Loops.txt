@@ -1,0 +1,787 @@
+[notes]
+Bounded loops resynchronize like the eager sync of ANTLR4: a stray token before a `(...)*` loop or a `(...)+` block is deleted, and a stray token inside a loop is skipped up to the next iteration or the loop follow. Rule-trailing loops never sync.
+
+[type]
+Parser
+
+[grammarFile]
+crates/dbt-antlr-runtime/grammars/parser/DeferredSync.g4
+
+[start]
+loops
+
+[flags]
+printTree
+
+[input]
+L1 ( )
+
+[output]
+(loops L1 (ll1Star ( )) <EOF>)
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( )) <EOF>)
+
+[input]
+L1 ( foo goo )
+
+[output]
+(loops L1 (ll1Star ( foo goo )) <EOF>)
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo goo )) <EOF>)
+
+[input]
+L1 ( foo + goo )
+
+[output]
+(loops L1 (ll1Star ( foo + goo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo + goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( + foo )
+
+[output]
+(loops L1 (ll1Star ( + foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( + foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( + )
+
+[output]
+(loops L1 (ll1Star ( + )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( + + )
+
+[output]
+(loops L1 (ll1Star ( + + )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( + + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting {')', ID}
+
+[input]
+L1 ( foo + + goo )
+
+[output]
+(loops L1 (ll1Star ( foo + + goo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo + + goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( foo + goo + hoo )
+
+[output]
+(loops L1 (ll1Star ( foo + goo + hoo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+line 1:15 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo + goo + hoo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+line 1:15 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( foo +
+
+[output]
+(loops L1 (ll1Star ( foo + <missing ')'>) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo + <missing ')'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L1 ( foo
+
+[output]
+(loops L1 (ll1Star ( foo <missing ')'>) <EOF>)
+
+[errors]
+line 1:8 extraneous input '<EOF>' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo <missing ')'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:8 extraneous input '<EOF>' expecting {')', ID}
+
+[input]
+L1 ( foo ; goo )
+
+[output]
+(loops L1 (ll1Star ( foo ; goo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input ';' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L1 (ll1Star ( foo ; goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input ';' expecting {')', ID}
+
+[input]
+L2 ( foo )
+
+[output]
+(loops L2 (ll1Plus ( foo )) <EOF>)
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo )) <EOF>)
+
+[input]
+L2 ( foo goo )
+
+[output]
+(loops L2 (ll1Plus ( foo goo )) <EOF>)
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo goo )) <EOF>)
+
+[input]
+L2 ( foo + goo )
+
+[output]
+(loops L2 (ll1Plus ( foo + goo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo + goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L2 ( + foo )
+
+[output]
+(loops L2 (ll1Plus ( + foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting ID
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( + foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting ID
+
+[input]
+L2 ( + + )
+
+[output]
+(loops L2 (ll1Plus ( + + )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting ID
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( + + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting ID
+
+[input]
+L2 ( foo + )
+
+[output]
+(loops L2 (ll1Plus ( foo + )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L2 ( foo + + goo )
+
+[output]
+(loops L2 (ll1Plus ( foo + + goo )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo + + goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L2 ( )
+
+[output]
+(loops L2 (ll1Plus ( )) <EOF>)
+
+[errors]
+line 1:5 mismatched input ')' expecting ID
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input ')' expecting ID
+
+[input]
+L2 ( foo +
+
+[output]
+(loops L2 (ll1Plus ( foo + <missing ')'>) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[output.static-dfa-only]
+(loops L2 (ll1Plus ( foo + <missing ')'>) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting {')', ID}
+
+[input]
+L3
+
+[output]
+(loops L3 trailStar <EOF>)
+
+[output.static-dfa-only]
+(loops L3 trailStar <EOF>)
+
+[input]
+L3 foo goo
+
+[output]
+(loops L3 (trailStar foo goo) <EOF>)
+
+[output.static-dfa-only]
+(loops L3 (trailStar foo goo) <EOF>)
+
+[input]
+L3 + foo
+
+[output]
+(loops L3 trailStar + foo)
+
+[errors]
+line 1:3 mismatched input '+' expecting {<EOF>, ID}
+
+[output.static-dfa-only]
+(loops L3 trailStar + foo)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting {<EOF>, ID}
+
+[input]
+L3 foo + goo
+
+[output]
+(loops L3 (trailStar foo) + goo)
+
+[errors]
+line 1:7 mismatched input '+' expecting {<EOF>, ID}
+
+[output.static-dfa-only]
+(loops L3 (trailStar foo) + goo)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {<EOF>, ID}
+
+[input]
+L4 foo
+
+[output]
+(loops L4 (trailPlus foo) <EOF>)
+
+[output.static-dfa-only]
+(loops L4 (trailPlus foo) <EOF>)
+
+[input]
+L4 + foo
+
+[output]
+(loops L4 (trailPlus + foo) <EOF>)
+
+[errors]
+line 1:3 extraneous input '+' expecting ID
+
+[output.static-dfa-only]
+(loops L4 (trailPlus + foo) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 extraneous input '+' expecting ID
+
+[input]
+L4 + +
+
+[output]
+(loops L4 (trailPlus + +) <EOF>)
+
+[errors]
+line 1:3 mismatched input '+' expecting ID
+
+[output.static-dfa-only]
+(loops L4 (trailPlus + +) <EOF>)
+
+[errors.static-dfa-only]
+line 1:3 mismatched input '+' expecting ID
+
+[input]
+L4 foo + goo
+
+[output]
+(loops L4 (trailPlus foo) + goo)
+
+[errors]
+line 1:7 mismatched input '+' expecting {<EOF>, ID}
+
+[output.static-dfa-only]
+(loops L4 (trailPlus foo) + goo)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input '+' expecting {<EOF>, ID}
+
+[input]
+L4
+
+[output]
+(loops L4 trailPlus <EOF>)
+
+[errors]
+line 1:2 mismatched input '<EOF>' expecting ID
+
+[output.static-dfa-only]
+(loops L4 trailPlus <EOF>)
+
+[errors.static-dfa-only]
+line 1:2 mismatched input '<EOF>' expecting ID
+
+[input]
+L5 ( a c )
+
+[output]
+(loops L5 (dfaStar ( a c )) <EOF>)
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a c )) <EOF>)
+
+[input]
+L5 ( a b a c )
+
+[output]
+(loops L5 (dfaStar ( a b a c )) <EOF>)
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a b a c )) <EOF>)
+
+[input]
+L5 ( a b + a b a c )
+
+[output]
+(loops L5 (dfaStar ( a b + a b a c )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a b + a b a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L5 ( a b + a c )
+
+[output]
+(loops L5 (dfaStar ( a b + a c )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a b + a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L5 ( + a b a c )
+
+[output]
+(loops L5 (dfaStar ( + a b a c )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( + a b a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting 'a'
+
+[input]
+L5 ( + + a c )
+
+[output]
+(loops L5 (dfaStar ( + + a c )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( + + a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting 'a'
+
+[input]
+L5 ( a b a + )
+
+[output]
+(loops L5 (dfaStar ( a b a + )) <EOF>)
+
+[errors]
+line 1:11 no viable alternative at input 'a+'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a b a + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:11 no viable alternative at input 'a+'
+
+[input]
+L5 ( a b +
+
+[output]
+(loops L5 (dfaStar ( a b +) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a b +) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L5 ( a d )
+
+[output]
+(loops L5 (dfaStar ( a d )) <EOF>)
+
+[errors]
+line 1:7 no viable alternative at input 'ad'
+
+[output.static-dfa-only]
+(loops L5 (dfaStar ( a d )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 no viable alternative at input 'ad'
+
+[input]
+L6 ( a b a c )
+
+[output]
+(loops L6 (dfaPlus ( a b a c )) <EOF>)
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a b a c )) <EOF>)
+
+[input]
+L6 ( a b a b a c )
+
+[output]
+(loops L6 (dfaPlus ( a b a b a c )) <EOF>)
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a b a b a c )) <EOF>)
+
+[input]
+L6 ( a b + a b a c )
+
+[output]
+(loops L6 (dfaPlus ( a b + a b a c )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a b + a b a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L6 ( a b + a c )
+
+[output]
+(loops L6 (dfaPlus ( a b + a c )) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a b + a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L6 ( + a b a c )
+
+[output]
+(loops L6 (dfaPlus ( + a b a c )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( + a b a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting 'a'
+
+[input]
+L6 ( + + a c )
+
+[output]
+(loops L6 (dfaPlus ( + + a c )) <EOF>)
+
+[errors]
+line 1:5 mismatched input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( + + a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input '+' expecting 'a'
+
+[input]
+L6 ( a c )
+
+[output]
+(loops L6 (dfaPlus ( a c )) <EOF>)
+
+[errors]
+line 1:7 mismatched input 'c' expecting 'b'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:7 mismatched input 'c' expecting 'b'
+
+[input]
+L6 ( a b +
+
+[output]
+(loops L6 (dfaPlus ( a b +) <EOF>)
+
+[errors]
+line 1:9 extraneous input '+' expecting 'a'
+
+[output.static-dfa-only]
+(loops L6 (dfaPlus ( a b +) <EOF>)
+
+[errors.static-dfa-only]
+line 1:9 extraneous input '+' expecting 'a'
+
+[input]
+L7 ( a foo )
+
+[output]
+(loops L7 (altPlus ( a foo )) <EOF>)
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( a foo )) <EOF>)
+
+[input]
+L7 ( a foo b goo )
+
+[output]
+(loops L7 (altPlus ( a foo b goo )) <EOF>)
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( a foo b goo )) <EOF>)
+
+[input]
+L7 ( + a foo )
+
+[output]
+(loops L7 (altPlus ( + a foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( + a foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {'a', 'b'}
+
+[input]
+L7 ( a foo + b goo )
+
+[output]
+(loops L7 (altPlus ( a foo + b goo )) <EOF>)
+
+[errors]
+line 1:11 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( a foo + b goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:11 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+L7 ( )
+
+[output]
+(loops L7 (altPlus ( )) <EOF>)
+
+[errors]
+line 1:5 mismatched input ')' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input ')' expecting {'a', 'b'}
+
+[input]
+L7 ( c )
+
+[output]
+(loops L7 (altPlus ( c )) <EOF>)
+
+[errors]
+line 1:5 mismatched input 'c' expecting {'a', 'b'}
+
+[output.static-dfa-only]
+(loops L7 (altPlus ( c )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 mismatched input 'c' expecting {'a', 'b'}
+
+[input]
+L8 ( )
+
+[output]
+(loops L8 (altStar ( )) <EOF>)
+
+[output.static-dfa-only]
+(loops L8 (altStar ( )) <EOF>)
+
+[input]
+L8 ( a foo + b goo )
+
+[output]
+(loops L8 (altStar ( a foo + b goo )) <EOF>)
+
+[errors]
+line 1:11 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(loops L8 (altStar ( a foo + b goo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:11 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+L8 ( + a foo )
+
+[output]
+(loops L8 (altStar ( + a foo )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(loops L8 (altStar ( + a foo )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+L8 ( + )
+
+[output]
+(loops L8 (altStar ( + )) <EOF>)
+
+[errors]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[output.static-dfa-only]
+(loops L8 (altStar ( + )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:5 extraneous input '+' expecting {')', 'a', 'b'}
+
+[input]
+L8 ( a foo b )
+
+[output]
+(loops L8 (altStar ( a foo b <missing ID> )) <EOF>)
+
+[errors]
+line 1:13 missing ID at ')'
+
+[output.static-dfa-only]
+(loops L8 (altStar ( a foo b <missing ID> )) <EOF>)
+
+[errors.static-dfa-only]
+line 1:13 missing ID at ')'

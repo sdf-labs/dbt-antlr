@@ -515,9 +515,9 @@ mod tests {
             Ok(())
         }
 
-        fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<(), ANTLRError> {
+        fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<bool, ANTLRError> {
             // don't consume anything; let it fail later
-            Ok(())
+            Ok(false)
         }
 
         fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {

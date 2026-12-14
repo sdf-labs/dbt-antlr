@@ -514,14 +514,12 @@ where
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 18)?;
 		_alt = recog.get_interpreter().adaptive_predict(1, 18, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				recog.err_handler.sync(&mut recog.base, 16)?;
-				match recog.get_interpreter().adaptive_predict(0, 16, &mut recog.base)? {
+				match recog.base.adaptive_predict_sync(0, 16, &mut recog.err_handler)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -574,7 +572,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 20)?;
 			_alt = recog.get_interpreter().adaptive_predict(1, 20, &mut recog.base)?;
 		}
 		}

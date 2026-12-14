@@ -24,7 +24,7 @@ printTree
 (send (send 1) , (send (send 1) , (send (send (send 1) >> (send 1)) >> (send 1))) <EOF>)
 
 [errors.static-dfa-only]
-line 1:19 mismatched input '<EOF>' expecting '>>'
+line 1:19 extraneous input '<EOF>' expecting {',', '>>'}
 
 [input]
 1 , 1 >> 1 , 1 >> 1 >> 1
@@ -36,7 +36,7 @@ line 1:19 mismatched input '<EOF>' expecting '>>'
 (send (send 1) , (send (send (send 1) >> (send 1)) , (send (send (send 1) >> (send 1)) >> (send 1))) <EOF>)
 
 [errors.static-dfa-only]
-line 1:24 mismatched input '<EOF>' expecting '>>'
+line 1:24 extraneous input '<EOF>' expecting {',', '>>'}
 
 [input]
 1 , 1 , 1 , 1 >> 1 >> 1 >> 1
@@ -48,4 +48,4 @@ line 1:24 mismatched input '<EOF>' expecting '>>'
 (send (send 1) , (send (send 1) , (send (send 1) , (send (send (send (send 1) >> (send 1)) >> (send 1)) >> (send 1))) <EOF>) <EOF>)
 
 [errors.static-dfa-only]
-line 1:28 mismatched input '<EOF>' expecting '>>'
+line 1:28 extraneous input '<EOF>' expecting {',', '>>'}

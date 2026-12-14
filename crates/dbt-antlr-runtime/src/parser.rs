@@ -638,6 +638,71 @@ where
     ) -> Result<i32, ANTLRError> {
         self.dfa_walk(decision, atn_state)
     }
+
+    /// Predicts like [`Self::dfa_predict`], and syncs at `atn_state` with
+    /// `err_handler` when the prediction finds no viable alternative.
+    ///
+    /// Generated parsers use this form at decisions whose subrule cannot
+    /// end the rule. After each sync that consumed tokens, the prediction
+    /// starts again. The sync stays out of the inlined part of the walk.
+    #[inline]
+    pub fn dfa_predict_sync(
+        &mut self,
+        decision: i32,
+        atn_state: i32,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<i32, ANTLRError> {
+        let alt = self.dfa_walk_sync(decision, atn_state, err_handler)?;
+        if alt >= crate::dfa::static_parser_dfa::VIRTUAL_ALT_BASE {
+            return Ok(crate::atn::INVALID_ALT);
+        }
+        Ok(alt)
+    }
+
+    /// Predicts like [`Self::dfa_predict_virtual`], and syncs like
+    /// [`Self::dfa_predict_sync`].
+    #[inline]
+    pub fn dfa_predict_virtual_sync(
+        &mut self,
+        decision: i32,
+        atn_state: i32,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<i32, ANTLRError> {
+        self.dfa_walk_sync(decision, atn_state, err_handler)
+    }
+
+    /// Predicts with [`ParserATNSimulator::adaptive_predict_sync`].
+    #[inline]
+    pub fn adaptive_predict_sync(
+        &mut self,
+        decision: i32,
+        atn_state: i32,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<i32, ANTLRError> {
+        self.get_interpreter()
+            .adaptive_predict_sync(decision, atn_state, self, err_handler)
+    }
+
+    /// Syncs at `atn_state` when an LL(1) block has no alternative for the
+    /// current token.
+    ///
+    /// Returns `Ok(())` when the sync consumed tokens, and the block must
+    /// match again. Otherwise returns the error of the sync, or a no viable
+    /// alternative error at `atn_state`.
+    #[cold]
+    #[inline(never)]
+    pub fn sync_or_no_alt(
+        &mut self,
+        atn_state: i32,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<(), ANTLRError> {
+        if err_handler.sync(self, atn_state)? {
+            Ok(())
+        } else {
+            Err(ANTLRError::no_alt(self, atn_state))
+        }
+    }
+
     /// The table walk of [`Self::dfa_predict`] and
     /// [`Self::dfa_predict_virtual`].
     ///
@@ -646,6 +711,38 @@ where
     /// one-token decision that accepts returns before it marks the input.
     #[inline]
     fn dfa_walk(&mut self, decision: i32, atn_state: i32) -> Result<i32, ANTLRError> {
+        self.dfa_walk_with(decision, |parser, table, token, entry| {
+            parser.dfa_walk_steps(table, decision, atn_state, token, entry)
+        })
+    }
+
+    /// The table walk of [`Self::dfa_predict_sync`] and
+    /// [`Self::dfa_predict_virtual_sync`].
+    #[inline]
+    fn dfa_walk_sync(
+        &mut self,
+        decision: i32,
+        atn_state: i32,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<i32, ANTLRError> {
+        self.dfa_walk_with(decision, |parser, table, token, entry| {
+            parser.dfa_walk_steps_sync(table, decision, atn_state, token, entry, err_handler)
+        })
+    }
+
+    /// The start of a table walk: the walk resolves a one-token decision
+    /// that accepts, and continues every other walk with `steps`.
+    #[inline(always)]
+    fn dfa_walk_with(
+        &mut self,
+        decision: i32,
+        steps: impl FnOnce(
+            &mut Self,
+            &'static crate::dfa::static_parser_dfa::StaticParserTable,
+            i32,
+            u16,
+        ) -> Result<i32, ANTLRError>,
+    ) -> Result<i32, ANTLRError> {
         use crate::dfa::static_parser_dfa::{NO_EDGE, STATE_MASK, TERMINAL_BIT};
 
         let Some(tables) = self.get_interpreter().static_parser_tables() else {
@@ -663,7 +760,32 @@ where
                 return Ok(outcome);
             }
         }
+        steps(self, table, token, entry)
+    }
+
+    /// Continues [`Self::dfa_walk_steps`], and syncs at `atn_state` when the
+    /// walk finds no viable alternative. After each sync that consumed
+    /// tokens, the walk starts again.
+    #[inline(never)]
+    fn dfa_walk_steps_sync(
+        &mut self,
+        table: &crate::dfa::static_parser_dfa::StaticParserTable,
+        decision: i32,
+        atn_state: i32,
+        token: i32,
+        entry: u16,
+        err_handler: &mut impl ErrorStrategy<'input, 'arena, TF, Self>,
+    ) -> Result<i32, ANTLRError> {
         self.dfa_walk_steps(table, decision, atn_state, token, entry)
+            .or_else(|error| {
+                crate::error_strategy::sync_and_predict_again(
+                    self,
+                    err_handler,
+                    atn_state,
+                    error,
+                    |parser| parser.dfa_walk(decision, atn_state),
+                )
+            })
     }
 
     /// Continues [`Self::dfa_walk`] from the start state, whose entry for

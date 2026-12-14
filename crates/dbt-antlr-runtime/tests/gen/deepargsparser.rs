@@ -272,7 +272,7 @@ where
         dbt_antlr_runtime::check_thread_stack!(self._nest(_invoking_state, depth, label));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| NestContextExt::create(recog.get_arena(), _parentctx, _invoking_state, depth, label); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NestContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		recog.err_handler.sync(&mut recog.base, 14)?;
+		loop {
 		match recog.base.input.la(1) {
 		    DeepArgs_T__0  => {
 		        /*------- Outer Most Alt 1 -------*/
@@ -286,7 +286,12 @@ where
 		        {
 		        recog.expr_rec(0, 13)?;
 		        }}
-			_ => Err(ANTLRError::no_alt(&mut recog.base, 14))?
+			_ => {
+				recog.base.sync_or_no_alt(14, &mut recog.err_handler)?;
+				continue
+			}
+		}
+		break
 		}
 		})
 	}
@@ -349,7 +354,6 @@ where
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
-		recog.err_handler.sync(&mut recog.base, 24)?;
 		_alt = recog.get_interpreter().adaptive_predict(1, 24, &mut recog.base)?;
 		while { _alt!=2 && _alt!=INVALID_ALT } {
 			if _alt==1 {
@@ -368,7 +372,6 @@ where
 				}
 				} 
 			}
-			recog.err_handler.sync(&mut recog.base, 26)?;
 			_alt = recog.get_interpreter().adaptive_predict(1, 26, &mut recog.base)?;
 		}
 		}

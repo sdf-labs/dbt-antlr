@@ -14,6 +14,19 @@ pub const TOKEN_MIN_USER_TOKEN_TYPE: i32 = 1;
 pub const TOKEN_EOF: i32 = crate::int_stream::EOF;
 /// Default channel lexer emits tokens to
 pub const TOKEN_DEFAULT_CHANNEL: i32 = 0;
+
+/// Whether the token type `token_type` is in the token set `words`.
+///
+/// Bit `token_type + 1` of `words` holds the token type, with 64 bits for each
+/// word and the least significant bit first. Bit 0 holds `TOKEN_EOF`.
+/// Generated parsers use this test for large sets of lookahead tokens.
+#[inline(always)]
+pub fn token_set_contains(words: &[u64], token_type: i32) -> bool {
+    let bit = token_type.wrapping_add(1) as u32 as usize;
+    words
+        .get(bit >> 6)
+        .is_some_and(|word| (word >> (bit & 63)) & 1 != 0)
+}
 /// Predefined additional channel for lexer to assign tokens to
 pub const TOKEN_HIDDEN_CHANNEL: i32 = 1;
 /// Shorthand for TOKEN_HIDDEN_CHANNEL
@@ -594,6 +607,21 @@ mod tests {
     use crate::input_stream::InputStream;
     use crate::token_factory::{CommonTokenFactory, TokenFactory};
     use crate::Arena;
+
+    #[test]
+    fn token_set_contains_tests_the_bit_after_the_token_type() {
+        let words = [0b1001, 1 << 63, 1];
+        assert!(token_set_contains(&words, TOKEN_EOF));
+        assert!(!token_set_contains(&words, 0));
+        assert!(token_set_contains(&words, 2));
+        assert!(token_set_contains(&words, 126));
+        assert!(!token_set_contains(&words, 125));
+        assert!(token_set_contains(&words, 127));
+        assert!(!token_set_contains(&words, 128));
+        assert!(!token_set_contains(&words, TOKEN_EPSILON));
+        assert!(!token_set_contains(&words, i32::MAX));
+        assert!(!token_set_contains(&[], TOKEN_EOF));
+    }
 
     #[test]
     fn test_common_token_size_and_lazy_line_index() {

@@ -913,7 +913,7 @@ fn static_parser_dfa_emits_table_prediction_for_hybrid_decisions() {
         "decision 0 has a table, so its block predicts from it"
     );
     assert_eq!(
-        parser.matches("adaptive_predict(").count(),
+        parser.matches("adaptive_predict").count(),
         parser.matches("if _sdp == INVALID_ALT").count(),
         "the hybrid table only defers from inside its DFA blocks"
     );
@@ -932,7 +932,7 @@ fn shared_descent_groups_emit_descent_blocks_and_resume_hooks() {
         1,
         "the primary block of `e` has one group"
     );
-    assert!(parser.contains("recog.base.dfa_predict_virtual(1, "));
+    assert!(parser.contains("recog.base.dfa_predict_virtual_sync(1, "));
     assert!(parser.contains("prefix: 1,"), "the group skips '('");
     assert!(parser.contains("invoke: e_rec(0, "));
     assert!(parser.contains("fallback: recog.get_interpreter().adaptive_predict(1, "));
@@ -960,7 +960,7 @@ fn static_dfa_only_groups_fall_back_to_their_minimum_member() {
         parser.contains("fallback: 3,"),
         "rowConstructor is the minimum member"
     );
-    assert_eq!(parser.matches("adaptive_predict(").count(), 0);
+    assert_eq!(parser.matches("adaptive_predict").count(), 0);
 }
 
 #[test]
@@ -969,9 +969,9 @@ fn fully_static_parser_never_defers() {
         options.static_parser_dfa(true);
     });
     let parser = lexer_content(&output, "staticdfaparser.rs");
-    assert!(parser.contains("dfa_predict("), "expected table prediction");
+    assert!(parser.contains("dfa_predict"), "expected table prediction");
     assert_eq!(
-        parser.matches("adaptive_predict(").count(),
+        parser.matches("adaptive_predict").count(),
         0,
         "every decision of StaticDFA.g4 is fully static"
     );
@@ -984,7 +984,7 @@ fn lr_dfa_parser_defers_only_from_its_tables() {
     });
     let parser = lexer_content(&output, "lrdfaparser.rs");
     assert_eq!(
-        parser.matches("adaptive_predict(").count(),
+        parser.matches("adaptive_predict").count(),
         parser.matches("if _sdp == INVALID_ALT").count(),
         "LrDfa.g4 must generate no bare adaptive_predict call sites"
     );
@@ -995,9 +995,8 @@ fn guard_expr_static_dfa_only_parser_never_calls_adaptive_predict() {
     let output = emit_static_only(&grammars_dir().join("parser/GuardExpr.g4"), false)
         .expect("emission succeeds");
     let parser = lexer_content(&output, "guardexprparser.rs");
-    assert!(parser.contains("dfa_predict("), "expected table prediction");
-    assert_eq!(parser.matches("adaptive_predict(").count(), 0);
-    assert_eq!(parser.matches("err_handler.sync(").count(), 0);
+    assert!(parser.contains("dfa_predict"), "expected table prediction");
+    assert_eq!(parser.matches("adaptive_predict").count(), 0);
 }
 
 #[test]
@@ -1006,22 +1005,21 @@ fn inline_alias_static_dfa_only_and_hybrid_emission() {
         .expect("emission succeeds");
     let static_only_parser = lexer_content(&static_only, "inlinealiasparser.rs");
     assert!(
-        static_only_parser.contains("dfa_predict("),
+        static_only_parser.contains("dfa_predict"),
         "expected table prediction"
     );
-    assert_eq!(static_only_parser.matches("adaptive_predict(").count(), 0);
-    assert_eq!(static_only_parser.matches("err_handler.sync(").count(), 0);
+    assert_eq!(static_only_parser.matches("adaptive_predict").count(), 0);
 
     let hybrid = emit_grammar("parser/InlineAlias.g4", |options| {
         options.static_parser_dfa(true);
     });
     let hybrid_parser = lexer_content(&hybrid, "inlinealiasparser.rs");
     assert!(
-        hybrid_parser.contains("dfa_predict("),
+        hybrid_parser.contains("dfa_predict"),
         "expected table prediction"
     );
     assert!(
-        hybrid_parser.contains("adaptive_predict("),
+        hybrid_parser.contains("adaptive_predict"),
         "expected the fallback"
     );
 }
@@ -1112,7 +1110,7 @@ fn static_dfa_only_emits_fully_static_recognizers() {
     );
     assert!(!lexer.contains("_serializedATN"), "the lexer has no ATN");
     let parser = lexer_content(&output, "csvparser.rs");
-    assert_eq!(parser.matches("adaptive_predict(").count(), 0);
+    assert_eq!(parser.matches("adaptive_predict").count(), 0);
     let manifest = output.optimization_manifest.expect("manifest written");
     assert!(manifest.contains("\"name\": \"static-lexer-dfa\""));
     assert!(manifest.contains("\"name\": \"static-parser-dfa\""));
@@ -1133,7 +1131,7 @@ fn static_dfa_only_resolves_hybrid_tables_without_adaptive_predict() {
     let parser = lexer_content(&output, "referencetoatnparser.rs");
     assert!(parser.contains("recog.base.dfa_predict(0, "));
     assert_eq!(
-        parser.matches("adaptive_predict(").count(),
+        parser.matches("adaptive_predict").count(),
         0,
         "no decision falls back to adaptive_predict"
     );
@@ -1208,7 +1206,7 @@ fn static_dfa_only_reports_the_entry_context_guess() {
         .expect("the table resolves");
     let parser = lexer_content(&output, "unsoundsimpleparser.rs");
     assert_eq!(
-        parser.matches("adaptive_predict(").count(),
+        parser.matches("adaptive_predict").count(),
         0,
         "no decision falls back to adaptive_predict"
     );
@@ -1546,37 +1544,4 @@ fn static_dfa_only_reports_stack_hijack_hazards() {
     let manifest = output.optimization_manifest.expect("manifest written");
     assert!(manifest.contains("\"guardedStates\": 1"), "{manifest}");
     assert!(manifest.contains("\"hijackHazards\": 1"), "{manifest}");
-}
-
-#[test]
-fn static_dfa_only_omits_sync_calls() {
-    for (grammar, parser_file) in [
-        ("CSV.g4", "csvparser.rs"),
-        ("parser/GuardExpr.g4", "guardexprparser.rs"),
-        ("parser/ParenExpr.g4", "parenexprparser.rs"),
-    ] {
-        let path = grammars_dir().join(grammar);
-        let static_only = emit_static_only(&path, false).expect("static-only emission succeeds");
-        let static_only_src = lexer_content(&static_only, parser_file);
-        assert_eq!(
-            static_only_src.matches("err_handler.sync(").count(),
-            0,
-            "{grammar}: --static-dfa-only must omit err_handler.sync calls"
-        );
-
-        let mut static_dfa = OptimizationOptions::new();
-        static_dfa.static_parser_dfa(true);
-        let hybrid = emit_files_with_options(
-            &path,
-            &[grammars_dir()],
-            &EmitOptions::default(),
-            &static_dfa,
-        )
-        .expect("static-parser-dfa emission succeeds");
-        let hybrid_src = lexer_content(&hybrid, parser_file);
-        assert!(
-            hybrid_src.contains("err_handler.sync("),
-            "{grammar}: --static-parser-dfa keeps err_handler.sync calls"
-        );
-    }
 }

@@ -1,6 +1,5 @@
 [notes]
 LrDfa.g4 precedence dispatch: left/right associativity, prefix/postfix, index suppression, ternary, and error recovery.
---static-dfa-only: error inputs report different recovery messages because err_handler.sync is omitted.
 
 [type]
 Parser
@@ -180,7 +179,7 @@ line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
 (s (e (e 1) + e) <EOF>)
 
 [errors.static-dfa-only]
-line 1:2 no viable alternative at input '<EOF>'
+line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
 
 [input]
 a[
@@ -195,7 +194,7 @@ line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
 (s (e (e a) [ e <missing ']'>) <EOF>)
 
 [errors.static-dfa-only]
-line 1:2 no viable alternative at input '<EOF>'
+line 1:2 mismatched input '<EOF>' expecting {'-', ID, INT}
 
 [input]
 ?a
@@ -210,7 +209,7 @@ line 1:0 extraneous input '?' expecting {'-', ID, INT}
 (s (e ? a) <EOF>)
 
 [errors.static-dfa-only]
-line 1:0 no viable alternative at input '?'
+line 1:0 extraneous input '?' expecting {'-', ID, INT}
 
 [input]
 
@@ -225,7 +224,7 @@ line 1:0 mismatched input '<EOF>' expecting {'-', ID, INT}
 (s e <EOF>)
 
 [errors.static-dfa-only]
-line 1:0 no viable alternative at input '<EOF>'
+line 1:0 mismatched input '<EOF>' expecting {'-', ID, INT}
 
 [input]
 1]2
@@ -240,4 +239,4 @@ line 1:1 mismatched input ']' expecting {<EOF>, '[', '!', '-', '^', '*', '/', '+
 (s (e 1) ] 2)
 
 [errors.static-dfa-only]
-line 1:1 mismatched input ']' expecting <EOF>
+line 1:1 mismatched input ']' expecting {<EOF>, '[', '!', '-', '^', '*', '/', '+', '?'}
