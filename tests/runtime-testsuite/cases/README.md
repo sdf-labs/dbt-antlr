@@ -148,11 +148,14 @@ cargo run -p runtime-testsuite -- --static-lexer-dfa --static-parser-dfa
 cargo run -p runtime-testsuite -- --static-dfa-only
 ```
 
-Suppress `PASS` lines with `-q` or `--quiet`, and show `unsupported` case lines with `-v` or `--verbose`:
+By default, the harness prints one progress mark for each case: `.` for a pass, `F` for a failure, and `B` for a blessed baseline.
+The lines wrap at 80 columns, and the failure details come after the marks.
+To print no progress marks, add `-q` or `--quiet`.
+To print one `PASS` line for each case and list the `unsupported` cases, add `-v` or `--verbose`:
 
 ```sh
 cargo run -p runtime-testsuite -- -q
-cargo run -p runtime-testsuite -- -q -v
+cargo run -p runtime-testsuite -- -v
 ```
 
 To update baselines in place, pass `--bless` with one explicit mode:

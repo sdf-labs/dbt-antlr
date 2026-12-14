@@ -11,6 +11,10 @@
 //! and static-dfa-only). Pass one or more mode flags to limit the sweep to
 //! specific modes.
 //!
+//! By default, the harness prints one progress mark for each case: `.` for a
+//! pass, `F` for a failure, and `B` for a blessed baseline. The lines wrap at
+//! 80 columns. The failure details come after the marks.
+//!
 //! Sweep modes:
 //! ```text
 //!   --adaptive                Run adaptive lexer and parser (full LL)
@@ -33,8 +37,8 @@
 //!
 //! Execution and output:
 //! ```text
-//!   -q, --quiet               Suppress PASS output lines
-//!   -v, --verbose             Print unsupported case lines
+//!   -q, --quiet               Print no progress marks
+//!   -v, --verbose             Print one line for each case, and list unsupported cases
 //!   --jobs N                  Set worker thread count (default: available CPU cores)
 //!   --keep                    Keep generated case directories after a pass
 //!   --bless                   Update baseline sections in place (requires one mode)
@@ -171,7 +175,7 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
                     }
                     SkipKind::Unsupported => {
                         summary.modes[mode_index].1.unsupported += 1;
-                        if args.verbose {
+                        if args.verbosity == Verbosity::Verbose {
                             println!("unsupported [{mode}] {}: {}", descriptor.id(), skip.reason);
                         }
                     }
@@ -184,7 +188,9 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         summary.modes[mode_index].1.ran = mode_runnable;
     }
 
-    let failures = run_cases(args, &context, &runnable, &mut summary);
+    let reporter = Reporter::new(args.verbosity);
+    let failures = run_cases(args, &context, &reporter, &runnable, &mut summary);
+    reporter.finish();
     println!("{}", summary.format_line(args.bless));
     if summary.total_failed() > 0 {
         println!("failures: {failures}");
@@ -201,10 +207,127 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 enum RunOutcome {
     Passed,
-    Blessed,
+    Blessed { note: Option<&'static str> },
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Verbosity {
+    Quiet,
+    #[default]
+    Normal,
+    Verbose,
+}
+
+const PROGRESS_WIDTH: usize = 80;
+
+/// Serializes the per-case output of the worker threads.
+struct Reporter<W: io::Write = io::Stdout> {
+    verbosity: Verbosity,
+    state: Mutex<ReporterState<W>>,
+}
+
+struct ReporterState<W> {
+    out: W,
+    column: usize,
+    deferred: Vec<String>,
+}
+
+impl Reporter {
+    fn new(verbosity: Verbosity) -> Self {
+        Self::with_writer(verbosity, io::stdout())
+    }
+}
+
+impl<W: io::Write> Reporter<W> {
+    fn with_writer(verbosity: Verbosity, out: W) -> Self {
+        Self {
+            verbosity,
+            state: Mutex::new(ReporterState {
+                out,
+                column: 0,
+                deferred: Vec::new(),
+            }),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ReporterState<W>> {
+        self.state.lock().expect("reporter lock")
+    }
+
+    fn passed(&self, mode: SweepMode, descriptor: &Descriptor) {
+        match self.verbosity {
+            Verbosity::Quiet => {}
+            Verbosity::Normal => self.lock().mark('.'),
+            Verbosity::Verbose => self
+                .lock()
+                .line(&format!("PASS [{mode}] {}", descriptor.id())),
+        }
+    }
+
+    fn blessed(&self, mode: SweepMode, descriptor: &Descriptor, note: Option<&str>) {
+        let mut report = format!("BLESS [{mode}] {}", descriptor.id());
+        if let Some(note) = note {
+            let _ = write!(report, "\nnote [{mode}] {}: {note}", descriptor.id());
+        }
+        self.report('B', report);
+    }
+
+    fn failed(&self, report: String) {
+        self.report('F', report);
+    }
+
+    fn report(&self, mark: char, report: String) {
+        let mut state = self.lock();
+        if self.verbosity == Verbosity::Normal {
+            state.mark(mark);
+            state.deferred.push(report);
+        } else {
+            state.line(&report);
+        }
+    }
+
+    fn warning(&self, message: &str) {
+        let mut state = self.lock();
+        state.end_line();
+        eprintln!("warning: {message}");
+    }
+
+    fn finish(&self) {
+        let mut state = self.lock();
+        state.end_line();
+        for report in std::mem::take(&mut state.deferred) {
+            state.line(&report);
+        }
+    }
+}
+
+impl<W: io::Write> ReporterState<W> {
+    fn mark(&mut self, mark: char) {
+        let _ = write!(self.out, "{mark}");
+        self.column += 1;
+        if self.column >= PROGRESS_WIDTH {
+            let _ = writeln!(self.out);
+            self.column = 0;
+        }
+        let _ = self.out.flush();
+    }
+
+    fn end_line(&mut self) {
+        if self.column > 0 {
+            let _ = writeln!(self.out);
+            self.column = 0;
+        }
+        let _ = self.out.flush();
+    }
+
+    fn line(&mut self, text: &str) {
+        self.end_line();
+        let _ = writeln!(self.out, "{text}");
+        let _ = self.out.flush();
+    }
 }
 
 type RunnableCase<'a> = (usize, SweepMode, &'a Descriptor);
@@ -262,6 +385,7 @@ fn plan_batches<'a>(runnable: &[RunnableCase<'a>], jobs: usize) -> Vec<Vec<Runna
 fn run_cases(
     args: &Args,
     context: &SweepContext<'_>,
+    reporter: &Reporter,
     runnable: &[RunnableCase<'_>],
     summary: &mut Summary,
 ) -> Failures {
@@ -285,15 +409,18 @@ fn run_cases(
                     };
                     let batch_results = if batch.len() == 1 {
                         let (mode_index, mode, descriptor) = batch[0];
-                        vec![(mode_index, run_case(args, context, mode, descriptor))]
+                        vec![(
+                            mode_index,
+                            run_case(args, context, reporter, mode, descriptor),
+                        )]
                     } else {
-                        run_batch(args, context, batch_index, batch)
+                        run_batch(args, context, reporter, batch_index, batch)
                     };
                     let mut tally = tally.lock().expect("result tally lock");
                     for (mode_index, outcome) in batch_results {
                         match outcome {
                             Ok(RunOutcome::Passed) => tally.0[mode_index].0 += 1,
-                            Ok(RunOutcome::Blessed) => tally.0[mode_index].1 += 1,
+                            Ok(RunOutcome::Blessed { .. }) => tally.0[mode_index].1 += 1,
                             Err(category) => {
                                 tally.0[mode_index].2 += 1;
                                 tally.1.add(category);
@@ -316,50 +443,43 @@ fn run_cases(
 
 fn finish_case_result(
     args: &Args,
+    reporter: &Reporter,
     mode: SweepMode,
     descriptor: &Descriptor,
     result: Result<RunOutcome, Failure>,
 ) -> Result<RunOutcome, Category> {
     match result {
         Ok(outcome) => {
-            match outcome {
-                RunOutcome::Passed => {
-                    if !args.quiet {
-                        println!("PASS [{mode}] {}", descriptor.id());
-                    }
-                }
-                RunOutcome::Blessed => println!("BLESS [{mode}] {}", descriptor.id()),
+            match &outcome {
+                RunOutcome::Passed => reporter.passed(mode, descriptor),
+                RunOutcome::Blessed { note } => reporter.blessed(mode, descriptor, *note),
             }
             if let Err(error) = maybe_remove_descriptor_work_dir(args, mode, descriptor) {
-                eprintln!(
-                    "warning: could not clean [{mode}] {}: {error}",
+                reporter.warning(&format!(
+                    "could not clean [{mode}] {}: {error}",
                     descriptor.id()
-                );
+                ));
             }
             Ok(outcome)
         }
         Err(failure) => {
             let detail = failure.detail_lines(20);
-            if detail.is_empty() {
-                println!(
-                    "{} [{mode}] {}: {}",
-                    failure.category,
-                    descriptor.id(),
-                    failure.headline()
-                );
-            } else {
-                println!(
-                    "{} [{mode}] {}: {}\n{detail}",
-                    failure.category,
-                    descriptor.id(),
-                    failure.headline()
-                );
+            let mut report = format!(
+                "{} [{mode}] {}: {}",
+                failure.category,
+                descriptor.id(),
+                failure.headline()
+            );
+            if !detail.is_empty() {
+                report.push('\n');
+                report.push_str(&detail);
             }
+            reporter.failed(report);
             if let Err(error) = failure.persist(args, mode, descriptor) {
-                eprintln!(
-                    "warning: could not record [{mode}] {}: {error}",
+                reporter.warning(&format!(
+                    "could not record [{mode}] {}: {error}",
                     descriptor.id()
-                );
+                ));
             }
             Err(failure.category)
         }
@@ -369,6 +489,7 @@ fn finish_case_result(
 fn run_batch(
     args: &Args,
     context: &SweepContext<'_>,
+    reporter: &Reporter,
     batch_index: usize,
     batch: &[RunnableCase<'_>],
 ) -> Vec<(usize, Result<RunOutcome, Category>)> {
@@ -383,7 +504,10 @@ fn run_batch(
         return batch
             .iter()
             .map(|&(mode_index, mode, descriptor)| {
-                (mode_index, run_case(args, context, mode, descriptor))
+                (
+                    mode_index,
+                    run_case(args, context, reporter, mode, descriptor),
+                )
             })
             .collect();
     }
@@ -398,7 +522,7 @@ fn run_batch(
             Ok(case_dir) => survivors.push((slot, mode_index, mode, descriptor, case_dir)),
             Err(failure) => results.push((
                 mode_index,
-                finish_case_result(args, mode, descriptor, Err(failure)),
+                finish_case_result(args, reporter, mode, descriptor, Err(failure)),
             )),
         }
     }
@@ -415,7 +539,10 @@ fn run_batch(
             let _ = fs::remove_dir_all(&batch_dir);
         }
         let (_, mode_index, mode, descriptor, _) = survivors[0];
-        results.push((mode_index, run_case(args, context, mode, descriptor)));
+        results.push((
+            mode_index,
+            run_case(args, context, reporter, mode, descriptor),
+        ));
         return results;
     }
 
@@ -427,7 +554,10 @@ fn run_batch(
             let _ = fs::remove_dir_all(&batch_dir);
         }
         for (_, mode_index, mode, descriptor, _) in survivors {
-            results.push((mode_index, run_case(args, context, mode, descriptor)));
+            results.push((
+                mode_index,
+                run_case(args, context, reporter, mode, descriptor),
+            ));
         }
         return results;
     }
@@ -444,7 +574,7 @@ fn run_batch(
                 );
                 failure
             });
-        let outcome = finish_case_result(args, mode, descriptor, outcome);
+        let outcome = finish_case_result(args, reporter, mode, descriptor, outcome);
         if outcome.is_err() {
             had_failure = true;
         }
@@ -475,11 +605,13 @@ fn render_batch_main_rs(slots: &[usize]) -> String {
 fn run_case(
     args: &Args,
     context: &SweepContext<'_>,
+    reporter: &Reporter,
     mode: SweepMode,
     descriptor: &Descriptor,
 ) -> Result<RunOutcome, Category> {
     finish_case_result(
         args,
+        reporter,
         mode,
         descriptor,
         run_descriptor(args, context, mode, descriptor),
@@ -891,8 +1023,7 @@ struct Args {
     case_name: Option<String>,
     limit: Option<usize>,
     keep: bool,
-    quiet: bool,
-    verbose: bool,
+    verbosity: Verbosity,
     bless: bool,
     jobs: usize,
     modes: Vec<SweepMode>,
@@ -1027,6 +1158,18 @@ impl Args {
             ));
         }
 
+        let verbosity = match (quiet, verbose) {
+            (true, true) => {
+                return Err(format!(
+                    "--quiet and --verbose cannot be used together\n\n{}",
+                    usage()
+                ));
+            }
+            (true, false) => Verbosity::Quiet,
+            (false, true) => Verbosity::Verbose,
+            (false, false) => Verbosity::Normal,
+        };
+
         let current_dir = env::current_dir().map_err(|error| error.to_string())?;
         let workspace_root = absolutize(&current_dir, workspace_root);
         let corpus = (!no_corpus).then(|| {
@@ -1078,8 +1221,7 @@ impl Args {
             case_name,
             limit,
             keep,
-            quiet,
-            verbose,
+            verbosity,
             bless,
             jobs,
             modes,
@@ -2297,20 +2439,17 @@ fn execute_case(
         let changed = bless_descriptor_file(source_path, mode, &descriptor.runs, &actual_runs)
             .map_err(harness_io("bless write"))?;
         if changed {
-            if matches!(mode, SweepMode::StaticParserDfa | SweepMode::StaticDfa)
+            let needs_note = matches!(mode, SweepMode::StaticParserDfa | SweepMode::StaticDfa)
                 && !descriptor.has_notes
                 && descriptor
                     .runs
                     .iter()
                     .zip(actual_runs.iter())
-                    .any(|(run, (out, err))| out != &run.output || err != &run.errors)
-            {
-                eprintln!(
-                    "note [{mode}] {}: wrote static-parser-dfa override; add a [notes] section documenting the exception",
-                    descriptor.id()
-                );
-            }
-            return Ok(RunOutcome::Blessed);
+                    .any(|(run, (out, err))| out != &run.output || err != &run.errors);
+            let note = needs_note.then_some(
+                "wrote static-parser-dfa override; add a [notes] section documenting the exception",
+            );
+            return Ok(RunOutcome::Blessed { note });
         }
     }
 
@@ -2769,12 +2908,13 @@ mod tests {
 
     use super::{
         Args, Category, Descriptor, HUGE_GRAMMAR_BYTES, MAX_COMPILE_BATCH, ModeBaseline,
-        ParseOutcome, RunCase, SkipKind, SkipReason, Summary, SweepMode, bless_descriptor_text,
-        check_run_result, ensure_baselines_present, ensure_descriptors_loaded, expected_baseline,
-        extract_module_doc, format_output_lines, grammar_name, json_array_strings,
-        json_string_value, load_descriptors_from_roots, normalize_output_value, parse_descriptor,
-        parse_runtime_artifact, plan_batches, render_batch_main_rs, render_case_driver,
-        render_main_rs, resolve_wasi_runner, skip_reason, sorted_children, usage,
+        ParseOutcome, Reporter, RunCase, SkipKind, SkipReason, Summary, SweepMode, Verbosity,
+        bless_descriptor_text, check_run_result, ensure_baselines_present,
+        ensure_descriptors_loaded, expected_baseline, extract_module_doc, format_output_lines,
+        grammar_name, json_array_strings, json_string_value, load_descriptors_from_roots,
+        normalize_output_value, parse_descriptor, parse_runtime_artifact, plan_batches,
+        render_batch_main_rs, render_case_driver, render_main_rs, resolve_wasi_runner, skip_reason,
+        sorted_children, usage,
     };
 
     #[test]
@@ -4025,23 +4165,19 @@ mod tests {
             panic!("expected Run");
         };
         assert_eq!(default_args.modes, SweepMode::DEFAULT_ALL);
-        assert!(!default_args.quiet);
-        assert!(!default_args.verbose);
+        assert_eq!(default_args.verbosity, Verbosity::Normal);
 
         let ParseOutcome::Run(adaptive) =
-            Args::parse_from(["--adaptive".to_owned(), "-q".to_owned(), "-v".to_owned()])
-                .expect("valid flags")
+            Args::parse_from(["--adaptive".to_owned(), "-q".to_owned()]).expect("valid flags")
         else {
             panic!("expected Run");
         };
         assert_eq!(adaptive.modes, vec![SweepMode::Adaptive]);
-        assert!(adaptive.quiet);
-        assert!(adaptive.verbose);
+        assert_eq!(adaptive.verbosity, Verbosity::Quiet);
 
         let ParseOutcome::Run(subset) = Args::parse_from([
             "--adaptive".to_owned(),
             "--static-dfa-only".to_owned(),
-            "--quiet".to_owned(),
             "--verbose".to_owned(),
         ])
         .expect("valid flags") else {
@@ -4051,8 +4187,11 @@ mod tests {
             subset.modes,
             vec![SweepMode::Adaptive, SweepMode::StaticDfaOnly]
         );
-        assert!(subset.quiet);
-        assert!(subset.verbose);
+        assert_eq!(subset.verbosity, Verbosity::Verbose);
+
+        let conflict = Args::parse_from(["--quiet".to_owned(), "--verbose".to_owned()])
+            .expect_err("--quiet and --verbose must conflict");
+        assert!(conflict.contains("--quiet and --verbose"));
 
         let ParseOutcome::Run(hybrid) = Args::parse_from([
             "--static-lexer-dfa".to_owned(),
@@ -4138,6 +4277,56 @@ mod tests {
         assert_eq!(
             bless_summary.format_line(true),
             "summary: 3 passed, 2 blessed, 0 failed, 0 skipped, 4 unsupported, 5 run (static-dfa-only: 5/5)"
+        );
+    }
+
+    fn report_cases(verbosity: Verbosity, passes: usize) -> String {
+        let descriptor = parse(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA : 'a' ;\n\n[input]\na\n\n[output]\n",
+        );
+        let reporter = Reporter::with_writer(verbosity, Vec::new());
+        for index in 0..passes {
+            if index == 1 {
+                reporter.failed("RUN-CRASH [adaptive] Group/Case: boom".to_owned());
+            }
+            reporter.passed(SweepMode::Adaptive, &descriptor);
+        }
+        reporter.finish();
+        let out = reporter.state.into_inner().expect("reporter lock").out;
+        String::from_utf8(out).expect("utf-8 output")
+    }
+
+    #[test]
+    fn reporter_prints_progress_marks_by_verbosity() {
+        let marks = format!(".F{}", ".".repeat(78));
+        assert_eq!(
+            report_cases(Verbosity::Normal, 82),
+            format!("{marks}\n...\nRUN-CRASH [adaptive] Group/Case: boom\n")
+        );
+        assert_eq!(
+            report_cases(Verbosity::Normal, 79),
+            format!("{marks}\nRUN-CRASH [adaptive] Group/Case: boom\n")
+        );
+        assert_eq!(
+            report_cases(Verbosity::Quiet, 3),
+            "RUN-CRASH [adaptive] Group/Case: boom\n"
+        );
+        assert_eq!(
+            report_cases(Verbosity::Verbose, 2),
+            "PASS [adaptive] Group/Case\nRUN-CRASH [adaptive] Group/Case: boom\nPASS [adaptive] Group/Case\n"
+        );
+
+        let descriptor = parse(
+            "[type]\nLexer\n\n[grammar]\nlexer grammar L;\nA : 'a' ;\n\n[input]\na\n\n[output]\n",
+        );
+        let reporter = Reporter::with_writer(Verbosity::Normal, Vec::new());
+        reporter.blessed(SweepMode::StaticDfa, &descriptor, Some("add notes"));
+        reporter.blessed(SweepMode::StaticDfa, &descriptor, None);
+        reporter.finish();
+        let out = reporter.state.into_inner().expect("reporter lock").out;
+        assert_eq!(
+            String::from_utf8(out).expect("utf-8 output"),
+            "BB\nBLESS [static-dfa] Group/Case\nnote [static-dfa] Group/Case: add notes\nBLESS [static-dfa] Group/Case\n"
         );
     }
 
