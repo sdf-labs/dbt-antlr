@@ -90,6 +90,7 @@ pub fn render_template(ctx: &Value) -> Result<String, Error> {
     env.add_filter("st_case_label", st_case_label_filter);
     env.add_filter("st_indent", st_indent_filter);
     env.add_filter("wrap_list", wrap_list_filter);
+    env.add_filter("rust_bytes", rust_bytes_filter);
     env.add_function("rust_type", rust_type_function);
     env.add_function("rust_type_init", rust_type_init_function);
     env.add_global("ST_WRAP", WRAP_MARK.to_string());
@@ -312,6 +313,51 @@ fn wrap_list_filter(
         out.push_str(&text);
     }
     out
+}
+
+fn rust_bytes_filter(items: Vec<Value>) -> Result<String, Error> {
+    if items.is_empty() {
+        return Ok("b\"\"".to_owned());
+    }
+    let mut out = String::with_capacity(items.len() * 4 + 8);
+    out.push_str("b\"\\\n    ");
+    let mut col = 4usize;
+    for item in items {
+        let byte = item
+            .as_i64()
+            .and_then(|value| u8::try_from(value).ok())
+            .ok_or_else(|| {
+                Error::new(
+                    minijinja::ErrorKind::InvalidOperation,
+                    "rust_bytes expects a sequence of bytes",
+                )
+            })?;
+        let chunk_len = match byte {
+            b'"' | b'\\' | b'\n' | b'\r' | b'\t' | b'\0' => 2,
+            0x21..=0x7e => 1,
+            _ => 4,
+        };
+        if col + chunk_len > LINE_WIDTH {
+            out.push_str("\\\n    ");
+            col = 4;
+        }
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            b'\0' => out.push_str("\\0"),
+            0x21..=0x7e => out.push(byte as char),
+            _ => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\x{byte:02x}");
+            }
+        }
+        col += chunk_len;
+    }
+    out.push('"');
+    Ok(out)
 }
 
 /// The Rust type of a grammar attribute type.

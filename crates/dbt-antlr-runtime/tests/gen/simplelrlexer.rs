@@ -64,14 +64,13 @@ impl SimpleLRLexerActions {
 dbt_antlr_runtime::impl_lexer_recog! { SimpleLRLexerActions, "SimpleLRLexer.g4" }
 
 static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; 142] = [
-    4, 0, 2, 14, 6, -1, 2, 0, 7, 0, 2, 1, 7, 1, 1, 0, 4, 0, 7, 8, 0, 11, 
-    0, 12, 0, 8, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 2, 1, 1, 3, 2, 1, 0, 1, 2, 
-    0, 10, 10, 32, 32, 14, 0, 1, 1, 0, 0, 0, 0, 3, 1, 0, 0, 0, 1, 6, 1, 
-    0, 0, 0, 3, 10, 1, 0, 0, 0, 5, 7, 2, 97, 122, 0, 6, 5, 1, 0, 0, 0, 7, 
-    8, 1, 0, 0, 0, 8, 6, 1, 0, 0, 0, 8, 9, 1, 0, 0, 0, 9, 2, 1, 0, 0, 0, 
-    10, 11, 7, 0, 0, 0, 11, 12, 1, 0, 0, 0, 12, 13, 6, 1, 0, 0, 13, 4, 1, 
-    0, 0, 0, 2, 0, 8, 1, 6, 0, 0
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+static _serializedATN: &[u8] = b"\
+    ATN\x01\0\x04\x0e\x02\x01\x02\x01\x01\x02\x14\0\x16\0\x02\x02\x04\
+    \x04f\x01\x02\x11\x01\x06\"\x02\x01\n\x07\"\x02\x01\x0e\x07!\x01\x02\
+    \x04\xc2\x01\x19\x04\x02\x01\x01\x08\x11K\x02\x01\x03\x11\x0c\x01\
+    \x01\r!\x02\x17\0\x01\x11\x01\x16\x02\0\x01\x01\x11\0\x10\0\x06";

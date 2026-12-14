@@ -70,22 +70,17 @@ impl VisitorCalcLexerActions {
 dbt_antlr_runtime::impl_lexer_recog! { VisitorCalcLexerActions, "VisitorCalcLexer.g4" }
 
 static ATN_SIMULATOR_MANAGER: LazyLock<ATNSimulatorManager> = LazyLock::new(|| ATNSimulatorManager::new(&_ATN));
-static _ATN: LazyLock<ATN> =
-    LazyLock::new(|| ATNDeserializer::new(None).deserialize(&mut _serializedATN.iter()));
-static _serializedATN: [i32; 315] = [
-    4, 0, 6, 33, 6, -1, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 2, 3, 7, 3, 
-    2, 4, 7, 4, 2, 5, 7, 5, 1, 0, 4, 0, 15, 8, 0, 11, 0, 12, 0, 16, 1, 1, 
-    1, 1, 1, 2, 1, 2, 1, 3, 1, 3, 1, 4, 1, 4, 1, 5, 4, 5, 28, 8, 5, 11, 
-    5, 12, 5, 29, 1, 5, 1, 5, 0, 0, 6, 1, 1, 3, 2, 5, 3, 7, 4, 9, 5, 11, 
-    6, 1, 0, 2, 1, 0, 48, 57, 2, 0, 9, 9, 32, 32, 34, 0, 1, 1, 0, 0, 0, 
-    0, 3, 1, 0, 0, 0, 0, 5, 1, 0, 0, 0, 0, 7, 1, 0, 0, 0, 0, 9, 1, 0, 0, 
-    0, 0, 11, 1, 0, 0, 0, 1, 14, 1, 0, 0, 0, 3, 18, 1, 0, 0, 0, 5, 20, 1, 
-    0, 0, 0, 7, 22, 1, 0, 0, 0, 9, 24, 1, 0, 0, 0, 11, 27, 1, 0, 0, 0, 13, 
-    15, 7, 0, 0, 0, 14, 13, 1, 0, 0, 0, 15, 16, 1, 0, 0, 0, 16, 14, 1, 0, 
-    0, 0, 16, 17, 1, 0, 0, 0, 17, 2, 1, 0, 0, 0, 18, 19, 5, 42, 0, 0, 19, 
-    4, 1, 0, 0, 0, 20, 21, 5, 47, 0, 0, 21, 6, 1, 0, 0, 0, 22, 23, 5, 43, 
-    0, 0, 23, 8, 1, 0, 0, 0, 24, 25, 5, 45, 0, 0, 25, 10, 1, 0, 0, 0, 26, 
-    28, 7, 1, 0, 0, 27, 26, 1, 0, 0, 0, 28, 29, 1, 0, 0, 0, 29, 27, 1, 0, 
-    0, 0, 29, 30, 1, 0, 0, 0, 30, 31, 1, 0, 0, 0, 31, 32, 6, 5, 0, 0, 32, 
-    12, 1, 0, 0, 0, 3, 0, 16, 29, 1, 0, 1, 0
-];
+static _ATN: LazyLock<ATN> = LazyLock::new(|| {
+    CompactATNDeserializer::new()
+        .deserialize(_serializedATN)
+        .expect("invalid compact lexer ATN")
+});
+static _serializedATN: &[u8] = b"\
+    ATN\x01\0\x0c!\x06\x02\x03\x01\x01\x01`\t\x02\x12\0\x17\0\x02\x02\
+    \x04\x04\x04\x06\x04\x08\x04\n\x04\x0cf\x01\x06\x11\x01\x06\x01\n\
+    \x01\x0e\x01\x12\x01\x16\"\x02\x01\x1a\x07\"\x02\x01\x1e\x07\"\x02\
+    \x01\x1e\x07\"\x02\x01\x1e\x07\"\x02\x01\x1e\x07\"\x02\x01\x20\x07!\
+    \t\x07\x04\0\x04\x02\x01\x01\x08\x11K\x02\x01\x03\x11\x0c\x01\x01\
+    \x1d!\x02\x15T\x01\x01\x1d!\x02\x15^\x01\x01\x1d!\x02\x15V\x01\x01\
+    \x1d!\x02\x15Z\x01\x01\x1d!\x02\x07\x04\x01\x04\x02\x01\x01\x08\x11K\
+    \x02\x01\x03\x11\x0c\x01\x11\x01\x16\n\0\x01\x01'\0\x20\x1a\0\0\x02";

@@ -11,7 +11,7 @@ use crate::emission::model::{
     NamedActionsModel, OutputFileModel, RuleActionFunctionModel, SerializedAtnModel,
     StaticLexerTablesModel, TokenConstantModel,
 };
-use crate::grammar::atn::{CompiledLexer, encode_lexer_atn};
+use crate::grammar::atn::{CompiledLexer, encode_compact_atn};
 use crate::grammar::model::{Block, ElementKind, GrammarUnit, RecognizerModel, Rule};
 use std::fmt::Write as _;
 
@@ -94,7 +94,7 @@ pub(crate) fn build_lexer_file_context(
 
     let atn = (!static_tables.as_ref().is_some_and(|tables| tables.omit_atn)).then(|| {
         SerializedAtnModel {
-            serialized: encode_lexer_atn(compiled.atn),
+            serialized: encode_compact_atn(compiled.atn),
         }
     });
 
@@ -424,7 +424,7 @@ mod tests {
                 .lexer
                 .atn
                 .expect("a lexer that keeps its ATN serializes the words");
-            assert_eq!(atn.serialized, encode_lexer_atn(lexer.atn));
+            assert_eq!(atn.serialized, encode_compact_atn(lexer.atn));
         }
     }
 }

@@ -798,7 +798,7 @@ fn table_build_is_deterministic() {
 
 #[test]
 fn emitted_tables_validate_against_the_packed_atn() {
-    use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
+    use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
     use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
 
     for grammar in [
@@ -822,10 +822,10 @@ fn emitted_tables_validate_against_the_packed_atn() {
             false,
             &ParserDfaBudgets::default(),
         );
-        let packed = crate::grammar::atn::encode_packed_atn(parser.atn);
-        let atn = PackedATNDeserializer::new()
-            .deserialize(&packed)
-            .expect("the packed ATN deserializes");
+        let compact = crate::grammar::atn::encode_compact_atn(parser.atn);
+        let atn = CompactATNDeserializer::new()
+            .deserialize(&compact)
+            .expect("the compact ATN deserializes");
         let tables =
             StaticParserTables::from_image(Box::leak(build.tables.words().into_boxed_slice()))
                 .expect("the emitted image loads");
@@ -834,12 +834,13 @@ fn emitted_tables_validate_against_the_packed_atn() {
             .validate_for_atn(&atn)
             .unwrap_or_else(|error| panic!("{grammar}: {error}"));
 
-        let mut extended = packed.clone();
+        let mut extended = compact.clone();
         extended.push(0);
-        extended[25] += 1;
         assert!(
-            PackedATNDeserializer::new().deserialize(&extended).is_err(),
-            "{grammar}: words after the last packed section are rejected"
+            CompactATNDeserializer::new()
+                .deserialize(&extended)
+                .is_err(),
+            "{grammar}: trailing bytes after the compact ATN are rejected"
         );
     }
 }

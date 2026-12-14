@@ -26,7 +26,7 @@ use crate::emission::listener_factory::alt_labels;
 use crate::emission::model::{
     ActionChunkModel, BitsetModel, ChoiceModel, ChunkContextModel, DeclModel, DescentGroupModel,
     DescentTailModel, ElementLabelKind, ElementLabelModel, IndexedActionModel, OpLabelModel,
-    PackedAtnModel, ParserFileContext, ParserFileModel, ParserModel, RuleActionFunctionModel,
+    ParserAtnModel, ParserFileContext, ParserFileModel, ParserModel, RuleActionFunctionModel,
     RuleFunctionModel, RuleNamedActionsModel, RuleRefModel, SrcOpModel, StaticParserTablesModel,
     StructDeclModel, TokenInfoModel,
 };
@@ -34,7 +34,7 @@ use crate::emission::recursion_guard::compute_recursion_guards;
 use crate::error::EmitError;
 use crate::grammar::atn::{
     AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
-    encode_packed_atn,
+    encode_compact_atn,
 };
 use crate::grammar::model::{
     Alternative, AlternativeId, Element, ElementKind, GrammarUnit, Label, LabelKind, ModelNodeId,
@@ -116,8 +116,8 @@ pub(crate) fn build_parser_file_context(
         symbolic_names: translate_symbolic_names(&recognizer.symbolic_names),
         funcs,
         sempred_funcs,
-        atn: PackedAtnModel {
-            serialized: encode_packed_atn(compiled.atn),
+        atn: ParserAtnModel {
+            serialized: encode_compact_atn(compiled.atn),
             static_tables: static_tables
                 .map(StaticParserTables::words)
                 .filter(|words| !words.is_empty())

@@ -2421,7 +2421,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
-    use crate::atn::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_compact_deserializer::CompactATNDeserializer;
     use crate::atn::lexer_action::{LEXER_ACTION_TYPE_CUSTOM, LEXER_ACTION_TYPE_INDEXED_CUSTOM};
     use crate::dfa::static_dfa_build::StaticLexerDfaBuilder;
 
@@ -2433,11 +2433,13 @@ mod tests {
 
     fn compile_tables(path: &Path) -> ATN {
         let units = dbt_antlr_codegen::atn_export::compile_atn_data(path, &[]).expect("compile");
-        let words = units
+        let bytes = units
             .iter()
-            .find_map(|u| u.lexer_atn_words.clone())
+            .find_map(|u| u.lexer_atn_bytes.clone())
             .expect("lexer unit");
-        ATNDeserializer::new(None).deserialize(&mut words.iter())
+        CompactATNDeserializer::new()
+            .deserialize(&bytes)
+            .expect("compact lexer ATN deserializes")
     }
 
     /// The builder's words are the image that generated code embeds, so they

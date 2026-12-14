@@ -247,7 +247,7 @@ fn word_streams_are_static_arrays() {
     let cases = [
         (
             lexer_content(&plain, "csvlexer.rs"),
-            "static _serializedATN: [i32; ",
+            "static _serializedATN: &[u8] = b\"",
         ),
         (
             lexer_content(&static_lexer, "csvlexer.rs"),
@@ -255,11 +255,11 @@ fn word_streams_are_static_arrays() {
         ),
         (
             lexer_content(&static_lexer, "csvparser.rs"),
-            "static _serializedATN: [u32; ",
+            "static _serializedATN: &[u8] = b\"",
         ),
         (
             lexer_content(&escaping_lexer, "spike.rs"),
-            "static _serializedATN: [i32; ",
+            "static _serializedATN: &[u8] = b\"",
         ),
         (
             lexer_content(&escaping_lexer, "spike.rs"),
@@ -1053,7 +1053,7 @@ fn static_parser_dfa_embeds_the_sdfa_section() {
         .split_once("static _serializedATN")
         .expect("the parser keeps its ATN")
         .1;
-    let atn = &atn[..atn.find("];").expect("the ATN words end")];
+    let atn = &atn[..atn.find("\";").expect("the ATN literal ends")];
     assert!(
         !atn.contains(SDFA_MAGIC_DECIMAL),
         "the packed ATN carries no table section"

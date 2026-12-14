@@ -1716,7 +1716,7 @@ fn commit_continuation(
 mod tests {
     use super::*;
     #[cfg(not(target_family = "wasm"))]
-    use crate::atn::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_compact_deserializer::CompactATNDeserializer;
     #[cfg(not(target_family = "wasm"))]
     use crate::atn::atn_state::ATNStateRef;
     #[cfg(not(target_family = "wasm"))]
@@ -1741,10 +1741,11 @@ mod tests {
         let units = dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]).expect("compile");
         let lexer = units
             .iter()
-            .find(|u| u.lexer_atn_words.is_some())
+            .find(|u| u.lexer_atn_bytes.is_some())
             .expect("lexer unit");
-        let atn = ATNDeserializer::new(None)
-            .deserialize(&mut lexer.lexer_atn_words.as_ref().expect("lexer words").iter());
+        let atn = CompactATNDeserializer::new()
+            .deserialize(lexer.lexer_atn_bytes.as_ref().expect("lexer bytes"))
+            .expect("compact lexer ATN deserializes");
         let scratch = bumpalo::Bump::new();
 
         let s0 = atn.rule_to_start_state[0];
@@ -1970,7 +1971,7 @@ mod tests {
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod accel_integration_tests {
-    use crate::atn::atn_deserializer::ATNDeserializer;
+    use crate::atn::atn_compact_deserializer::CompactATNDeserializer;
 
     /// End-to-end pin: real grammars produce tables whose accel section is
     /// actually populated, so the walker's `run_scan` path has per-state
@@ -1985,10 +1986,11 @@ mod accel_integration_tests {
                 dbt_antlr_codegen::atn_export::compile_atn_data(&path, &[]).expect("compile");
             let lexer = units
                 .iter()
-                .find(|u| u.lexer_atn_words.is_some())
+                .find(|u| u.lexer_atn_bytes.is_some())
                 .expect("lexer unit");
-            let atn = ATNDeserializer::new(None)
-                .deserialize(&mut lexer.lexer_atn_words.as_ref().expect("lexer words").iter());
+            let atn = CompactATNDeserializer::new()
+                .deserialize(lexer.lexer_atn_bytes.as_ref().expect("lexer bytes"))
+                .expect("compact lexer ATN deserializes");
             let build = super::StaticLexerDfaBuilder::new().build(&atn);
             let mut tagged = 0;
             for m in 0..build.modes.len() {

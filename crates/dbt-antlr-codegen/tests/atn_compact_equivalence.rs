@@ -1,8 +1,8 @@
 #![cfg(feature = "generator")]
 //! Differential ATN equivalence tests.
 //!
-//! Tier 1 (always runs) compares the packed-ATN deserializer against the
-//! proven `i32` serialized-ATN deserializer on the dbt-antlr-runtime golden
+//! Tier 1 (always runs) compares the compact binary ATN deserializer against
+//! the `i32` serialized-ATN deserializer on the dbt-antlr-runtime golden
 //! grammars, using the checked-in `.interp` files as oracles.
 //!
 //! Tier 2 (runs only with `ATN_SWEEP=1`) sweeps the codegen fixture corpus
@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 
 use dbt_antlr_codegen::atn_export::{GrammarAtnData, compile_atn_data};
 use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
 use dbt_antlr_runtime::atn::atn_dump::dump_atn;
-use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
 
 const COMBINED_GRAMMARS: [&str; 6] = [
     "CSV",
@@ -150,11 +150,11 @@ fn java_word_atn(words: &[i32]) -> ATN {
     ATNDeserializer::new(None).deserialize(&mut words.iter())
 }
 
-/// Deserializes packed ATN words with the candidate deserializer.
-fn packed_atn(words: &[u32], context: &str) -> ATN {
-    PackedATNDeserializer::new()
-        .deserialize(words)
-        .unwrap_or_else(|e| panic!("packed deserialization failed for {context}: {e}"))
+/// Deserializes compact binary ATN bytes with the candidate deserializer.
+fn compact_atn(bytes: &[u8], context: &str) -> ATN {
+    CompactATNDeserializer::new()
+        .deserialize(bytes)
+        .unwrap_or_else(|e| panic!("compact deserialization failed for {context}: {e}"))
 }
 
 /// Returns the direct subdirectories of a fixture directory. Fixture
@@ -204,8 +204,8 @@ fn assert_dumps_equal(context: &str, oracle: &str, candidate: &str) {
 
 /// Finds the parser unit and the lexer unit of a compiled grammar.
 fn split_units(units: &[GrammarAtnData]) -> (Option<&GrammarAtnData>, Option<&GrammarAtnData>) {
-    let parser = units.iter().find(|unit| unit.parser_packed_words.is_some());
-    let lexer = units.iter().find(|unit| unit.lexer_atn_words.is_some());
+    let parser = units.iter().find(|unit| unit.parser_atn_bytes.is_some());
+    let lexer = units.iter().find(|unit| unit.lexer_atn_bytes.is_some());
     (parser, lexer)
 }
 
@@ -221,8 +221,8 @@ fn check_grammar(grammar_path: &Path, parser_interp: &Path, lexer_interp: Option
     let parser = parser.unwrap_or_else(|| panic!("no parser unit for {name}"));
     let oracle_words = parse_interp_atn(parser_interp);
     let oracle = dump_atn(&java_word_atn(&oracle_words));
-    let candidate = dump_atn(&packed_atn(
-        parser.parser_packed_words.as_ref().unwrap(),
+    let candidate = dump_atn(&compact_atn(
+        parser.parser_atn_bytes.as_ref().unwrap(),
         &name,
     ));
     assert_dumps_equal(&name, &oracle, &candidate);
@@ -230,15 +230,11 @@ fn check_grammar(grammar_path: &Path, parser_interp: &Path, lexer_interp: Option
     if let Some(lexer_interp) = lexer_interp {
         let lexer = lexer.unwrap_or_else(|| panic!("no lexer unit for {name}"));
         let oracle_words = parse_interp_atn(lexer_interp);
-        let candidate_words = lexer.lexer_atn_words.as_ref().unwrap();
-        assert_eq!(
-            &oracle_words, candidate_words,
-            "lexer ATN words differ for {name}",
-        );
+        let candidate_bytes = lexer.lexer_atn_bytes.as_ref().unwrap();
         assert_dumps_equal(
             &name,
             &dump_atn(&java_word_atn(&oracle_words)),
-            &dump_atn(&java_word_atn(candidate_words)),
+            &dump_atn(&compact_atn(candidate_bytes, &name)),
         );
     }
 }
@@ -260,17 +256,13 @@ fn golden_xml_lexer_matches_java_oracle() {
         compile_atn_data(&grammars_dir().join("XMLLexer.g4"), &[]).expect("XMLLexer.g4 compiles");
     let (_, lexer) = split_units(&units);
     let lexer = lexer.expect("XMLLexer.g4 yields a lexer unit");
-    let candidate_words = lexer.lexer_atn_words.as_ref().unwrap();
+    let candidate_bytes = lexer.lexer_atn_bytes.as_ref().unwrap();
 
     let oracle_words = parse_interp_atn(&gen_dir().join("XMLLexer.interp"));
-    assert_eq!(
-        &oracle_words, candidate_words,
-        "lexer ATN words differ for XMLLexer",
-    );
     assert_dumps_equal(
         "XMLLexer",
         &dump_atn(&java_word_atn(&oracle_words)),
-        &dump_atn(&java_word_atn(candidate_words)),
+        &dump_atn(&compact_atn(candidate_bytes, "XMLLexer")),
     );
 }
 
@@ -361,15 +353,14 @@ fn check_fixture(dir: &Path, g4: &Path, interps: &[PathBuf]) {
         let oracle_words = parse_interp_atn(interp);
         let context = format!("{dir_name}/{interp_stem}");
         if lexer.is_some_and(|unit| unit.name == interp_stem) {
-            let candidate_words = lexer.unwrap().lexer_atn_words.as_ref().unwrap();
-            assert_eq!(
-                &oracle_words, candidate_words,
-                "lexer ATN words differ for {context}",
-            );
+            let candidate_bytes = lexer.unwrap().lexer_atn_bytes.as_ref().unwrap();
+            let oracle = dump_atn(&java_word_atn(&oracle_words));
+            let candidate = dump_atn(&compact_atn(candidate_bytes, &context));
+            assert_dumps_equal(&context, &oracle, &candidate);
         } else if parser.is_some_and(|unit| interp_stem == stem || unit.name == interp_stem) {
             let oracle = dump_atn(&java_word_atn(&oracle_words));
-            let candidate = dump_atn(&packed_atn(
-                parser.unwrap().parser_packed_words.as_ref().unwrap(),
+            let candidate = dump_atn(&compact_atn(
+                parser.unwrap().parser_atn_bytes.as_ref().unwrap(),
                 &context,
             ));
             assert_dumps_equal(&context, &oracle, &candidate);

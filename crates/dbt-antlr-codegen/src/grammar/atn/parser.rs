@@ -746,10 +746,9 @@ fn terminal_type(terminal: &Terminal, grammar: &SemanticGrammar) -> Option<i32> 
 /// Builds the runtime parser [`ATN`] of the finalized graph.
 ///
 /// The result is the single ATN representation of a compiled parser:
-/// [`super::packed::encode_packed_atn`] serializes it into the packed word
-/// stream that generated parsers embed, and the `--static-parser-dfa` pass
-/// reads it directly. Construction follows the packed deserializer, so both
-/// forms describe the same graph.
+/// [`super::compact::encode_compact_atn`] serializes this ATN into the compact
+/// byte stream that generated parsers embed. The `--static-parser-dfa` pass
+/// reads the ATN directly.
 fn build_atn(graph: &FinalizedAtnGraph) -> ATN {
     let mut atn = ATN::new(ATNType::Parser, graph.max_token_type);
     runtime_build::build_states(&mut atn, graph);

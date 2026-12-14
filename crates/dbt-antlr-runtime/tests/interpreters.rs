@@ -9,8 +9,7 @@
 
 mod common;
 
-use dbt_antlr_runtime::atn::atn_deserializer::ATNDeserializer;
-use dbt_antlr_runtime::atn::atn_packed_deserializer::PackedATNDeserializer;
+use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::error_listener::DiagnosticErrorListener;
 use dbt_antlr_runtime::lexer_interpreter::LexerInterpreter;
@@ -43,36 +42,26 @@ fn simplelr_vocabulary() -> Box<dyn Vocabulary> {
 }
 
 fn simplelr_lexer_atn() -> &'static dbt_antlr_runtime::atn::ATN {
-    let words: Vec<i32> = vec![
-        4, 0, 2, 14, 6, -1, 2, 0, 7, 0, 2, 1, 7, 1, 1, 0, 4, 0, 7, 8, 0, 11, 0, 12, 0, 8, 1, 1, 1,
-        1, 1, 1, 1, 1, 0, 0, 2, 1, 1, 3, 2, 1, 0, 1, 2, 0, 10, 10, 32, 32, 14, 0, 1, 1, 0, 0, 0, 0,
-        3, 1, 0, 0, 0, 1, 6, 1, 0, 0, 0, 3, 10, 1, 0, 0, 0, 5, 7, 2, 97, 122, 0, 6, 5, 1, 0, 0, 0,
-        7, 8, 1, 0, 0, 0, 8, 6, 1, 0, 0, 0, 8, 9, 1, 0, 0, 0, 9, 2, 1, 0, 0, 0, 10, 11, 7, 0, 0, 0,
-        11, 12, 1, 0, 0, 0, 12, 13, 6, 1, 0, 0, 13, 4, 1, 0, 0, 0, 2, 0, 8, 1, 6, 0, 0,
-    ];
-    ATNDeserializer::new(None)
-        .deserialize(&mut words.iter())
+    const BYTES: &[u8] = b"\
+        ATN\x01\0\x04\x0e\x02\x01\x02\x01\x01\x02\x14\0\x16\0\x02\x02\x04\
+        \x04f\x01\x02\x11\x01\x06\"\x02\x01\n\x07\"\x02\x01\x0e\x07!\x01\x02\
+        \x04\xc2\x01\x19\x04\x02\x01\x01\x08\x11K\x02\x01\x03\x11\x0c\x01\
+        \x01\r!\x02\x17\0\x01\x11\x01\x16\x02\0\x01\x01\x11\0\x10\0\x06";
+    CompactATNDeserializer::new()
+        .deserialize(BYTES)
+        .expect("compact SimpleLR lexer ATN deserializes")
         .into_static()
 }
 
 fn simplelr_parser_atn() -> &'static dbt_antlr_runtime::atn::ATN {
-    let words: Vec<u32> = vec![
-        1346458702, 3, 16909060, 29, 2, 17, 16, 0, 0, 1, 2, 29, 119, 148, 80, 228, 0, 228, 0, 228,
-        1, 229, 2, 231, 2, 233, 0, 228, 0, 2, 0, 8, 0, 1, 4294967295, 4294967295, 7, 0, 16, 1, 0,
-        4294967295, 4294967295, 2, 1, 12, 1, 1, 4294967295, 4294967295, 7, 1, 24, 2, 1, 4294967295,
-        4294967295, 1, 0, 8, 3, 1, 4294967295, 4294967295, 1, 0, 8, 4, 1, 4294967295, 4294967295,
-        1, 1, 72, 5, 1, 4294967295, 4294967295, 1, 1, 32, 6, 1, 4294967295, 4294967295, 1, 1, 8, 7,
-        1, 4294967295, 4294967295, 1, 1, 72, 8, 1, 4294967295, 4294967295, 1, 1, 32, 9, 1,
-        4294967295, 4294967295, 5, 1, 8, 10, 1, 12, 4294967295, 8, 1, 8, 11, 1, 4294967295,
-        4294967295, 10, 1, 10, 12, 2, 4294967295, 4294967295, 12, 1, 8, 14, 1, 4294967295, 15, 9,
-        1, 8, 15, 1, 4294967295, 4294967295, 1, 1, 0, 16, 0, 4294967295, 4294967295, 1, 4, 0, 0, 0,
-        1, 6, 0, 0, 0, 1, 5, 0, 0, 0, 259, 2, 1, 5, 0, 1, 1, 0, 0, 0, 6, 7, 1, 4294967295, 0, 5, 8,
-        1, 0, 0, 1, 13, 0, 0, 0, 10, 10, 2, 0, 0, 5, 12, 1, 0, 0, 1, 9, 0, 0, 0, 1, 15, 0, 0, 0, 1,
-        11, 0, 0, 0, 1, 14, 0, 0, 0, 1, 3, 0, 0, 0, 1, 13, 0, 0, 0, 13, 0, 2, 1, 3,
-    ];
-    PackedATNDeserializer::new()
-        .deserialize(&words)
-        .expect("packed SimpleLR parser ATN deserializes")
+    const BYTES: &[u8] = b"\
+        ATN\x01\x01\x04\x11\x02\0\x01\0\x04\x02\x01\x08\x072\x02\x01\x08\x07\
+        !\x01\x13\x01\x01\x01\x07!\x02\x16\x02\x01\x01\x15\x02\x01\x01\n\x01\
+        \x1a\x04\x01\x05\x04\x02\x05\x02\x01\x03\x08\x01\x06\xca\x02\x01\x03\
+        \x11\x0c\x02\x01\x15\t\x01\x03A\0\x1a";
+    CompactATNDeserializer::new()
+        .deserialize(BYTES)
+        .expect("compact SimpleLR parser ATN deserializes")
         .into_static()
 }
 
@@ -92,39 +81,28 @@ fn ambig_vocabulary() -> Box<dyn Vocabulary> {
 }
 
 fn ambig_lexer_atn() -> &'static dbt_antlr_runtime::atn::ATN {
-    let words: Vec<i32> = vec![
-        4, 0, 3, 21, 6, -1, 2, 0, 7, 0, 2, 1, 7, 1, 2, 2, 7, 2, 1, 0, 1, 0, 1, 1, 4, 1, 11, 8, 1,
-        11, 1, 12, 1, 12, 1, 2, 4, 2, 16, 8, 2, 11, 2, 12, 2, 17, 1, 2, 1, 2, 0, 0, 3, 1, 1, 3, 2,
-        5, 3, 1, 0, 2, 1, 0, 97, 122, 3, 0, 9, 10, 13, 13, 32, 32, 22, 0, 1, 1, 0, 0, 0, 0, 3, 1,
-        0, 0, 0, 0, 5, 1, 0, 0, 0, 1, 7, 1, 0, 0, 0, 3, 10, 1, 0, 0, 0, 5, 15, 1, 0, 0, 0, 7, 8, 5,
-        33, 0, 0, 8, 2, 1, 0, 0, 0, 9, 11, 7, 0, 0, 0, 10, 9, 1, 0, 0, 0, 11, 12, 1, 0, 0, 0, 12,
-        10, 1, 0, 0, 0, 12, 13, 1, 0, 0, 0, 13, 4, 1, 0, 0, 0, 14, 16, 7, 1, 0, 0, 15, 14, 1, 0, 0,
-        0, 16, 17, 1, 0, 0, 0, 17, 15, 1, 0, 0, 0, 17, 18, 1, 0, 0, 0, 18, 19, 1, 0, 0, 0, 19, 20,
-        6, 2, 0, 0, 20, 6, 1, 0, 0, 0, 3, 0, 12, 17, 1, 6, 0, 0,
-    ];
-    ATNDeserializer::new(None)
-        .deserialize(&mut words.iter())
+    const BYTES: &[u8] = b"\
+        ATN\x01\0\x06\x15\x03\x02\x03\x01\x01\x01\xc2\x01\x19\x03\x12\x01\
+        \x03\0\x13\0\x02\x02\x04\x04\x04\x06f\x01\x03\x11\x01\x06\x01\n\"\
+        \x02\x01\x0c\x07\"\x02\x01\x0e\x07\"\x02\x01\x14\x07!\x03\x15B\x01\
+        \x01\x0b!\x02\x07\x04\0\x04\x02\x01\x01\x08\x11K\x02\x01\x03\x11\x0c\
+        \x01\x01\x11!\x02\x07\x04\x01\x04\x02\x01\x01\x08\x11K\x02\x01\x03\
+        \x11\x0c\x01\x11\x01\x16\x04\0\x01\x01\x1b\0\x18\n\0\x06";
+    CompactATNDeserializer::new()
+        .deserialize(BYTES)
+        .expect("compact Ambig lexer ATN deserializes")
         .into_static()
 }
 
 fn ambig_parser_atn() -> &'static dbt_antlr_runtime::atn::ATN {
-    let words: Vec<u32> = vec![
-        1346458702, 3, 16909060, 29, 3, 16, 16, 0, 0, 2, 2, 29, 112, 141, 80, 221, 0, 221, 0, 221,
-        2, 223, 2, 225, 2, 227, 0, 221, 0, 2, 0, 8, 0, 1, 4294967295, 4294967295, 7, 0, 16, 1, 0,
-        4294967295, 4294967295, 2, 1, 8, 1, 1, 4294967295, 4294967295, 7, 1, 24, 2, 1, 4294967295,
-        4294967295, 1, 0, 8, 3, 1, 4294967295, 4294967295, 1, 0, 32, 4, 1, 4294967295, 4294967295,
-        3, 0, 8, 5, 2, 7, 4294967295, 8, 0, 8, 7, 1, 4294967295, 4294967295, 1, 0, 32, 8, 1,
-        4294967295, 4294967295, 1, 0, 8, 9, 1, 4294967295, 4294967295, 1, 1, 32, 10, 1, 4294967295,
-        4294967295, 1, 1, 32, 11, 1, 4294967295, 4294967295, 1, 1, 32, 12, 1, 4294967295,
-        4294967295, 3, 1, 8, 13, 2, 14, 4294967295, 8, 1, 8, 15, 1, 4294967295, 4294967295, 1, 1,
-        0, 16, 0, 4294967295, 4294967295, 1, 4, 0, 0, 0, 1, 13, 0, 0, 0, 1, 6, 0, 0, 0, 3, 2, 1, 6,
-        0, 5, 7, 1, 0, 0, 1, 5, 0, 0, 0, 1, 7, 0, 0, 0, 1, 8, 0, 0, 0, 5, 9, 4294967295, 0, 0, 1,
-        1, 0, 0, 0, 5, 11, 2, 0, 0, 5, 14, 1, 0, 0, 5, 14, 2, 0, 0, 1, 10, 0, 0, 0, 1, 12, 0, 0, 0,
-        1, 3, 0, 0, 0, 6, 13, 0, 2, 1, 3,
-    ];
-    PackedATNDeserializer::new()
-        .deserialize(&words)
-        .expect("packed Ambig parser ATN deserializes")
+    const BYTES: &[u8] = b"\
+        ATN\x01\x01\x06\x10\x02\0\x02\0\x04\x02\x01\x08\x07\"\x02\x01\x16\
+        \x07!\x01\x03\x01\x04\x01\x05\x04\x02C\x02\x02\x01\x01\x11\x08\x11\
+        \x01\x15\x01\x01\x01\x0f!\x02\x15\x04\x01\x05\x06\x02\x01\x05\x04\
+        \x04C\x02\x02\x01\x05\x01\x01\x08\x01\x15A\0\x0c\x0e";
+    CompactATNDeserializer::new()
+        .deserialize(BYTES)
+        .expect("compact Ambig parser ATN deserializes")
         .into_static()
 }
 
