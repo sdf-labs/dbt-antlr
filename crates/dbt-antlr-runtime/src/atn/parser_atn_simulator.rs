@@ -258,6 +258,26 @@ impl<'sim> ParserATNSimulator<'sim> {
         predicted
     }
 
+    #[inline(never)]
+    fn warm_start(
+        &self,
+        decision: i32,
+        precedence: i32,
+    ) -> Option<(
+        &'sim DFA<'sim, ATNConfigSet<'sim>>,
+        &'sim DFAState<'sim, ATNConfigSet<'sim>>,
+    )> {
+        let dfa = self
+            .decision_to_dfa(decision as usize)
+            .expect("decision is valid");
+        let start = if dfa.is_precedence_dfa() {
+            dfa.get_precedence_start_state(precedence)
+        } else {
+            dfa.s0()
+        }?;
+        Some((dfa, start))
+    }
+
     /// Predicts with the DFA of `decision`, if the DFA has a path for the
     /// input.
     ///
@@ -286,18 +306,12 @@ impl<'sim> ParserATNSimulator<'sim> {
             Conflict(&'sim DFAState<'sim, ATNConfigSet<'sim>>),
         }
 
-        let dfa = self
-            .decision_to_dfa(decision as usize)
-            .expect("decision is valid");
-        let mut previous = if dfa.is_precedence_dfa() {
-            dfa.get_precedence_start_state(parser.get_precedence())
-        } else {
-            dfa.s0()
-        }?;
+        let (dfa, mut previous) = self.warm_start(decision, parser.get_precedence())?;
         let sll = self.prediction_mode.get() == PredictionMode::SLL;
         let input = parser.get_input_stream_mut();
         let start_index = input.index();
         let mark = input.mark();
+        let mut cursor = start_index;
         let mut token = input.la(1);
         let stop = loop {
             let Some(next) = dfa.get_edge(previous, (token + 1) as usize) else {
@@ -317,8 +331,7 @@ impl<'sim> ParserATNSimulator<'sim> {
             }
             previous = next;
             if token != EOF {
-                input.consume();
-                token = input.la(1);
+                (cursor, token) = input.next_lookahead(cursor);
             }
         };
         let predicted = match stop {
@@ -336,11 +349,10 @@ impl<'sim> ParserATNSimulator<'sim> {
                 parser.as_dyn_parser_mut(),
                 conflict,
                 start_index,
+                cursor,
             )),
         };
-        let input = parser.get_input_stream_mut();
-        input.seek(start_index);
-        input.release(mark);
+        parser.get_input_stream_mut().release(mark);
         predicted
     }
 
@@ -354,6 +366,7 @@ impl<'sim> ParserATNSimulator<'sim> {
         parser: &mut (dyn Parser<'input, 'arena, TF> + '_),
         conflict: &'sim DFAState<'sim, ATNConfigSet<'sim>>,
         start_index: isize,
+        conflict_index: isize,
     ) -> Result<i32, ANTLRError>
     where
         'input: 'arena,
@@ -366,19 +379,24 @@ impl<'sim> ParserATNSimulator<'sim> {
             .fetch_add(1, Ordering::Relaxed);
 
         self.start_index.set(start_index);
-        let scratch = self.base.scratch.acquire();
-        let mut merge_cache = MergeCache::new(&scratch);
-        let mut local = Local {
-            outer_context: parser.get_current_context().map(|ctx| ctx as _),
-            dfa_ref: self
-                .decision_to_dfa(decision as usize)
-                .expect("decision is valid"),
-            merge_cache: &mut merge_cache,
-            precedence: parser.get_precedence(),
-            state,
-            parser,
+        parser.get_input_stream_mut().seek(conflict_index);
+        let result = {
+            let scratch = self.base.scratch.acquire();
+            let mut merge_cache = MergeCache::new(&scratch);
+            let mut local = Local {
+                outer_context: parser.get_current_context().map(|ctx| ctx as _),
+                dfa_ref: self
+                    .decision_to_dfa(decision as usize)
+                    .expect("decision is valid"),
+                merge_cache: &mut merge_cache,
+                precedence: parser.get_precedence(),
+                state,
+                parser,
+            };
+            self.exec_atn_at_conflict(&mut local, conflict)
         };
-        self.exec_atn_at_conflict(&mut local, conflict)
+        parser.get_input_stream_mut().seek(start_index);
+        result
     }
 
     /// Predicts with the ATN simulation, and adds the new states to the DFA.

@@ -421,6 +421,49 @@ impl PrecedenceStack {
     }
 }
 
+fn guard_defers<'arena>(
+    mut context: Option<&'arena dyn RuleContext<'arena>>,
+    neutral_call_sites: &[(*const (), &'static [i32])],
+    table: &crate::dfa::static_parser_dfa::StaticParserTable,
+    group: u32,
+) -> bool {
+    while let Some(node) = context {
+        let invoking_state = node.get_invoking_state();
+        if invoking_state < 0 {
+            return false;
+        }
+        let parent = node.get_parent_ctx();
+        let parent_ptr = parent.map_or(std::ptr::null(), |parent| {
+            (parent as *const dyn RuleContext<'arena>) as *const ()
+        });
+        if let Some((_, call_sites)) = neutral_call_sites
+            .iter()
+            .find(|&&(ptr, sites)| ptr == parent_ptr && sites.first() == Some(&invoking_state))
+        {
+            if call_sites
+                .iter()
+                .any(|&site| table.guard_step(group, site) == Some(true))
+            {
+                return true;
+            }
+            if call_sites
+                .iter()
+                .all(|&site| table.guard_step(group, site) == Some(false))
+            {
+                return false;
+            }
+            context = parent;
+            continue;
+        }
+        match table.guard_step(group, invoking_state) {
+            Some(true) => return true,
+            Some(false) => return false,
+            None => context = parent,
+        }
+    }
+    false
+}
+
 /// Abstract base parser implementation
 ///
 /// Only meant to be instantiated by generated parsers
@@ -1131,41 +1174,13 @@ where
         table: &crate::dfa::static_parser_dfa::StaticParserTable,
         group: u32,
     ) -> bool {
-        let mut context = self.ctx();
-        while let Some(node) = context {
-            let invoking_state = node.get_invoking_state();
-            if invoking_state < 0 {
-                return false;
-            }
-            let parent = node.get_parent();
-            let parent_ptr = parent.map_or(std::ptr::null(), |p| p as *const _ as *const ());
-            if let Some((_, call_sites)) = self
-                .neutral_call_sites
-                .iter()
-                .find(|&&(ptr, sites)| ptr == parent_ptr && sites.first() == Some(&invoking_state))
-            {
-                if call_sites
-                    .iter()
-                    .any(|&site| table.guard_step(group, site) == Some(true))
-                {
-                    return true;
-                }
-                if call_sites
-                    .iter()
-                    .all(|&site| table.guard_step(group, site) == Some(false))
-                {
-                    return false;
-                }
-                context = parent;
-                continue;
-            }
-            match table.guard_step(group, invoking_state) {
-                Some(true) => return true,
-                Some(false) => return false,
-                None => context = parent,
-            }
-        }
-        false
+        guard_defers(
+            self.ctx()
+                .map(|node| node as &'arena dyn RuleContext<'arena>),
+            &self.neutral_call_sites,
+            table,
+            group,
+        )
     }
     /// Whether a shared-descent group can start a neutral parse here.
     /// A group cannot start while the re-descent of another group is pending.

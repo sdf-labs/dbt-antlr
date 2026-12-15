@@ -127,7 +127,7 @@ impl<'ephemeral> ConfigSet<'ephemeral> for ATNConfigSet<'ephemeral> {
         atn.max_token_type as usize + 2
     }
 
-    #[inline]
+    #[inline(never)]
     fn error_state() -> &'ephemeral DFAState<'ephemeral, Self> {
         unsafe {
             std::mem::transmute::<
@@ -238,7 +238,7 @@ impl<'ephemeral> ConfigSet<'ephemeral> for LexerATNConfigSet<'ephemeral> {
         LEXER_DFA_EDGE_SET_SIZE
     }
 
-    #[inline]
+    #[inline(never)]
     fn error_state() -> &'ephemeral DFAState<'ephemeral, Self> {
         unsafe {
             std::mem::transmute::<

@@ -85,6 +85,16 @@ macro_rules! dfa_sum_method {
 impl<'sim, CS: ConfigSet<'sim>> BaseATNSimulator<'sim, CS> {
     #[inline]
     fn caches(&self) -> &SimulatorCaches<'sim, CS> {
+        if let Some(caches) = self.caches.get() {
+            caches
+        } else {
+            self.init_caches()
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn init_caches(&self) -> &SimulatorCaches<'sim, CS> {
         self.caches.get_or_init(|| self.manager.acquire_caches())
     }
 
