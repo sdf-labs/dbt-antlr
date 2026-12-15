@@ -661,31 +661,23 @@ where
     }
 }
 
-/// This implementation of `ANTLRErrorStrategy` responds to syntax errors
-/// by immediately canceling the parse operation with a
-/// `ParseCancellationException`. The implementation ensures that the
-/// [`ParserRuleContext.exception`] field is set for all parse tree nodes
-/// that were not completed prior to encountering the error.
+/// The bail error strategy cancels the parse at the first syntax error.
 ///
-/// <p> This error strategy is useful in the following scenarios.</p>
+/// `BailErrorStrategy` returns an `ANTLRError::FallThrough` error that wraps a
+/// [`ParseCancelledError`]. Use it in these cases:
 ///
-///  - Two-stage parsing: This error strategy allows the first stage of
-///    two-stage parsing to immediately terminate if an error is encountered,
-///    and immediately fall back to the second stage. This avoids wasted work
-///    on a recovery from errors in the first stage.
-///  - Silent validation: When syntax errors are not being reported or logged,
-///    and the parse result is simply ignored if errors occur, the
-///    `BailErrorStrategy` avoids wasting work on recovering from errors when
-///    the result will be ignored either way.
+/// - Two-stage parsing: The first stage stops at the first syntax error. The
+///   second stage then parses the input again.
+/// - Silent validation: If the caller discards a failed parse, bailing avoids
+///   the work of error recovery.
 ///
 /// # Usage
-/// ```ignore
-/// use dbt_antlr_runtime::error_strategy::BailErrorStrategy;
-/// myparser.err_handler = BailErrorStrategy::new();
-/// ```
 ///
-/// [`ParserRuleContext.exception`]: todo
-/// */
+/// Install it on a parser with `set_error_strategy` or `with_strategy`:
+///
+/// ```ignore
+/// parser.set_error_strategy(Box::new(BailErrorStrategy::new()));
+/// ```
 #[derive(Default, Debug)]
 pub struct BailErrorStrategy<'input, 'arena, TF>(DefaultErrorStrategy<'input, 'arena, TF>)
 where
@@ -698,6 +690,7 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
 {
     /// Creates new instance of `BailErrorStrategy`
+    #[inline]
     pub fn new() -> Self {
         Self(DefaultErrorStrategy::new())
     }
@@ -780,6 +773,7 @@ where
     #[inline(always)]
     fn report_match(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {}
 
+    #[inline]
     fn take_bail(&mut self) -> Option<BailErrorStrategy<'input, 'arena, TF>> {
         Some(std::mem::replace(self, Self::new()))
     }
@@ -796,8 +790,7 @@ where
 }
 
 /// Internal error-strategy wrapper that stores `DefaultErrorStrategy` and
-/// `BailErrorStrategy` inline and type-erases custom boxed strategies
-/// covariantly over `'input`.
+/// `BailErrorStrategy` inline and type-erases custom boxed strategies.
 ///
 /// NOTE: this is an *internal* type, declared public only because generated
 /// parsers hold it as a field.
@@ -808,8 +801,8 @@ where
 {
     repr: ErrorStrategyRepr<'input, 'arena, TF>,
 
-    // Invariant over 'arena, covariant over 'input, TF
-    _marker: PhantomData<(&'input (), *mut &'arena (), TF)>,
+    // Invariant over 'input, 'arena, and TF.
+    _marker: PhantomData<*mut (&'input (), &'arena (), TF)>,
 }
 
 impl<'input, 'arena, TF> fmt::Debug for ErrorStrategyDelegate<'input, 'arena, TF>
@@ -855,6 +848,7 @@ where
     ///
     /// This is an internal type that is only meant to be constructed by
     /// generated code, NOT for public consumption.
+    #[inline]
     pub unsafe fn new(mut s: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
         if let Some(bail) = s.take_bail() {
             return Self {
@@ -876,8 +870,11 @@ where
         data: *mut (),
         vtable: *const (),
     ) -> &'a mut (dyn ErrorStrategy<'input, 'arena, TF> + 'arena) {
-        // SAFETY: the [ErrorStrategy] trait is covariant over 'input and
-        // 'arena, and the caller holds `&mut self` for the lifetime of the call.
+        // SAFETY: `data` and `vtable` come from `Box::into_raw` on a
+        // `Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>`.
+        // `ErrorStrategyDelegate` is invariant over `'input`, `'arena`, and
+        // `TF`, so the stored object has these parameters. The caller holds
+        // `&mut self`, so no other reference to the object is active.
         std::mem::transmute((data, vtable))
     }
 

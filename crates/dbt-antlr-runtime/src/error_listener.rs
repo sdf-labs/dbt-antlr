@@ -259,61 +259,6 @@ type ParserErrorListener<'input, 'arena, TF> = dyn ErrorListener<
         <TF as TokenFactory<'input, 'arena>>::Tok,
     > + 'input;
 
-/// A replacement for `Box<ParserErrorListener>` with covariant parameters.
-///
-/// `Box<dyn Trait>` is invariant over the type parameters of the trait. This
-/// type is covariant over `'input` and `TF`, so a parser that holds it stays
-/// covariant too.
-struct ErrorListenerDelegate<'input, 'arena, TF>
-where
-    'input: 'arena,
-    TF: TokenFactory<'input, 'arena> + 'arena,
-{
-    data: *mut (),
-    vtable: *const (),
-
-    // Invariant over 'arena, covariant over 'input, TF
-    _marker: PhantomData<(&'input (), *mut &'arena (), TF)>,
-}
-
-impl<'input, 'arena, TF> ErrorListenerDelegate<'input, 'arena, TF>
-where
-    'input: 'arena,
-    TF: TokenFactory<'input, 'arena> + 'arena,
-{
-    fn new(inner: Box<ParserErrorListener<'input, 'arena, TF>>) -> Self {
-        let raw = Box::into_raw(inner);
-        // SAFETY: *mut dyn Trait is a fat pointer (data_ptr, vtable_ptr).
-        let (data, vtable): (*mut (), *const ()) = unsafe { std::mem::transmute(raw) };
-        Self {
-            data,
-            vtable,
-            _marker: PhantomData,
-        }
-    }
-
-    #[inline(always)]
-    fn as_dyn(&self) -> &ParserErrorListener<'input, 'arena, TF> {
-        // SAFETY: `data` and `vtable` come from a `Box<ParserErrorListener>`.
-        // The [ErrorListener] trait is covariant over 'input.
-        unsafe { std::mem::transmute((self.data as *const (), self.vtable)) }
-    }
-}
-
-impl<'input, 'arena, TF> Drop for ErrorListenerDelegate<'input, 'arena, TF>
-where
-    'input: 'arena,
-    TF: TokenFactory<'input, 'arena> + 'arena,
-{
-    fn drop(&mut self) {
-        unsafe {
-            let ptr: *mut ParserErrorListener<'input, 'arena, TF> =
-                std::mem::transmute((self.data, self.vtable));
-            drop(Box::from_raw(ptr));
-        }
-    }
-}
-
 /// The error listeners of a parser.
 ///
 /// The listeners get the parser as a `dyn Parser`. Thus all parsers share one
@@ -324,8 +269,8 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
 {
     has_default_console_listener: bool,
-    primary: Option<ErrorListenerDelegate<'input, 'arena, TF>>,
-    others: Vec<ErrorListenerDelegate<'input, 'arena, TF>>,
+    primary: Option<Box<ParserErrorListener<'input, 'arena, TF>>>,
+    others: Vec<Box<ParserErrorListener<'input, 'arena, TF>>>,
 }
 
 impl<'input, 'arena, TF> ErrorListenerSet<'input, 'arena, TF>
@@ -343,11 +288,10 @@ where
     }
 
     pub(crate) fn add(&mut self, listener: Box<ParserErrorListener<'input, 'arena, TF>>) {
-        let delegate = ErrorListenerDelegate::new(listener);
         if self.primary.is_none() {
-            self.primary = Some(delegate);
+            self.primary = Some(listener);
         } else {
-            self.others.push(delegate);
+            self.others.push(listener);
         }
     }
 
@@ -367,8 +311,8 @@ where
     fn listeners(&self) -> impl Iterator<Item = &ParserErrorListener<'input, 'arena, TF>> {
         self.primary
             .iter()
-            .chain(self.others.iter())
-            .map(ErrorListenerDelegate::as_dyn)
+            .map(|listener| &**listener)
+            .chain(self.others.iter().map(|listener| &**listener))
     }
 
     /// Sends a syntax error to all listeners.

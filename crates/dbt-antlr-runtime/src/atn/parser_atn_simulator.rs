@@ -417,7 +417,7 @@ impl<'sim> ParserATNSimulator<'sim> {
 
         let m = local.input().mark();
 
-        let result = {
+        let result = (|| -> Result<i32, ANTLRError> {
             let s0 = {
                 let dfa = local.dfa_ref;
 
@@ -459,14 +459,14 @@ impl<'sim> ParserATNSimulator<'sim> {
                 }
             };
 
-            self.exec_atn(&mut local, s0)?
-        };
+            self.exec_atn(&mut local, s0)
+        })();
 
         local.input().seek(self.start_index.get());
         local.input().release(m);
         //        println!("result = {}", result);
 
-        Ok(result)
+        result
     }
 
     /// Prediction for a static table state where the construction found an SLL

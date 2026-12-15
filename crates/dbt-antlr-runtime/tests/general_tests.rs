@@ -392,9 +392,78 @@ fn test_error_listeners_ordering_and_dispatch() {
 
 #[test]
 fn test_error_strategy_delegate_default_and_custom() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
     use dbt_antlr_runtime::error_strategy::{
         BailErrorStrategy, ErrorStrategy, ErrorStrategyDelegate,
     };
+
+    struct TrackingBailStrategy<'input, 'arena, TF>
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        inner: BailErrorStrategy<'input, 'arena, TF>,
+        report_matches: Rc<Cell<usize>>,
+        recovery_checks: Rc<Cell<usize>>,
+    }
+
+    impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF>
+        for TrackingBailStrategy<'input, 'arena, TF>
+    where
+        'input: 'arena,
+        TF: TokenFactory<'input, 'arena> + 'arena,
+    {
+        fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+            self.inner.reset(recognizer);
+        }
+
+        fn recover_inline(
+            &mut self,
+            recognizer: &mut dyn Parser<'input, 'arena, TF>,
+            state: i32,
+        ) -> Result<&'arena TF::Tok, ANTLRError> {
+            self.inner.recover_inline(recognizer, state)
+        }
+
+        fn recover(
+            &mut self,
+            recognizer: &mut dyn Parser<'input, 'arena, TF>,
+            e: &ANTLRError,
+        ) -> Result<(), ANTLRError> {
+            self.inner.recover(recognizer, e)
+        }
+
+        fn sync(
+            &mut self,
+            recognizer: &mut dyn Parser<'input, 'arena, TF>,
+            state: i32,
+        ) -> Result<bool, ANTLRError> {
+            self.inner.sync(recognizer, state)
+        }
+
+        fn in_error_recovery_mode(
+            &mut self,
+            recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        ) -> bool {
+            self.recovery_checks.set(self.recovery_checks.get() + 1);
+            self.inner.in_error_recovery_mode(recognizer)
+        }
+
+        fn report_error(
+            &mut self,
+            recognizer: &mut dyn Parser<'input, 'arena, TF>,
+            e: &ANTLRError,
+        ) {
+            self.inner.report_error(recognizer, e);
+        }
+
+        fn report_match(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+            self.report_matches.set(self.report_matches.get() + 1);
+            self.inner.report_match(recognizer);
+        }
+    }
 
     Arena::with(|arena| {
         // Inline default delegate: parses valid input and recovers from syntax error.
@@ -408,7 +477,14 @@ fn test_error_strategy_delegate_default_and_custom() {
         default_delegate.report_match(&mut *parser);
         assert!(!default_delegate.in_error_recovery_mode(&mut *parser));
 
-        // Custom boxed delegate (BailErrorStrategy) bails immediately on syntax error.
+        // Inline bail delegate reports its kind.
+        let mut bail_delegate =
+            unsafe { ErrorStrategyDelegate::new(Box::new(BailErrorStrategy::new())) };
+        assert!(format!("{bail_delegate:?}").contains("bail"));
+        assert!(!bail_delegate.in_error_recovery_mode(&mut *parser));
+        bail_delegate.report_match(&mut *parser);
+
+        // A boxed BailErrorStrategy bails immediately on syntax error.
         let bad_input = InputStream::new("((+))");
         let mut bad_lexer = LabelsLexer::<_>::new(arena, bad_input);
         bad_lexer.remove_error_listeners();
@@ -417,6 +493,42 @@ fn test_error_strategy_delegate_default_and_custom() {
             LabelsParser::with_strategy(arena, bad_tokens, Box::new(BailErrorStrategy::new()));
         bad_parser.remove_error_listeners();
         assert!(bad_parser.s().is_err());
+
+        // A custom strategy is type-erased and keeps its own behavior.
+        let report_matches = Rc::new(Cell::new(0));
+        let recovery_checks = Rc::new(Cell::new(0));
+        let custom_strategy = TrackingBailStrategy {
+            inner: BailErrorStrategy::new(),
+            report_matches: Rc::clone(&report_matches),
+            recovery_checks: Rc::clone(&recovery_checks),
+        };
+        let mut custom_delegate = unsafe { ErrorStrategyDelegate::new(Box::new(custom_strategy)) };
+        assert!(format!("{custom_delegate:?}").contains("data"));
+        assert!(!custom_delegate.in_error_recovery_mode(&mut *parser));
+        custom_delegate.report_match(&mut *parser);
+        assert_eq!(report_matches.get(), 1);
+        assert_eq!(recovery_checks.get(), 1);
+
+        // The custom delegate matches valid tokens before it fails on syntax error.
+        let custom_report_matches = Rc::new(Cell::new(0));
+        let custom_recovery_checks = Rc::new(Cell::new(0));
+        let custom_input = InputStream::new("a + )");
+        let mut custom_lexer = LabelsLexer::<_>::new(arena, custom_input);
+        custom_lexer.remove_error_listeners();
+        let custom_tokens = CommonTokenStream::new(custom_lexer);
+        let mut custom_parser = LabelsParser::with_strategy(
+            arena,
+            custom_tokens,
+            Box::new(TrackingBailStrategy {
+                inner: BailErrorStrategy::new(),
+                report_matches: Rc::clone(&custom_report_matches),
+                recovery_checks: Rc::clone(&custom_recovery_checks),
+            }),
+        );
+        custom_parser.remove_error_listeners();
+        assert!(custom_parser.s().is_err());
+        assert!(custom_report_matches.get() > 0);
+        assert!(custom_recovery_checks.get() > 0);
     });
 }
 
