@@ -39,7 +39,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> CSVParser<'input, 'arena, Input, TF>
@@ -48,28 +47,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				CSVParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                CSVParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                CSVParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -193,7 +191,7 @@ where
 		{
 		recog._hdr(8)?;
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 110) != 0)) && recog.err_handler.sync(&mut recog.base, 10)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 110) != 0)) && recog.base.sync(10)? {
 			_la = recog.base.input.la(1);
 		}
 		loop {
@@ -299,32 +297,32 @@ where
 		{
 		recog._field(16)?;
 		_la = recog.base.input.la(1);
-		while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 21)? {
+		while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.base.sync(21)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==CSV_T__0 {
 			{
 			{
-			recog.base.match_token(CSV_T__0, 17, &mut recog.err_handler)?;
+			recog.base.match_token(CSV_T__0, 17)?;
 			recog._field(18)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 23)? {
+			while !(_la==CSV_T__0) && !(_la==CSV_T__1 || _la==CSV_T__2) && recog.base.sync(23)? {
 				_la = recog.base.input.la(1);
 			}
 		}
 		_la = recog.base.input.la(1);
-		while !(_la==CSV_T__1) && !(_la==CSV_T__2) && recog.err_handler.sync(&mut recog.base, 25)? {
+		while !(_la==CSV_T__1) && !(_la==CSV_T__2) && recog.base.sync(25)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==CSV_T__1 {
 			{
-			recog.base.match_token(CSV_T__1, 24, &mut recog.err_handler)?;
+			recog.base.match_token(CSV_T__1, 24)?;
 			}
 		}
 
-		recog.base.match_token(CSV_T__2, 27, &mut recog.err_handler)?;
+		recog.base.match_token(CSV_T__2, 27)?;
 		}
 		})
 	}
@@ -382,12 +380,12 @@ where
 		    CSV_TEXT  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(CSV_TEXT, 29, &mut recog.err_handler)?;
+		        recog.base.match_token(CSV_TEXT, 29)?;
 		        }}
 		    CSV_STRING  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(CSV_STRING, 30, &mut recog.err_handler)?;
+		        recog.base.match_token(CSV_STRING, 30)?;
 		        }}
 		    CSV_T__0 |CSV_T__1 |CSV_T__2  => {
 		        /*------- Outer Most Alt 3 -------*/

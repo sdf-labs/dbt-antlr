@@ -49,7 +49,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> LoopSiblingParser<'input, 'arena, Input, TF>
@@ -58,28 +57,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				LoopSiblingParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                LoopSiblingParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                LoopSiblingParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -287,14 +285,14 @@ where
 	fn _start(&mut self, _invoking_state: i32) -> Result<&'arena StartContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| StartContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena StartContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match recog.base.adaptive_predict_sync(0, 39, &mut recog.err_handler)? {
+		match recog.base.adaptive_predict_sync(0, 39)? {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog.expr_rec(0, 12)?;
 				recog.expr_rec(0, 13)?;
-				recog.base.match_token(LoopSibling_T__0, 14, &mut recog.err_handler)?;
-				recog.base.match_token(LoopSibling_EOF, 15, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__0, 14)?;
+				recog.base.match_token(LoopSibling_EOF, 15)?;
 				}
 			}
 		,
@@ -302,46 +300,46 @@ where
 				/*------- Outer Most Alt 2 -------*/
 				{
 				recog.expr_rec(0, 17)?;
-				recog.base.match_token(LoopSibling_T__1, 18, &mut recog.err_handler)?;
-				recog.base.match_token(LoopSibling_T__1, 19, &mut recog.err_handler)?;
-				recog.base.match_token(LoopSibling_T__0, 20, &mut recog.err_handler)?;
-				recog.base.match_token(LoopSibling_EOF, 21, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__1, 18)?;
+				recog.base.match_token(LoopSibling_T__1, 19)?;
+				recog.base.match_token(LoopSibling_T__0, 20)?;
+				recog.base.match_token(LoopSibling_EOF, 21)?;
 				}
 			}
 		,
 			3 =>{
 				/*------- Outer Most Alt 3 -------*/
 				{
-				recog.base.match_token(LoopSibling_T__2, 23, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__2, 23)?;
 				recog.term_rec(0, 24)?;
-				recog.base.match_token(LoopSibling_EOF, 25, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_EOF, 25)?;
 				}
 			}
 		,
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.match_token(LoopSibling_T__3, 27, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__3, 27)?;
 				recog.cond_rec(0, 28)?;
-				recog.base.match_token(LoopSibling_EOF, 29, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_EOF, 29)?;
 				}
 			}
 		,
 			5 =>{
 				/*------- Outer Most Alt 5 -------*/
 				{
-				recog.base.match_token(LoopSibling_T__4, 31, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__4, 31)?;
 				recog.tail_rec(0, 32)?;
-				recog.base.match_token(LoopSibling_EOF, 33, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_EOF, 33)?;
 				}
 			}
 		,
 			6 =>{
 				/*------- Outer Most Alt 6 -------*/
 				{
-				recog.base.match_token(LoopSibling_T__5, 35, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__5, 35)?;
 				recog.prec_rec(0, 36)?;
-				recog.base.match_token(LoopSibling_EOF, 37, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_EOF, 37)?;
 				}
 			}
 
@@ -407,15 +405,15 @@ where
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
-		        recog.base.match_token(LoopSibling_T__1, 42, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_T__1, 42)?;
 		        recog.expr_rec(2, 43)?;
 		        }}
 		    LoopSibling_ID  => {
 		        {
-		        recog.base.match_token(LoopSibling_ID, 44, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_ID, 44)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(45, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(45)?;
 				continue
 			}
 		}
@@ -428,7 +426,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(2, 52, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(2, 52)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -438,7 +436,7 @@ where
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 47, Some("recog.precpred(None, 4)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__1, 48, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__1, 48)?;
 						recog.expr_rec(5, 49)?;
 						}
 					}
@@ -452,7 +450,7 @@ where
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 50, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__6, 51, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__6, 51)?;
 						}
 					}
 
@@ -523,21 +521,21 @@ where
 		match recog.base.input.la(1) {
 		    LoopSibling_T__7  => {
 		        {
-		        recog.base.match_token(LoopSibling_T__7, 58, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_T__7, 58)?;
 		        recog.term_rec(0, 59)?;
 		        recog.term_rec(3, 60)?;
 		        }}
 		    LoopSibling_T__1  => {
 		        {
-		        recog.base.match_token(LoopSibling_T__1, 62, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_T__1, 62)?;
 		        recog.term_rec(2, 63)?;
 		        }}
 		    LoopSibling_ID  => {
 		        {
-		        recog.base.match_token(LoopSibling_ID, 64, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_ID, 64)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(65, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(65)?;
 				continue
 			}
 		}
@@ -558,7 +556,7 @@ where
 				if !({recog.precpred(None, 4)}) {
 					Err(ANTLRError::failed_predicate(&mut recog.base, 67, Some("recog.precpred(None, 4)".to_owned()), None))?;
 				}
-				recog.base.match_token(LoopSibling_T__1, 68, &mut recog.err_handler)?;
+				recog.base.match_token(LoopSibling_T__1, 68)?;
 				recog.term_rec(5, 69)?;
 				}
 				} 
@@ -626,15 +624,15 @@ where
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
-		        recog.base.match_token(LoopSibling_T__1, 76, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_T__1, 76)?;
 		        recog.cond_rec(2, 77)?;
 		        }}
 		    LoopSibling_ID  => {
 		        {
-		        recog.base.match_token(LoopSibling_ID, 78, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_ID, 78)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(79, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(79)?;
 				continue
 			}
 		}
@@ -647,7 +645,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(7, 90, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(7, 90)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -657,7 +655,7 @@ where
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 81, Some("recog.precpred(None, 4)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__1, 82, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__1, 82)?;
 						recog.cond_rec(5, 83)?;
 						}
 					}
@@ -671,10 +669,10 @@ where
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 84, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__8, 85, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__8, 85)?;
 						recog.cond_rec(0, 86)?;
-						recog.base.match_token(LoopSibling_T__1, 87, &mut recog.err_handler)?;
-						recog.base.match_token(LoopSibling_ID, 88, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__1, 87)?;
+						recog.base.match_token(LoopSibling_ID, 88)?;
 						}
 					}
 
@@ -751,15 +749,15 @@ where
 		match recog.base.input.la(1) {
 		    LoopSibling_T__1  => {
 		        {
-		        recog.base.match_token(LoopSibling_T__1, 96, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_T__1, 96)?;
 		        recog.tail_rec(2, 97)?;
 		        }}
 		    LoopSibling_ID  => {
 		        {
-		        recog.base.match_token(LoopSibling_ID, 98, &mut recog.err_handler)?;
+		        recog.base.match_token(LoopSibling_ID, 98)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(99, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(99)?;
 				continue
 			}
 		}
@@ -772,7 +770,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(11, 114, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(11, 114)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -782,7 +780,7 @@ where
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 101, Some("recog.precpred(None, 4)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__1, 102, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__1, 102)?;
 						recog.tail_rec(5, 103)?;
 						}
 					}
@@ -796,16 +794,16 @@ where
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 104, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__8, 105, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__8, 105)?;
 						recog.tail_rec(0, 106)?;
 						match recog.get_interpreter().adaptive_predict(10, 112, &mut recog.base)? {
 							x if x == 1=>{
 								{
-								recog.base.match_token(LoopSibling_T__1, 107, &mut recog.err_handler)?;
-								recog.base.match_token(LoopSibling_ID, 108, &mut recog.err_handler)?;
-								recog.base.match_token(LoopSibling_T__1, 109, &mut recog.err_handler)?;
-								recog.base.match_token(LoopSibling_ID, 110, &mut recog.err_handler)?;
-								recog.base.match_token(LoopSibling_T__6, 111, &mut recog.err_handler)?;
+								recog.base.match_token(LoopSibling_T__1, 107)?;
+								recog.base.match_token(LoopSibling_ID, 108)?;
+								recog.base.match_token(LoopSibling_T__1, 109)?;
+								recog.base.match_token(LoopSibling_ID, 110)?;
+								recog.base.match_token(LoopSibling_T__6, 111)?;
 								}
 							}
 
@@ -878,7 +876,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		{
-		recog.base.match_token(LoopSibling_ID, 120, &mut recog.err_handler)?;
+		recog.base.match_token(LoopSibling_ID, 120)?;
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
@@ -887,7 +885,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(13, 134, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(13, 134)? {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -897,7 +895,7 @@ where
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 122, Some("recog.precpred(None, 4)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__9, 123, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__9, 123)?;
 						recog.prec_rec(5, 124)?;
 						}
 					}
@@ -911,7 +909,7 @@ where
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 125, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__10, 126, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__10, 126)?;
 						recog.prec_rec(4, 127)?;
 						}
 					}
@@ -925,10 +923,10 @@ where
 						if !({recog.precpred(None, 2)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 128, Some("recog.precpred(None, 2)".to_owned()), None))?;
 						}
-						recog.base.match_token(LoopSibling_T__9, 129, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__9, 129)?;
 						recog.prec_rec(0, 130)?;
-						recog.base.match_token(LoopSibling_T__11, 131, &mut recog.err_handler)?;
-						recog.base.match_token(LoopSibling_ID, 132, &mut recog.err_handler)?;
+						recog.base.match_token(LoopSibling_T__11, 131)?;
+						recog.base.match_token(LoopSibling_ID, 132)?;
 						}
 					}
 

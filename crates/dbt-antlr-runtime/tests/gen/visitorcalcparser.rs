@@ -38,7 +38,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> VisitorCalcParser<'input, 'arena, Input, TF>
@@ -47,28 +46,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				VisitorCalcParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                VisitorCalcParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                VisitorCalcParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -206,7 +204,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog.expr_rec(0, 4)?;
-		recog.base.match_token(VisitorCalc_EOF, 5, &mut recog.err_handler)?;
+		recog.base.match_token(VisitorCalc_EOF, 5)?;
 		}
 		})
 	}
@@ -510,7 +508,7 @@ where
 		recog.base.with_mut_ctx(|ctx| { NumberContextExt::copy_from(ctx); });
 		let _local_ctx_fn = |recog: &Self| -> &'arena NumberContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 
-		recog.base.match_token(VisitorCalc_INT, 8, &mut recog.err_handler)?;
+		recog.base.match_token(VisitorCalc_INT, 8)?;
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
@@ -519,7 +517,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(0, 16, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(0, 16)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -533,12 +531,12 @@ where
 						}
 						_la = recog.base.input.la(1);
 						if { !(_la==VisitorCalc_MUL || _la==VisitorCalc_DIV) } {
-							recog.err_handler.recover_inline(&mut recog.base, 11)?;
+							recog.base.recover_inline(11)?;
 						}
 						else {
 							if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-							recog.err_handler.report_match(&mut recog.base);
-							recog.base.consume(&mut recog.err_handler)?;
+							recog.base.report_match();
+							recog.base.consume()?;
 						}
 						recog.expr_rec(3, 12)?;
 						}
@@ -557,12 +555,12 @@ where
 						}
 						_la = recog.base.input.la(1);
 						if { !(_la==VisitorCalc_ADD || _la==VisitorCalc_SUB) } {
-							recog.err_handler.recover_inline(&mut recog.base, 14)?;
+							recog.base.recover_inline(14)?;
 						}
 						else {
 							if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-							recog.err_handler.report_match(&mut recog.base);
-							recog.base.consume(&mut recog.err_handler)?;
+							recog.base.report_match();
+							recog.base.consume()?;
 						}
 						recog.expr_rec(2, 15)?;
 						}

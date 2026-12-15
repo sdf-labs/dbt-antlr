@@ -391,13 +391,11 @@ fn test_error_listeners_ordering_and_dispatch() {
 }
 
 #[test]
-fn test_error_strategy_delegate_default_and_custom() {
+fn test_error_strategy_default_and_custom() {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use dbt_antlr_runtime::error_strategy::{
-        BailErrorStrategy, ErrorStrategy, ErrorStrategyDelegate,
-    };
+    use dbt_antlr_runtime::error_strategy::{BailErrorStrategy, ErrorStrategy};
 
     struct TrackingBailStrategy<'input, 'arena, TF>
     where
@@ -466,24 +464,6 @@ fn test_error_strategy_delegate_default_and_custom() {
     }
 
     Arena::with(|arena| {
-        // Inline default delegate: parses valid input and recovers from syntax error.
-        let input = InputStream::new("a + 4");
-        let lexer = LabelsLexer::<_>::new(arena, input);
-        let token_source = CommonTokenStream::new(lexer);
-        let mut parser = LabelsParser::new(arena, token_source);
-        let mut default_delegate = ErrorStrategyDelegate::new_default();
-        assert!(format!("{default_delegate:?}").contains("default"));
-        assert!(!default_delegate.in_error_recovery_mode(&mut *parser));
-        default_delegate.report_match(&mut *parser);
-        assert!(!default_delegate.in_error_recovery_mode(&mut *parser));
-
-        // Inline bail delegate reports its kind.
-        let mut bail_delegate =
-            unsafe { ErrorStrategyDelegate::new(Box::new(BailErrorStrategy::new())) };
-        assert!(format!("{bail_delegate:?}").contains("bail"));
-        assert!(!bail_delegate.in_error_recovery_mode(&mut *parser));
-        bail_delegate.report_match(&mut *parser);
-
         // A boxed BailErrorStrategy bails immediately on syntax error.
         let bad_input = InputStream::new("((+))");
         let mut bad_lexer = LabelsLexer::<_>::new(arena, bad_input);
@@ -494,37 +474,19 @@ fn test_error_strategy_delegate_default_and_custom() {
         bad_parser.remove_error_listeners();
         assert!(bad_parser.s().is_err());
 
-        // A custom strategy is type-erased and keeps its own behavior.
-        let report_matches = Rc::new(Cell::new(0));
-        let recovery_checks = Rc::new(Cell::new(0));
-        let custom_strategy = TrackingBailStrategy {
-            inner: BailErrorStrategy::new(),
-            report_matches: Rc::clone(&report_matches),
-            recovery_checks: Rc::clone(&recovery_checks),
-        };
-        let mut custom_delegate = unsafe { ErrorStrategyDelegate::new(Box::new(custom_strategy)) };
-        assert!(format!("{custom_delegate:?}").contains("data"));
-        assert!(!custom_delegate.in_error_recovery_mode(&mut *parser));
-        custom_delegate.report_match(&mut *parser);
-        assert_eq!(report_matches.get(), 1);
-        assert_eq!(recovery_checks.get(), 1);
-
-        // The custom delegate matches valid tokens before it fails on syntax error.
+        // A custom strategy matches valid tokens before it fails on syntax error.
         let custom_report_matches = Rc::new(Cell::new(0));
         let custom_recovery_checks = Rc::new(Cell::new(0));
         let custom_input = InputStream::new("a + )");
         let mut custom_lexer = LabelsLexer::<_>::new(arena, custom_input);
         custom_lexer.remove_error_listeners();
         let custom_tokens = CommonTokenStream::new(custom_lexer);
-        let mut custom_parser = LabelsParser::with_strategy(
-            arena,
-            custom_tokens,
-            Box::new(TrackingBailStrategy {
-                inner: BailErrorStrategy::new(),
-                report_matches: Rc::clone(&custom_report_matches),
-                recovery_checks: Rc::clone(&custom_recovery_checks),
-            }),
-        );
+        let mut custom_parser = LabelsParser::new(arena, custom_tokens);
+        custom_parser.set_error_strategy(Box::new(TrackingBailStrategy {
+            inner: BailErrorStrategy::new(),
+            report_matches: Rc::clone(&custom_report_matches),
+            recovery_checks: Rc::clone(&custom_recovery_checks),
+        }));
         custom_parser.remove_error_listeners();
         assert!(custom_parser.s().is_err());
         assert!(custom_report_matches.get() > 0);

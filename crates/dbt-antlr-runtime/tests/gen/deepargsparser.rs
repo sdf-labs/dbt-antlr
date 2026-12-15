@@ -34,7 +34,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> DeepArgsParser<'input, 'arena, Input, TF>
@@ -43,28 +42,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				DeepArgsParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                DeepArgsParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                DeepArgsParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -194,7 +192,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog._nest(6, 0, String::from("top"))?;
-		recog.base.match_token(DeepArgs_EOF, 7, &mut recog.err_handler)?;
+		recog.base.match_token(DeepArgs_EOF, 7)?;
 		}
 		})
 	}
@@ -277,9 +275,9 @@ where
 		    DeepArgs_T__0  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(DeepArgs_T__0, 9, &mut recog.err_handler)?;
+		        recog.base.match_token(DeepArgs_T__0, 9)?;
 		        recog._nest(10, *recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_depth() + 1, (*recog.ctx().unwrap().as_rule_context::<NestContext<TF::Tok>>().unwrap().get_label()).clone())?;
-		        recog.base.match_token(DeepArgs_T__1, 11, &mut recog.err_handler)?;
+		        recog.base.match_token(DeepArgs_T__1, 11)?;
 		        }}
 		    DeepArgs_ID  => {
 		        /*------- Outer Most Alt 2 -------*/
@@ -287,7 +285,7 @@ where
 		        recog.expr_rec(0, 13)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(14, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(14)?;
 				continue
 			}
 		}
@@ -350,7 +348,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		{
-		recog.base.match_token(DeepArgs_ID, 17, &mut recog.err_handler)?;
+		recog.base.match_token(DeepArgs_ID, 17)?;
 		}
 		let tmp = recog.input.lt(-1);
 		recog.base.with_mut_ctx(|ctx| { ctx.set_stop(tmp.map(|t| t as _)); });
@@ -367,7 +365,7 @@ where
 				if !({recog.precpred(None, 2)}) {
 					Err(ANTLRError::failed_predicate(&mut recog.base, 19, Some("recog.precpred(None, 2)".to_owned()), None))?;
 				}
-				recog.base.match_token(DeepArgs_T__2, 20, &mut recog.err_handler)?;
+				recog.base.match_token(DeepArgs_T__2, 20)?;
 				recog.expr_rec(3, 21)?;
 				}
 				} 

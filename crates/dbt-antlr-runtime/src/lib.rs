@@ -1095,7 +1095,7 @@ macro_rules! parse_rule {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
                 ::std::result::Result::Err(e) => {
-                    $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
+                    $recog.base.handle_rule_error(e)?;
                 }
             }
             $($finally)*
@@ -1120,7 +1120,7 @@ macro_rules! parse_rule {
                 ::std::result::Result::Ok(_) => {}
                 $($exceptions)*
                 ::std::result::Result::Err(e) => {
-                    $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
+                    $recog.base.handle_rule_error(e)?;
                 }
             }
             $($finally)*
@@ -1144,7 +1144,7 @@ macro_rules! parse_rule {
                 ::std::result::Result::Ok(())
             })();
             if let ::std::result::Result::Err(e) = result {
-                $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
+                $recog.base.handle_rule_error(e)?;
             }
             $recog
                 .base
@@ -1164,7 +1164,7 @@ macro_rules! parse_rule {
                 ::std::result::Result::Ok(())
             })();
             if let ::std::result::Result::Err(e) = result {
-                $recog.err_handler.handle_rule_error(&mut $recog.base, e)?;
+                $recog.base.handle_rule_error(e)?;
             }
             $recog
                 .base
@@ -1408,6 +1408,7 @@ mod parse_rule_tests {
         entered: Vec<(usize, Option<i32>)>,
         exited: usize,
         unrolled: usize,
+        handled: usize,
     }
 
     impl MockBase {
@@ -1416,6 +1417,7 @@ mod parse_rule_tests {
                 entered: Vec::new(),
                 exited: 0,
                 unrolled: 0,
+                handled: 0,
             }
         }
 
@@ -1445,18 +1447,8 @@ mod parse_rule_tests {
             self.unrolled += 1;
             Ok(MockCtx(99))
         }
-    }
 
-    struct MockErrHandler {
-        handled: usize,
-    }
-
-    impl MockErrHandler {
-        fn handle_rule_error(
-            &mut self,
-            _base: &mut MockBase,
-            _e: ANTLRError,
-        ) -> Result<(), ANTLRError> {
+        fn handle_rule_error(&mut self, _e: ANTLRError) -> Result<(), ANTLRError> {
             self.handled += 1;
             Ok(())
         }
@@ -1464,14 +1456,12 @@ mod parse_rule_tests {
 
     struct MockParser {
         base: MockBase,
-        err_handler: MockErrHandler,
     }
 
     impl MockParser {
         fn new() -> Self {
             Self {
                 base: MockBase::new(),
-                err_handler: MockErrHandler { handled: 0 },
             }
         }
 
@@ -1550,6 +1540,6 @@ mod parse_rule_tests {
 
         assert_eq!(p.base.exited, 4);
         assert_eq!(p.base.unrolled, 3);
-        assert_eq!(p.err_handler.handled, 3);
+        assert_eq!(p.base.handled, 3);
     }
 }

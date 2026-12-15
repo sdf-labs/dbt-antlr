@@ -18,7 +18,7 @@ pub use crate::atn::{ATN, INVALID_ALT};
 pub use crate::char_stream::CharStream;
 pub use crate::dfa::static_lexer_dfa::StaticLexerTables;
 pub use crate::dfa::static_parser_dfa::StaticParserTables;
-pub use crate::error_strategy::{DefaultErrorStrategy, ErrorStrategy, ErrorStrategyDelegate};
+pub use crate::error_strategy::{DefaultErrorStrategy, ErrorStrategy};
 pub use crate::errors::ANTLRError;
 pub use crate::int_stream::{IntStream, EOF};
 pub use crate::lexer::{BaseLexer, Lexer, LexerRecog};

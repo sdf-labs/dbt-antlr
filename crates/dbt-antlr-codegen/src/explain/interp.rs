@@ -387,7 +387,7 @@ pub(super) fn simulate(
 ) -> Trace {
     Arena::with(|arena| {
         let tokens = CommonTokenStream::new(lexer.lexer(arena, input));
-        let mut base = BaseParser::new_base_parser(
+        let mut base = BaseParser::new_base_parser_with_strategy(
             arena,
             tokens,
             ExplainParserExt {
@@ -396,6 +396,7 @@ pub(super) fn simulate(
                 vocabulary: spec.vocabulary(),
                 atn_manager,
             },
+            Box::new(FailFast),
         );
         base.remove_error_listeners();
         base.get_interpreter()
@@ -520,8 +521,7 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                     .try_as::<dbt_antlr_runtime::atn::transition::AtomTransition>()
                     .expect("atom transition")
                     .label();
-                self.base
-                    .match_token(label, state.get_state_number(), &mut FailFast)?;
+                self.base.match_token(label, state.get_state_number())?;
             }
             TransitionType::Range | TransitionType::Set | TransitionType::NotSet => {
                 let token = self.base.get_input_stream_mut().la(1);
@@ -531,12 +531,10 @@ impl<'input, 'arena> Simulation<'input, 'arena, '_, '_> {
                         state.get_state_number(),
                     ));
                 }
-                self.base
-                    .match_wildcard(state.get_state_number(), &mut FailFast)?;
+                self.base.match_wildcard(state.get_state_number())?;
             }
             TransitionType::Wildcard => {
-                self.base
-                    .match_wildcard(state.get_state_number(), &mut FailFast)?;
+                self.base.match_wildcard(state.get_state_number())?;
             }
             TransitionType::Rule => {
                 let rule_transition = transition

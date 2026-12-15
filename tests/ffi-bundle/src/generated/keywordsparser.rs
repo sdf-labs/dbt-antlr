@@ -48,7 +48,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> KeywordsParser<'input, 'arena, Input, TF>
@@ -57,28 +56,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				KeywordsParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                KeywordsParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                KeywordsParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -199,7 +197,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.err_handler.sync(&mut recog.base, 15)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.base.sync(15)? {
 			_la = recog.base.input.la(1);
 		}
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0) {
@@ -209,11 +207,11 @@ where
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.err_handler.sync(&mut recog.base, 17)? {
+			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 14) != 0)) && !(_la==KeywordsParser_EOF) && recog.base.sync(17)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(KeywordsParser_EOF, 18, &mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_EOF, 18)?;
 		}
 		})
 	}
@@ -280,7 +278,7 @@ where
 		        recog._boom(22)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(23, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(23)?;
 				continue
 			}
 		}
@@ -346,15 +344,15 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(KeywordsParser_CLASS, 25, &mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_CLASS, 25)?;
 		_la = recog.base.input.la(1);
-		while !(_la==KeywordsParser_ID) && recog.err_handler.sync(&mut recog.base, 27)? {
+		while !(_la==KeywordsParser_ID) && recog.base.sync(27)? {
 			_la = recog.base.input.la(1);
 		}
 		loop {
 			{
 			{
-			recog.base.match_token(KeywordsParser_ID, 26, &mut recog.err_handler)?;
+			recog.base.match_token(KeywordsParser_ID, 26)?;
 			}
 			}
 			_la = recog.base.input.la(1);
@@ -411,7 +409,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena LambdaContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(KeywordsParser_LAMBDA, 31, &mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_LAMBDA, 31)?;
 		recog._nested(32, 2)?;
 		}
 		})
@@ -484,7 +482,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena NestedContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(KeywordsParser_ID, 34, &mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_ID, 34)?;
 		}
 		})
 	}
@@ -532,7 +530,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena BoomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(KeywordsParser_BOOM, 36, &mut recog.err_handler)?;
+		recog.base.match_token(KeywordsParser_BOOM, 36)?;
 		 panic!("boom"); 
 		}
 		})

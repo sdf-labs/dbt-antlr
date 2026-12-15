@@ -224,7 +224,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> {{ parser.name }}<'input, 'arena, Input, TF>
@@ -233,29 +232,29 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				{{ parser.name }}Ext {
-					_pd: Default::default(),
-{% if namedActions.init %}{{ namedActions.init | st_indent("\t\t\t\t\t") }}
-{% endif %}				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                {{ parser.name }}Ext {
+                    _pd: Default::default(),
+{% if namedActions.init %}{{ namedActions.init | st_indent("                    ") }}
+{% endif %}                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                {{ parser.name }}Ext {
+                    _pd: Default::default(),
+{% if namedActions.init %}{{ namedActions.init | st_indent("                    ") }}
+{% endif %}                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -517,12 +516,12 @@ let _local_ctx_fn = |recog: &Self| -> &'arena {{ currentOuterMostAltCodeBlock.al
     rule (`choice.sync`). It evaluates to whether the sync consumed tokens.
     After each sync that consumed tokens, the block decides again. -#}
 {%- macro syncCall(state) -%}
-{{ self() }}.err_handler.sync(&mut {{ self() }}.base, {{ state }})?
+{{ self() }}.base.sync({{ state }})?
 {%- endmacro -%}
 {#- adaptivePredict: `adaptive_predict`, in its syncing form when the block
     syncs. -#}
 {%- macro adaptivePredict(choice, state) -%}
-{% if choice.sync %}{{ self() }}.base.adaptive_predict_sync({{ choice.decision }}, {{ state }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ state }}, &mut {{ self() }}.base)?{% endif %}
+{% if choice.sync %}{{ self() }}.base.adaptive_predict_sync({{ choice.decision }}, {{ state }})?{% else %}{{ self() }}.get_interpreter().adaptive_predict({{ choice.decision }}, {{ state }}, &mut {{ self() }}.base)?{% endif %}
 {%- endmacro -%}
 {#- The blocks below never sync on the hot path. A block whose subrule cannot
     end the rule (`choice.sync`) syncs only when the current token cannot
@@ -541,7 +540,7 @@ loop {
 {% endfor %}
 {% if choice.sync %}
 	_ => {
-		{{ self() }}.base.sync_or_no_alt({{ choice.stateNumber }}, &mut {{ self() }}.err_handler)?;
+		{{ self() }}.base.sync_or_no_alt({{ choice.stateNumber }})?;
 		continue
 	}
 }
@@ -686,7 +685,7 @@ loop {
 }
 {%- endmacro -%}
 {%- macro staticDFAPredict(choice, state) -%}
-{ let _sdp = {% if choice.sync %}{{ self() }}.base.dfa_predict_sync({{ choice.decision }}, {{ state }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.base.dfa_predict({{ choice.decision }}, {{ state }})?{% endif %}; {% if choice.tableCanDefer %}if _sdp == INVALID_ALT { {{ adaptivePredict(choice, state) }} } else { _sdp }{% else %}_sdp{% endif %} }
+{ let _sdp = {% if choice.sync %}{{ self() }}.base.dfa_predict_sync({{ choice.decision }}, {{ state }})?{% else %}{{ self() }}.base.dfa_predict({{ choice.decision }}, {{ state }})?{% endif %}; {% if choice.tableCanDefer %}if _sdp == INVALID_ALT { {{ adaptivePredict(choice, state) }} } else { _sdp }{% else %}_sdp{% endif %} }
 {%- endmacro -%}
 {%- macro DFAAltBlock(choice, preamble, alts, parser, file) -%}
 {% if preamble %}{{ Ops(preamble, parser, file) }}
@@ -710,7 +709,7 @@ loop {
 {%- macro DescentAltBlock(choice, preamble, alts, groups, parser, file) -%}
 {% if preamble %}{{ Ops(preamble, parser, file) }}
 {% endif %}match {
-	let _vap = {% if choice.sync %}{{ self() }}.base.dfa_predict_virtual_sync({{ choice.decision }}, {{ choice.stateNumber }}, &mut {{ self() }}.err_handler)?{% else %}{{ self() }}.base.dfa_predict_virtual({{ choice.decision }}, {{ choice.stateNumber }})?{% endif %};
+	let _vap = {% if choice.sync %}{{ self() }}.base.dfa_predict_virtual_sync({{ choice.decision }}, {{ choice.stateNumber }})?{% else %}{{ self() }}.base.dfa_predict_virtual({{ choice.decision }}, {{ choice.stateNumber }})?{% endif %};
 	match _vap {
 {% for g in groups %}		{{ g.virtualAlt }} => dbt_antlr_runtime::shared_descent!(
 			{{ self() }},
@@ -810,7 +809,7 @@ ANTLRError::no_alt(&mut {{ self() }}.base, {{ t.stateNumber }})
 {{ LabelsAssign(r.labels, self() ~ "." ~ ((r.escapedName ~ "_rec") if r.precedence is not none else ("_" ~ r.name)) ~ "(" ~ ((r.precedence ~ ", ") if r.precedence is not none else "") ~ r.stateNumber ~ (", " if r.argExprsChunks else "") ~ Chunks(r.argExprsChunks) ~ ")?", parser) }}
 {%- endmacro -%}
 {%- macro MatchToken(m, parser) -%}
-{{ LabelsAssign(m.labels, self() ~ ".base.match_token(" ~ parser.grammarName ~ "_" ~ m.escapedName ~ ", " ~ m.stateNumber ~ ", &mut " ~ self() ~ ".err_handler)?", parser) }}
+{{ LabelsAssign(m.labels, self() ~ ".base.match_token(" ~ parser.grammarName ~ "_" ~ m.escapedName ~ ", " ~ m.stateNumber ~ ")?", parser) }}
 {%- endmacro -%}
 {#- LabelsAssign: the labels branch renders one `ctx_mut_action` per label,
     each followed by a space. -#}
@@ -827,16 +826,16 @@ ANTLRError::no_alt(&mut {{ self() }}.base, {{ t.stateNumber }})
 {%- macro CommonSetStuff(m, expr, capture, invert, parser, file) -%}
 {% if m.labels %}{% for l in m.labels %}{{ ctx_mut_action(l, "." ~ l.escapedName ~ " = " ~ self() ~ ".base.input.lt(1);") }}{{ "\n" }}{% endfor %}{% endif %}{{ Op(capture, parser, file) }}
 if { {% if invert %}{{ m.varName }} <= 0 || {% else %}!{% endif %}({{ Op(expr, parser, file) }}) } {
-{{ LabelsAssign(m.labels, self() ~ ".err_handler.recover_inline(&mut " ~ self() ~ ".base, " ~ m.stateNumber ~ ")?", parser) | st_indent("\t") }}
+{{ LabelsAssign(m.labels, self() ~ ".base.recover_inline(" ~ m.stateNumber ~ ")?", parser) | st_indent("\t") }}
 }
 else {
 	if {{ self() }}.base.input.la(1)==TOKEN_EOF { {{ self() }}.base.matched_eof = true };
-	{{ self() }}.err_handler.report_match(&mut {{ self() }}.base);
-	{{ self() }}.base.consume(&mut {{ self() }}.err_handler)?;
+	{{ self() }}.base.report_match();
+	{{ self() }}.base.consume()?;
 }
 {%- endmacro -%}
 {%- macro Wildcard(w, parser) -%}
-{{ LabelsAssign(w.labels, self() ~ ".base.match_wildcard(" ~ w.stateNumber ~ ", &mut " ~ self() ~ ".err_handler)?", parser) }}
+{{ LabelsAssign(w.labels, self() ~ ".base.match_wildcard(" ~ w.stateNumber ~ ")?", parser) }}
 {%- endmacro -%}
 {%- macro SemPred(p) -%}
 if !({{ "{" }}{{ Chunks(p.chunks) }}{{ "}" }}) {
