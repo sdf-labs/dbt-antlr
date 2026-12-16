@@ -31,8 +31,7 @@ ffi = []
 perf-counters = []
 
 [dependencies]
-byteorder = "^1"
-fxhash = "0.2.1"
+rustc-hash = "2.1.5"
 bit-set = "0.8.0"
 hashbrown = "0.16.1"
 bumpalo = { version = "3.20.2", features = [

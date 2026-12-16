@@ -1,10 +1,10 @@
 use std::cmp::max;
 use std::fmt::{Debug, Error, Formatter};
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
 use bit_set::BitSet;
-use fxhash::{hash64, FxHasher64};
 use hashbrown::HashTable;
+use rustc_hash::{FxBuildHasher, FxHasher};
 
 use crate::atn::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
 use crate::atn::atn_config_set::{ATNConfigSet, ImmutableStore, LexerATNConfigSet};
@@ -409,7 +409,7 @@ impl Key {
     }
 
     fn full_hash(config: &LexerATNConfig) -> u64 {
-        hash64(config)
+        FxBuildHasher.hash_one(config)
     }
 
     fn partial(config: &ATNConfig, index: usize) -> Self {
@@ -417,7 +417,7 @@ impl Key {
     }
 
     fn partial_hash(config: &ATNConfig) -> u64 {
-        let mut hasher = FxHasher64::default();
+        let mut hasher = FxHasher::default();
         config.get_state().hash(&mut hasher);
         config.get_alt().hash(&mut hasher);
         config.semantic_context().hash(&mut hasher);
@@ -545,7 +545,7 @@ where
     }
 
     fn hash_code(&self) -> u64 {
-        let mut hasher = FxHasher64::default();
+        let mut hasher = FxHasher::default();
         self.configs.iter().for_each(|c| c.hash(&mut hasher));
         hasher.finish()
     }

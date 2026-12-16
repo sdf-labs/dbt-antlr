@@ -1,9 +1,9 @@
 use std::fmt::{Debug, Error, Formatter};
-use std::hash::Hash;
+use std::hash::{BuildHasher, Hash};
 use std::sync::atomic::{AtomicI32, AtomicPtr};
 
 use bit_set::BitSet;
-use fxhash::hash64;
+use rustc_hash::FxBuildHasher;
 
 use crate::atn::atn_config::{ATNConfig, ATNConfigType, LexerATNConfig};
 use crate::atn::lexer_atn_simulator::LEXER_DFA_EDGE_SET_SIZE;
@@ -332,7 +332,7 @@ impl ImmutableStore<'static, ATNConfig<'static>> {
         static EMPTY_ATNCONFIGS: [ATNConfig; 0] = [];
 
         ImmutableStore {
-            cached_hash: hash64(&EMPTY_ATNCONFIGS),
+            cached_hash: FxBuildHasher.hash_one(&EMPTY_ATNCONFIGS),
             configs: &EMPTY_ATNCONFIGS,
         }
     }
@@ -343,7 +343,7 @@ impl ImmutableStore<'static, LexerATNConfig<'static>> {
         static EMPTY_LEXERATNCONFIGS: [LexerATNConfig; 0] = [];
 
         ImmutableStore {
-            cached_hash: hash64(&EMPTY_LEXERATNCONFIGS),
+            cached_hash: FxBuildHasher.hash_one(&EMPTY_LEXERATNCONFIGS),
             configs: &EMPTY_LEXERATNCONFIGS,
         }
     }

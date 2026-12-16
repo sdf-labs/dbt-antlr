@@ -5,8 +5,8 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
 
-use fxhash::FxHasher32;
 use hashbrown::HashSet;
+use rustc_hash::FxHasher;
 
 use crate::atn::atn_state::ATNStateRef;
 use crate::atn::parser_atn_simulator::{MergeCache, MergeKey};
@@ -137,7 +137,7 @@ impl<'ephemeral> PredictionContext<'ephemeral> {
     }
 
     fn calc_hash(&mut self) {
-        let mut hasher = FxHasher32::default();
+        let mut hasher = FxHasher::default();
         match self {
             Singleton(SingletonPredictionContext {
                 parent_ctx,
