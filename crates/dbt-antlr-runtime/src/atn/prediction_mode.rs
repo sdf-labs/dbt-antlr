@@ -1,6 +1,6 @@
 use bit_set::BitSet;
-use fxhash::FxBuildHasher;
 use hashbrown::HashMap;
+use rustc_hash::FxBuildHasher;
 
 use crate::atn::atn_config::ATNConfig;
 use crate::atn::atn_config_set::MutableATNConfigSet;
@@ -190,7 +190,7 @@ fn has_state_associated_with_one_alt(
     configs: &MutableATNConfigSet,
 ) -> bool {
     let mut lookup =
-        HashMap::with_capacity_and_hasher_in(configs.length(), FxBuildHasher::new(), ephemerals);
+        HashMap::with_capacity_and_hasher_in(configs.length(), FxBuildHasher, ephemerals);
 
     for c in configs.get_items() {
         let state = c.get_state();

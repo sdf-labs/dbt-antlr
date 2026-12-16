@@ -1,6 +1,6 @@
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasher, Hash, Hasher};
 
-use fxhash::{hash64, FxHasher64};
+use rustc_hash::{FxBuildHasher, FxHasher};
 
 use crate::atn::lexer_action::LexerAction;
 use crate::char_stream::CharStream;
@@ -32,7 +32,7 @@ impl<'ephemeral> LexerActionExecutor<'ephemeral> {
         }) = old
         {
             let new_hash = {
-                let mut hasher = FxHasher64::default();
+                let mut hasher = FxHasher::default();
                 hasher.write_u64(*cached_hash);
                 lexer_action.hash(&mut hasher);
                 hasher.finish()
@@ -51,7 +51,7 @@ impl<'ephemeral> LexerActionExecutor<'ephemeral> {
             }
         } else {
             LexerActionExecutor {
-                cached_hash: { hash64(&lexer_action) },
+                cached_hash: { FxBuildHasher.hash_one(lexer_action) },
                 lexer_actions: scratch.alloc_slice_fill_iter(std::iter::once(lexer_action)),
             }
         }
