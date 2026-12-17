@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.18.0...dbt-antlr-runtime-v0.19.0) - 2026-12-17
+
+### Other
+
+- *(runtime)* [**breaking**] share parser-generic runtime code with `dyn Parser` ([#216](https://github.com/sdf-labs/dbt-antlr/pull/216))
+- *(runtime)* migrate from fxhash to rustc-hash ([#217](https://github.com/sdf-labs/dbt-antlr/pull/217))
+
 ## [0.18.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-runtime-v0.17.1...dbt-antlr-runtime-v0.18.0) - 2026-12-14
 
 ### Added
