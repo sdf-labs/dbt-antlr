@@ -71,6 +71,7 @@ pub(crate) fn compile_grammar_with(
     .map_err(EmitError::from)
 }
 
+#[cfg(feature = "inspect")]
 pub(crate) fn build_parser_model(
     compiled: &crate::grammar::atn::CompiledParser,
     sources: &crate::grammar::source::SourceSet,

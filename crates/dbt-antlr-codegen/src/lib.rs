@@ -21,6 +21,7 @@
 //!   a pinned prebuilt release binary instead of compiling the generator.
 //! - `fancy` (default): pretty miette diagnostics for the command line.
 //! - `atn-export`: internal, for this workspace's own tests.
+//! - `inspect`: read-only grammar inspection API (`inspect`), for downstream tooling.
 #[cfg(feature = "atn-export")]
 pub mod atn_export;
 #[cfg(feature = "generator")]
@@ -38,7 +39,7 @@ mod explain;
 #[cfg(feature = "generator")]
 #[allow(dead_code)]
 pub(crate) mod grammar;
-#[cfg(feature = "generator")]
+#[cfg(feature = "inspect")]
 pub mod inspect;
 mod optimization;
 
