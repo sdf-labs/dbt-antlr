@@ -1,4 +1,4 @@
-# Generated from LabelKinds.g4 by dbt-antlr 0.18
+# Generated from LabelKinds.g4 by dbt-antlr 0.19
 """Token types, channels, modes, and token lists of the ``LabelKindsLexer`` lexer.
 
 ``lex`` lexes an input and returns a ``dbt_antlr.LexContext``. Enter the

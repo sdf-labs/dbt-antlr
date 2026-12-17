@@ -1,4 +1,4 @@
-// Generated from KeywordsParser.g4 by dbt-antlr 0.18
+// Generated from KeywordsParser.g4 by dbt-antlr 0.19
 //! The `KeywordsParser` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
