@@ -1,4 +1,4 @@
-# Generated from KeywordsParser.g4 by dbt-antlr 0.18
+# Generated from KeywordsParser.g4 by dbt-antlr 0.19
 """Typed parse trees and entry functions for the ``KeywordsParser`` grammar.
 
 Each entry function parses an input from one rule and returns a

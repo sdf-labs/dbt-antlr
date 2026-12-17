@@ -1,4 +1,4 @@
-// Generated from Labels.g4 by dbt-antlr 0.18
+// Generated from Labels.g4 by dbt-antlr 0.19
 //! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use std::mem::offset_of;
