@@ -447,14 +447,6 @@ where
         self.body.get() as *mut (&'input (), *mut &'arena ())
     }
 
-    pub(crate) fn get_start_token(&self) -> Option<&'arena Tok> {
-        self.as_rule_context_common().and_then(|ctx| ctx.start)
-    }
-
-    pub(crate) fn get_stop_token(&self) -> Option<&'arena Tok> {
-        self.as_rule_context_common().and_then(|ctx| ctx.stop)
-    }
-
     /// # Safety
     /// Caller must ensure that the provided pointer is a valid pointer to a
     /// properly instantiated [NodeInner] object:
@@ -899,6 +891,11 @@ where
         'arena: 'a,
     {
         TokensIter::new(self, ttype)
+    }
+
+    #[inline]
+    fn is_error_node(&self) -> bool {
+        self.as_error_node().is_some()
     }
 
     #[inline]

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::interval_set::IntervalSet;
-use dbt_antlr_runtime::token::{CommonToken, TOKEN_EPSILON};
+use dbt_antlr_runtime::token::TOKEN_EPSILON;
 
 use crate::emission::action_translator::{ActionScope, LabelDef, split_action, translate_action};
 use crate::emission::lexer_factory::{
@@ -251,7 +251,7 @@ impl<'a> WalkContext<'a> {
     /// `TOKEN_EPSILON` when a path without tokens leads to the rule end.
     fn next_tokens(&self, state: usize) -> &'static IntervalSet {
         let state = self.atn.make_state_ref(to_i32(state));
-        self.atn.next_tokens::<CommonToken<'static>>(&state)
+        self.atn.next_tokens(&state)
     }
 
     /// `true` when a block syncs on a mismatch at `state`: like

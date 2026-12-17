@@ -53,7 +53,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF, BaseParserType<'input, 'arena, Input, TF>>,
+    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> PostfixSiblingParser<'input, 'arena, Input, TF>
@@ -62,7 +62,7 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF, BaseParserType<'input, 'arena, Input, TF>>) -> Self {
+    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
 		Self {
 			base: BaseParser::new_base_parser(
 				arena, input,
@@ -74,7 +74,7 @@ where
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF, BaseParserType<'input, 'arena, Input, TF>> + 'arena>) -> Self {
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
         Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
     }
 
@@ -82,7 +82,7 @@ where
         Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
     }
 
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF, BaseParserType<'input, 'arena, Input, TF>> + 'arena>) {
+    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
         self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
     }
 

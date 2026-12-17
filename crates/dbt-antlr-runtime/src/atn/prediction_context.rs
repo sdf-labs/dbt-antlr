@@ -16,8 +16,7 @@ use crate::dfa::ScopeExt;
 use crate::atn::prediction_context::PredictionContext::{Array, Singleton};
 
 use crate::atn::transition::RuleTransition;
-use crate::token::Token;
-use crate::tree::{NodeKindType, Tree as _, TreeNode};
+use crate::rule_context::RuleContext;
 
 #[derive(Eq, Debug)]
 pub enum PredictionContext<'ephemeral> {
@@ -440,38 +439,31 @@ impl<'ephemeral> PredictionContext<'ephemeral> {
     }
 
     #[inline]
-    pub fn from_rule_context<'input, 'arena, Node, Tok>(
+    pub fn from_rule_context<'arena>(
         atn: &ATN,
-        outer_context: &'arena TreeNode<'input, 'arena, Node, Tok>,
+        outer_context: &'arena dyn RuleContext<'arena>,
         arena: &'ephemeral bumpalo::Bump,
-    ) -> PredictionContextRef<'ephemeral>
-    where
-        'input: 'arena,
-        Node: NodeKindType<'arena, Tok>,
-        Tok: Token + 'input,
-    {
+    ) -> PredictionContextRef<'ephemeral> {
         Self::from_rule_context_with_neutral(atn, outer_context, &[], arena)
     }
 
-    pub fn from_rule_context_with_neutral<'input, 'arena, Node, Tok>(
+    pub fn from_rule_context_with_neutral<'arena>(
         atn: &ATN,
-        outer_context: &'arena TreeNode<'input, 'arena, Node, Tok>,
+        outer_context: &'arena dyn RuleContext<'arena>,
         neutral_call_sites: &[(*const (), &[i32])],
         arena: &'ephemeral bumpalo::Bump,
-    ) -> PredictionContextRef<'ephemeral>
-    where
-        'input: 'arena,
-        Node: NodeKindType<'arena, Tok>,
-        Tok: Token + 'input,
-    {
+    ) -> PredictionContextRef<'ephemeral> {
         let mut frames = bumpalo::collections::Vec::with_capacity_in(16, arena);
         let mut current = outer_context;
-        while let Some(parent_node) = current.get_parent() {
-            let invoking_state = current.get_rule_context().get_invoking_state();
+        while let Some(parent_node) = current.get_parent_ctx() {
+            let invoking_state = current.get_invoking_state();
             if invoking_state < 0 {
                 break;
             }
-            frames.push((invoking_state, parent_node as *const _ as *const ()));
+            frames.push((
+                invoking_state,
+                (parent_node as *const dyn RuleContext<'arena>).cast::<()>(),
+            ));
             current = parent_node;
         }
 

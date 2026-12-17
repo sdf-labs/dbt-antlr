@@ -18,13 +18,13 @@ use crate::errors::{
 };
 use crate::interval_set::{IntervalSet, IntervalSetBuf};
 use crate::parser::Parser;
-use crate::rule_context::RuleContext as _;
+use crate::parser_rule_context::ParserRuleContext;
+use crate::rule_context::RuleContext;
 use crate::token::{
     Token, TOKEN_DEFAULT_CHANNEL, TOKEN_EOF, TOKEN_EPSILON, TOKEN_INVALID_TYPE,
     TOKEN_MIN_USER_TOKEN_TYPE,
 };
 use crate::token_factory::TokenFactory;
-use crate::tree::{NodeKindType, Tree as _, TreeNode};
 use crate::utils::escape_whitespaces;
 
 /// The interface for defining strategies to deal with syntax errors encountered
@@ -38,14 +38,13 @@ use crate::utils::escape_whitespaces;
 /// Implementations of this interface should report syntax errors by calling [`Parser::notifyErrorListeners`]
 ///
 /// [`Parser::notifyErrorListeners`]: crate::parser::Parser::notifyErrorListeners
-pub trait ErrorStrategy<'input, 'arena, TF, P>
+pub trait ErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     ///Reset the error handler state for the specified `recognizer`.
-    fn reset(&mut self, recognizer: &mut P);
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>);
 
     /// This method is called when an unexpected symbol is encountered during an
     /// inline match operation, such as `Parser::match`. If the error
@@ -63,7 +62,7 @@ where
     /// Returns `ANTLRError` if can't recover from unexpected input symbol
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError>;
 
@@ -72,7 +71,11 @@ where
     /// generated for a rule method.
     ///
     ///
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError>;
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError>;
 
     /// This method provides the error handler with an opportunity to handle
     /// syntactic or semantic errors in the input stream before they result in
@@ -101,53 +104,90 @@ where
     /// at `state` again. Otherwise, it should return `Ok(false)` when it did
     /// not change the input. Note: do NOT return `Ok(true)` without a consumed
     /// token: that leads to an infinite loop.
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError>;
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError>;
 
     /// Tests whether or not {@code recognizer} is in the process of recovering
     /// from an error. In error recovery mode, `Parser::consume` will create
     /// `ErrorNode` leaf instead of `TerminalNode` one  
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool;
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool;
 
     /// Report any kind of `ANTLRError`. This method is called by
     /// the default exception handler generated for a rule method.
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError);
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError);
 
     /// This method is called when the parser successfully matches an input
     /// symbol.
-    fn report_match(&mut self, recognizer: &mut P);
+    fn report_match(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>);
+
+    /// Calls [`Self::report_match`] with a concrete parser type.
+    ///
+    /// The parser calls this form for each matched token. An implementation
+    /// can override it with a form that does not convert `recognizer` to a
+    /// `dyn Parser`.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, recognizer: &mut P)
+    where
+        Self: Sized,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.report_match(recognizer.as_dyn_parser_mut())
+    }
+
+    /// Calls [`Self::in_error_recovery_mode`] with a concrete parser type
+    /// (see [`Self::report_match_for`]).
+    #[doc(hidden)]
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, recognizer: &mut P) -> bool
+    where
+        Self: Sized,
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.in_error_recovery_mode(recognizer.as_dyn_parser_mut())
+    }
+
+    /// Moves the state out of this strategy if it is a [`BailErrorStrategy`].
+    ///
+    /// [`ErrorStrategyDelegate`] stores a `BailErrorStrategy` inline, so that
+    /// a matched token does not call the strategy through a vtable.
+    #[doc(hidden)]
+    fn take_bail(&mut self) -> Option<BailErrorStrategy<'input, 'arena, TF>> {
+        None
+    }
 }
 
 /// This is the default implementation of `ErrorStrategy` used for
 /// error reporting and recovery in ANTLR parsers.
 #[derive(Debug)]
-pub struct DefaultErrorStrategy<'input, 'arena, TF, P>
+pub struct DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     error_recovery_mode: bool,
     last_error_index: isize,
     last_error_states: Option<IntervalSetBuf>,
-    pd: PhantomData<(&'arena &'input (), TF, P)>,
+    pd: PhantomData<(&'arena &'input (), TF)>,
 }
 
-impl<'input, 'arena, TF, P> Default for DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> Default for DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<'input, 'arena, TF, P> DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates new instance of `DefaultErrorStrategy`
     pub fn new() -> Self {
@@ -159,12 +199,12 @@ where
         }
     }
 
-    fn begin_error_condition(&mut self, _recognizer: &P) {
+    fn begin_error_condition(&mut self) {
         self.error_recovery_mode = true;
     }
 
     #[inline(always)]
-    fn end_error_condition(&mut self, _recognizer: &P) {
+    fn end_error_condition(&mut self) {
         if self.error_recovery_mode {
             self.end_error_condition_cold();
         }
@@ -178,7 +218,11 @@ where
         self.last_error_states = None;
     }
 
-    fn report_no_viable_alternative(&self, recognizer: &mut P, e: &NoViableAltError) -> String {
+    fn report_no_viable_alternative(
+        &self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &NoViableAltError,
+    ) -> String {
         let input = if e.start_token.get_token_type() == TOKEN_EOF {
             "<EOF>".to_owned()
         } else {
@@ -191,7 +235,11 @@ where
         format!("no viable alternative at input '{}'", input)
     }
 
-    fn report_input_mismatch(&self, recognizer: &P, e: &InputMisMatchError) -> String {
+    fn report_input_mismatch(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+        e: &InputMisMatchError,
+    ) -> String {
         format!(
             "mismatched input {} expecting {}",
             self.get_token_error_display(&e.base.offending_token),
@@ -201,7 +249,11 @@ where
         )
     }
 
-    fn report_failed_predicate(&self, recognizer: &P, e: &FailedPredicateError) -> String {
+    fn report_failed_predicate(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+        e: &FailedPredicateError,
+    ) -> String {
         format!(
             "rule {} {}",
             recognizer.get_rule_names()[recognizer.get_current_context().unwrap().get_rule_index()],
@@ -209,12 +261,16 @@ where
         )
     }
 
-    fn report_unwanted_token(&mut self, recognizer: &mut P, state: i32) {
+    fn report_unwanted_token(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
@@ -224,12 +280,16 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn report_missing_token(&mut self, recognizer: &mut P, state: i32) {
+    fn report_missing_token(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let expecting = self.get_expected_tokens(recognizer, state);
         let expecting = expecting.to_token_string(recognizer.get_vocabulary());
         let t = recognizer.get_current_token().borrow();
@@ -243,7 +303,11 @@ where
         recognizer.notify_error_listeners(msg, Some(t), None);
     }
 
-    fn single_token_insertion(&mut self, recognizer: &mut P, state: i32) -> bool {
+    fn single_token_insertion(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> bool {
         let current_token = recognizer.get_input_stream_mut().la(1);
 
         let atn = recognizer.get_interpreter().atn();
@@ -253,7 +317,8 @@ where
             .first()
             .unwrap()
             .get_target();
-        let expect_at_ll2 = atn.next_tokens_in_ctx(next, recognizer.get_current_context());
+        let ctx = recognizer.get_current_context().map(|ctx| ctx as _);
+        let expect_at_ll2 = atn.next_tokens_in_ctx(next, ctx);
         if expect_at_ll2.contains(current_token) {
             self.report_missing_token(recognizer, state);
             return true;
@@ -263,7 +328,7 @@ where
 
     fn single_token_deletion(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<Option<&'arena TF::Tok>, ANTLRError> {
         let next_token_type = recognizer.get_input_stream_mut().la(2);
@@ -278,7 +343,11 @@ where
         Ok(None)
     }
 
-    fn get_missing_symbol(&self, recognizer: &mut P, state: i32) -> &'arena mut TF::Tok {
+    fn get_missing_symbol(
+        &self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> &'arena mut TF::Tok {
         let expected = self.get_expected_tokens(recognizer, state);
         let expected_token_type = expected.get_min().unwrap_or(TOKEN_INVALID_TYPE);
         let token_text = if expected_token_type == TOKEN_EOF {
@@ -306,7 +375,11 @@ where
         )
     }
 
-    fn get_expected_tokens<'r>(&self, recognizer: &'r P, state: i32) -> Cow<'r, IntervalSet> {
+    fn get_expected_tokens<'r>(
+        &self,
+        recognizer: &'r dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Cow<'r, IntervalSet> {
         recognizer.get_expected_tokens(state)
     }
 
@@ -319,9 +392,13 @@ where
         format!("'{}'", escape_whitespaces(s, false))
     }
 
-    fn get_error_recovery_set(&self, recognizer: &P) -> IntervalSetBuf {
+    fn get_error_recovery_set(
+        &self,
+        recognizer: &dyn Parser<'input, 'arena, TF>,
+    ) -> IntervalSetBuf {
         let atn = recognizer.get_interpreter().atn();
-        let mut ctx = recognizer.get_current_context();
+        let mut ctx: Option<&dyn RuleContext> =
+            recognizer.get_current_context().map(|ctx| ctx as _);
         let mut recover_set = IntervalSetBuf::new();
         while let Some(c) = ctx {
             if c.get_invoking_state() < 0 {
@@ -331,15 +408,19 @@ where
             let invoking_state = atn.get_state(c.get_invoking_state());
             let tr = invoking_state.get_transitions().first().unwrap();
             let tr = tr.try_as::<RuleTransition>().unwrap();
-            let follow = atn.next_tokens::<TF::Tok>(&tr.follow_state);
+            let follow = atn.next_tokens(&tr.follow_state);
             recover_set.add_set(follow);
-            ctx = c.get_parent();
+            ctx = c.get_parent_ctx();
         }
         recover_set.remove_one(TOKEN_EPSILON);
         recover_set
     }
 
-    fn consume_until(&mut self, recognizer: &mut P, set: &IntervalSet) -> Result<(), ANTLRError> {
+    fn consume_until(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        set: &IntervalSet,
+    ) -> Result<(), ANTLRError> {
         let mut ttype = recognizer.get_input_stream_mut().la(1);
         while ttype != TOKEN_EOF && !set.contains(ttype) {
             recognizer.consume(self)?;
@@ -372,16 +453,16 @@ where
     #[inline(never)]
     fn skipped_subrule(
         &self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
-    ) -> Option<SkippedSubrule<'input, 'arena, P::Node, TF::Tok>> {
+    ) -> Option<SkippedSubrule<'input, 'arena>> {
         if self.error_recovery_mode {
             return None;
         }
         let atn = recognizer.get_interpreter().atn();
         let token = recognizer.get_input_stream_mut().la(1);
         let current = atn.make_state_ref(state);
-        let segments = parse_segments::<_, TF::Tok>(
+        let segments = parse_segments(
             atn,
             recognizer.get_current_context()?,
             current,
@@ -394,19 +475,19 @@ where
         // segment end does not expect. At a rule stop state, every token of the
         // rule adds to the expected tokens.
         let adds = |candidate: &ATNStateRef, end: &ATNStateRef| {
-            let mut added = atn.next_tokens::<TF::Tok>(candidate).to_owned();
+            let mut added = atn.next_tokens(candidate).to_owned();
             added.remove_one(TOKEN_EPSILON);
             if end.get_state_type_id() != ATNSTATE_RULE_STOP {
-                added.substract(atn.next_tokens::<TF::Tok>(end));
+                added.substract(atn.next_tokens(end));
             }
             added.length() > 0
         };
         let mut skipped = None;
         for segment in segments.iter().rev() {
-            if atn.next_tokens::<TF::Tok>(&segment.start).contains(token) {
+            if atn.next_tokens(&segment.start).contains(token) {
                 // A decision of the segment expected the current token, so the
                 // first later decision that cannot take it starts a new record.
-                skipped = mismatch_frontier::<TF::Tok>(atn, segment.start, segment.end, token)
+                skipped = mismatch_frontier(atn, segment.start, segment.end, token)
                     .filter(|frontier| adds(frontier, &segment.end))
                     .map(|frontier| SkippedSubrule {
                         state: frontier,
@@ -423,22 +504,21 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for DefaultErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF>
+    for DefaultErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    fn reset(&mut self, recognizer: &mut P) {
-        self.end_error_condition(recognizer)
+    fn reset(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+        self.end_error_condition()
     }
 
     #[cold]
     #[inline(never)]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         let t = self
@@ -465,7 +545,11 @@ where
     }
 
     #[cold]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         let recovery_state = e.get_recovery_state().unwrap_or_else(|| {
             recognizer
                 .get_current_context()
@@ -496,14 +580,18 @@ where
     }
 
     #[cold]
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError> {
         if self.in_error_recovery_mode(recognizer) {
             return Ok(false);
         }
         let next = recognizer.get_input_stream_mut().la(1);
         let atn = recognizer.get_interpreter().atn();
         let state_ref = atn.make_state_ref(state);
-        let next_tokens = atn.next_tokens::<TF::Tok>(&state_ref);
+        let next_tokens = atn.next_tokens(&state_ref);
         if next_tokens.contains(next) || next_tokens.contains(TOKEN_EPSILON) {
             return Ok(false);
         }
@@ -531,16 +619,16 @@ where
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, _recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         self.error_recovery_mode
     }
 
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         if self.in_error_recovery_mode(recognizer) {
             return;
         }
 
-        self.begin_error_condition(recognizer);
+        self.begin_error_condition();
         let msg = match e.as_ref() {
             ANTLRErrorKind::NoAltError(e) => self.report_no_viable_alternative(recognizer, e),
             ANTLRErrorKind::InputMismatchError(e) => self.report_input_mismatch(recognizer, e),
@@ -552,61 +640,66 @@ where
     }
 
     #[inline(always)]
-    fn report_match(&mut self, recognizer: &mut P) {
-        self.end_error_condition(recognizer);
-        //println!("matched token succesfully {}", recognizer.get_input_stream().la(1))
+    fn report_match(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {
+        self.end_error_condition();
+    }
+
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, _recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.end_error_condition();
+    }
+
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, _recognizer: &mut P) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.error_recovery_mode
     }
 }
 
-/// This implementation of `ANTLRErrorStrategy` responds to syntax errors
-/// by immediately canceling the parse operation with a
-/// `ParseCancellationException`. The implementation ensures that the
-/// [`ParserRuleContext.exception`] field is set for all parse tree nodes
-/// that were not completed prior to encountering the error.
+/// The bail error strategy cancels the parse at the first syntax error.
 ///
-/// <p> This error strategy is useful in the following scenarios.</p>
+/// `BailErrorStrategy` returns an `ANTLRError::FallThrough` error that wraps a
+/// [`ParseCancelledError`]. Use it in these cases:
 ///
-///  - Two-stage parsing: This error strategy allows the first stage of
-///    two-stage parsing to immediately terminate if an error is encountered,
-///    and immediately fall back to the second stage. This avoids wasted work
-///    on a recovery from errors in the first stage.
-///  - Silent validation: When syntax errors are not being reported or logged,
-///    and the parse result is simply ignored if errors occur, the
-///    `BailErrorStrategy` avoids wasting work on recovering from errors when
-///    the result will be ignored either way.
+/// - Two-stage parsing: The first stage stops at the first syntax error. The
+///   second stage then parses the input again.
+/// - Silent validation: If the caller discards a failed parse, bailing avoids
+///   the work of error recovery.
 ///
 /// # Usage
-/// ```ignore
-/// use dbt_antlr_runtime::error_strategy::BailErrorStrategy;
-/// myparser.err_handler = BailErrorStrategy::new();
-/// ```
 ///
-/// [`ParserRuleContext.exception`]: todo
-/// */
+/// Install it on a parser with `set_error_strategy` or `with_strategy`:
+///
+/// ```ignore
+/// parser.set_error_strategy(Box::new(BailErrorStrategy::new()));
+/// ```
 #[derive(Default, Debug)]
-pub struct BailErrorStrategy<'input, 'arena, TF, P>(DefaultErrorStrategy<'input, 'arena, TF, P>)
+pub struct BailErrorStrategy<'input, 'arena, TF>(DefaultErrorStrategy<'input, 'arena, TF>)
 where
     'input: 'arena,
-    TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>;
+    TF: TokenFactory<'input, 'arena> + 'arena;
 
-impl<'input, 'arena, TF, P> BailErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> BailErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates new instance of `BailErrorStrategy`
+    #[inline]
     pub fn new() -> Self {
         Self(DefaultErrorStrategy::new())
     }
 
-    fn process_error(&self, recognizer: &mut P, e: &ANTLRError) -> ANTLRError {
-        let mut ctx = recognizer.get_current_context();
-        let _: Option<()> = (|| loop {
-            ctx?.set_exception(e.clone(), recognizer.get_arena());
-            ctx = ctx.unwrap().get_parent()
-        })();
+    fn process_error(
+        &self,
+        _recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> ANTLRError {
         ANTLRError::fall_through(Arc::new(ParseCancelledError(e.clone())))
     }
 }
@@ -628,22 +721,20 @@ impl Display for ParseCancelledError {
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for BailErrorStrategy<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF> for BailErrorStrategy<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     #[inline(always)]
-    fn reset(&mut self, recognizer: &mut P) {
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         self.0.reset(recognizer)
     }
 
     #[cold]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         let err = ANTLRError::input_mismatch(recognizer, state);
@@ -652,61 +743,72 @@ where
     }
 
     #[cold]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         Err(self.process_error(recognizer, e))
     }
 
     #[inline(always)]
-    fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        _recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        _state: i32,
+    ) -> Result<bool, ANTLRError> {
         Ok(false)
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         self.0.in_error_recovery_mode(recognizer)
     }
 
     #[inline(always)]
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         self.0.report_error(recognizer, e)
     }
 
     #[inline(always)]
-    fn report_match(&mut self, _recognizer: &mut P) {}
+    fn report_match(&mut self, _recognizer: &mut dyn Parser<'input, 'arena, TF>) {}
+
+    #[inline]
+    fn take_bail(&mut self) -> Option<BailErrorStrategy<'input, 'arena, TF>> {
+        Some(std::mem::replace(self, Self::new()))
+    }
 }
 
-enum ErrorStrategyRepr<'input, 'arena, TF, P>
+enum ErrorStrategyRepr<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    Default(DefaultErrorStrategy<'input, 'arena, TF, P>),
+    Default(DefaultErrorStrategy<'input, 'arena, TF>),
+    Bail(BailErrorStrategy<'input, 'arena, TF>),
     Custom { data: *mut (), vtable: *const () },
 }
 
-/// Internal error-strategy wrapper that stores `DefaultErrorStrategy` inline
-/// and type-erases custom boxed strategies covariantly over `'input`.
+/// Internal error-strategy wrapper that stores `DefaultErrorStrategy` and
+/// `BailErrorStrategy` inline and type-erases custom boxed strategies.
 ///
 /// NOTE: this is an *internal* type, declared public only because generated
 /// parsers hold it as a field.
-pub struct ErrorStrategyDelegate<'input, 'arena, TF, P>
+pub struct ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
-    repr: ErrorStrategyRepr<'input, 'arena, TF, P>,
+    repr: ErrorStrategyRepr<'input, 'arena, TF>,
 
-    // Invariant over 'arena, covariant over 'input, TF, P
-    _marker: PhantomData<(&'input (), *mut &'arena (), TF, P)>,
+    // Invariant over 'input, 'arena, and TF.
+    _marker: PhantomData<*mut (&'input (), &'arena (), TF)>,
 }
 
-impl<'input, 'arena, TF, P> fmt::Debug for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> fmt::Debug for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         match &self.repr {
@@ -714,6 +816,11 @@ where
                 .debug_struct("ErrorStrategyDelegate")
                 .field("kind", &"default")
                 .field("error_recovery_mode", &s.error_recovery_mode)
+                .finish_non_exhaustive(),
+            ErrorStrategyRepr::Bail(s) => f
+                .debug_struct("ErrorStrategyDelegate")
+                .field("kind", &"bail")
+                .field("error_recovery_mode", &s.0.error_recovery_mode)
                 .finish_non_exhaustive(),
             ErrorStrategyRepr::Custom { data, .. } => f
                 .debug_struct("ErrorStrategyDelegate")
@@ -723,11 +830,10 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     /// Creates an inline `DefaultErrorStrategy` delegate with no heap allocation.
     #[inline]
@@ -742,7 +848,14 @@ where
     ///
     /// This is an internal type that is only meant to be constructed by
     /// generated code, NOT for public consumption.
-    pub unsafe fn new(s: Box<dyn ErrorStrategy<'input, 'arena, TF, P> + 'arena>) -> Self {
+    #[inline]
+    pub unsafe fn new(mut s: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        if let Some(bail) = s.take_bail() {
+            return Self {
+                repr: ErrorStrategyRepr::Bail(bail),
+                _marker: PhantomData,
+            };
+        }
         let raw = Box::into_raw(s);
         // SAFETY: *mut dyn Trait is a fat pointer (data_ptr, vtable_ptr).
         let (data, vtable): (*mut (), *const ()) = unsafe { std::mem::transmute(raw) };
@@ -756,33 +869,102 @@ where
     unsafe fn custom_as_mut_dyn<'a>(
         data: *mut (),
         vtable: *const (),
-    ) -> &'a mut (dyn ErrorStrategy<'input, 'arena, TF, P> + 'arena) {
-        // SAFETY: the [ErrorStrategy] trait is covariant over 'input and
-        // 'arena, and the caller holds `&mut self` for the lifetime of the call.
+    ) -> &'a mut (dyn ErrorStrategy<'input, 'arena, TF> + 'arena) {
+        // SAFETY: `data` and `vtable` come from `Box::into_raw` on a
+        // `Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>`.
+        // `ErrorStrategyDelegate` is invariant over `'input`, `'arena`, and
+        // `TF`, so the stored object has these parameters. The caller holds
+        // `&mut self`, so no other reference to the object is active.
         std::mem::transmute((data, vtable))
     }
 
     /// Reports and recovers from a rule error, or returns unrecoverable errors.
-    #[cold]
-    #[inline(never)]
-    pub fn handle_rule_error(
+    ///
+    /// Generated parsers call this method and the methods below with their
+    /// concrete parser type. These methods convert the parser with
+    /// [`Parser::as_dyn_parser_mut`] before they call the [`ErrorStrategy`]
+    /// methods. Thus the generated code does not make its own vtable for the
+    /// parser type.
+    #[inline]
+    pub fn handle_rule_error<P>(
         &mut self,
         recognizer: &mut P,
+        e: ANTLRError,
+    ) -> Result<(), ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.handle_rule_error_dyn(recognizer.as_dyn_parser_mut(), e)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn handle_rule_error_dyn(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         e: ANTLRError,
     ) -> Result<(), ANTLRError> {
         if !e.is_recoverable() {
             return Err(e);
         }
-        self.report_error(recognizer, &e);
-        self.recover(recognizer, &e)
+        ErrorStrategy::report_error(self, recognizer, &e);
+        ErrorStrategy::recover(self, recognizer, &e)
+    }
+
+    /// Calls [`ErrorStrategy::sync`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn sync<P>(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::sync(self, recognizer.as_dyn_parser_mut(), state)
+    }
+
+    /// Calls [`ErrorStrategy::recover_inline`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn recover_inline<P>(
+        &mut self,
+        recognizer: &mut P,
+        state: i32,
+    ) -> Result<&'arena TF::Tok, ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::recover_inline(self, recognizer.as_dyn_parser_mut(), state)
+    }
+
+    /// Calls [`ErrorStrategy::recover`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn recover<P>(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError>
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::recover(self, recognizer.as_dyn_parser_mut(), e)
+    }
+
+    /// Calls [`ErrorStrategy::report_error`] (see [`Self::handle_rule_error`]).
+    #[inline]
+    pub fn report_error<P>(&mut self, recognizer: &mut P, e: &ANTLRError)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        ErrorStrategy::report_error(self, recognizer.as_dyn_parser_mut(), e)
+    }
+
+    /// Calls [`ErrorStrategy::report_match`] (see [`Self::handle_rule_error`]).
+    #[inline(always)]
+    pub fn report_match<P>(&mut self, recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        self.report_match_for(recognizer)
     }
 }
 
-impl<'input, 'arena, TF, P> Drop for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> Drop for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     fn drop(&mut self) {
         if let ErrorStrategyRepr::Custom { data, vtable } = self.repr {
@@ -793,17 +975,17 @@ where
     }
 }
 
-impl<'input, 'arena, TF, P> ErrorStrategy<'input, 'arena, TF, P>
-    for ErrorStrategyDelegate<'input, 'arena, TF, P>
+impl<'input, 'arena, TF> ErrorStrategy<'input, 'arena, TF>
+    for ErrorStrategyDelegate<'input, 'arena, TF>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
 {
     #[inline(always)]
-    fn reset(&mut self, recognizer: &mut P) {
+    fn reset(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.reset(recognizer),
+            ErrorStrategyRepr::Bail(s) => s.reset(recognizer),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.reset(recognizer)
             }
@@ -813,11 +995,12 @@ where
     #[inline(always)]
     fn recover_inline(
         &mut self,
-        recognizer: &mut P,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
         state: i32,
     ) -> Result<&'arena TF::Tok, ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.recover_inline(recognizer, state),
+            ErrorStrategyRepr::Bail(s) => s.recover_inline(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover_inline(recognizer, state)
             }
@@ -825,9 +1008,14 @@ where
     }
 
     #[inline(always)]
-    fn recover(&mut self, recognizer: &mut P, e: &ANTLRError) -> Result<(), ANTLRError> {
+    fn recover(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        e: &ANTLRError,
+    ) -> Result<(), ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.recover(recognizer, e),
+            ErrorStrategyRepr::Bail(s) => s.recover(recognizer, e),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.recover(recognizer, e)
             }
@@ -836,9 +1024,14 @@ where
 
     #[cold]
     #[inline(never)]
-    fn sync(&mut self, recognizer: &mut P, state: i32) -> Result<bool, ANTLRError> {
+    fn sync(
+        &mut self,
+        recognizer: &mut dyn Parser<'input, 'arena, TF>,
+        state: i32,
+    ) -> Result<bool, ANTLRError> {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.sync(recognizer, state),
+            ErrorStrategyRepr::Bail(s) => s.sync(recognizer, state),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.sync(recognizer, state)
             }
@@ -846,9 +1039,10 @@ where
     }
 
     #[inline(always)]
-    fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {
+    fn in_error_recovery_mode(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) -> bool {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.in_error_recovery_mode(recognizer),
+            ErrorStrategyRepr::Default(s) => s.error_recovery_mode,
+            ErrorStrategyRepr::Bail(s) => s.0.error_recovery_mode,
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }
                     .in_error_recovery_mode(recognizer)
@@ -857,9 +1051,10 @@ where
     }
 
     #[inline(always)]
-    fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+    fn report_error(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>, e: &ANTLRError) {
         match &mut self.repr {
             ErrorStrategyRepr::Default(s) => s.report_error(recognizer, e),
+            ErrorStrategyRepr::Bail(s) => s.report_error(recognizer, e),
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.report_error(recognizer, e)
             }
@@ -867,13 +1062,72 @@ where
     }
 
     #[inline(always)]
-    fn report_match(&mut self, recognizer: &mut P) {
+    fn report_match(&mut self, recognizer: &mut dyn Parser<'input, 'arena, TF>) {
         match &mut self.repr {
-            ErrorStrategyRepr::Default(s) => s.report_match(recognizer),
+            ErrorStrategyRepr::Default(s) => s.end_error_condition(),
+            ErrorStrategyRepr::Bail(_) => {}
             ErrorStrategyRepr::Custom { data, vtable } => {
                 unsafe { Self::custom_as_mut_dyn(*data, *vtable) }.report_match(recognizer)
             }
         }
+    }
+
+    #[inline(always)]
+    fn report_match_for<P>(&mut self, recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        match &mut self.repr {
+            ErrorStrategyRepr::Default(s) => s.end_error_condition(),
+            ErrorStrategyRepr::Bail(_) => {}
+            ErrorStrategyRepr::Custom { data, vtable } => {
+                Self::report_match_custom(*data, *vtable, recognizer)
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn in_error_recovery_mode_for<P>(&mut self, recognizer: &mut P) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        match &mut self.repr {
+            ErrorStrategyRepr::Default(s) => s.error_recovery_mode,
+            ErrorStrategyRepr::Bail(s) => s.0.error_recovery_mode,
+            ErrorStrategyRepr::Custom { data, vtable } => {
+                Self::in_error_recovery_mode_custom(*data, *vtable, recognizer)
+            }
+        }
+    }
+}
+
+impl<'input, 'arena, TF> ErrorStrategyDelegate<'input, 'arena, TF>
+where
+    'input: 'arena,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
+    #[cold]
+    #[inline(never)]
+    fn report_match_custom<P>(data: *mut (), vtable: *const (), recognizer: &mut P)
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        unsafe { Self::custom_as_mut_dyn(data, vtable) }
+            .report_match(recognizer.as_dyn_parser_mut())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn in_error_recovery_mode_custom<P>(
+        data: *mut (),
+        vtable: *const (),
+        recognizer: &mut P,
+    ) -> bool
+    where
+        P: Parser<'input, 'arena, TF> + ?Sized,
+    {
+        unsafe { Self::custom_as_mut_dyn(data, vtable) }
+            .in_error_recovery_mode(recognizer.as_dyn_parser_mut())
     }
 }
 
@@ -895,11 +1149,11 @@ where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
     P: Parser<'input, 'arena, TF>,
-    E: ErrorStrategy<'input, 'arena, TF, P> + ?Sized,
+    E: ErrorStrategy<'input, 'arena, TF> + ?Sized,
 {
     loop {
         if !matches!(error.as_ref(), ANTLRErrorKind::NoAltError(_))
-            || !err_handler.sync(recognizer, state)?
+            || !err_handler.sync(recognizer.as_dyn_parser_mut(), state)?
         {
             return Err(error);
         }
@@ -910,29 +1164,67 @@ where
     }
 }
 
+/// A rule context of the parse tree.
+type Ctx<'input, 'arena> = &'arena dyn ParserRuleContext<'input, 'arena>;
+
+/// Returns true if `a` and `b` are the same parse tree node.
+fn same_node(a: Ctx<'_, '_>, b: Ctx<'_, '_>) -> bool {
+    std::ptr::addr_eq(
+        a as *const dyn ParserRuleContext,
+        b as *const dyn ParserRuleContext,
+    )
+}
+
+/// Returns `token`, or `None` if `token` is the placeholder of a missing start
+/// or stop token.
+fn present_token(token: &dyn Token) -> Option<&dyn Token> {
+    (token.get_token_type() != TOKEN_INVALID_TYPE).then_some(token)
+}
+
+/// The first `len` children of the rule context `node`.
+#[derive(Clone, Copy)]
+struct Children<'input, 'arena> {
+    node: Ctx<'input, 'arena>,
+    len: usize,
+}
+
+impl<'input, 'arena> Children<'input, 'arena> {
+    fn of(node: Ctx<'input, 'arena>) -> Self {
+        Self {
+            node,
+            len: node.get_child_count(),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn get(&self, index: usize) -> Ctx<'input, 'arena> {
+        debug_assert!(index < self.len);
+        self.node
+            .get_child_ctx(index)
+            .expect("child index is in range")
+    }
+
+    fn last(&self) -> Option<Ctx<'input, 'arena>> {
+        self.len.checked_sub(1).map(|index| self.get(index))
+    }
+}
+
 /// A subrule that the parse skipped before a failed match: the ATN state
 /// before the skipped tokens, and the context of that state.
-struct SkippedSubrule<'input, 'arena, Node, Tok>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
+struct SkippedSubrule<'input, 'arena> {
     state: ATNStateRef,
-    ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+    ctx: Ctx<'input, 'arena>,
 }
 
 /// A part of the parse without tokens in one context: from `start`, the
 /// state after a token or a rule call, to `end`.
-struct Segment<'input, 'arena, Node, Tok>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
+struct Segment<'input, 'arena> {
     start: ATNStateRef,
     end: ATNStateRef,
-    ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+    ctx: Ctx<'input, 'arena>,
 }
 
 /// Splits the parse from the token at index `last_token` to the state
@@ -940,36 +1232,26 @@ where
 ///
 /// If an active context on the call stack has not consumed a token yet,
 /// this function climbs to its parent context at the invoking state.
-fn parse_segments<'input, 'arena, Node, Tok>(
+fn parse_segments<'input, 'arena>(
     atn: &ATN,
-    ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
+    ctx: Ctx<'input, 'arena>,
     current: ATNStateRef,
     last_token: Option<isize>,
-) -> Vec<Segment<'input, 'arena, Node, Tok>>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    enum Step<'input, 'arena, Node, Tok>
-    where
-        'input: 'arena,
-        Node: NodeKindType<'arena, Tok>,
-        Tok: Token + 'input,
-    {
+) -> Vec<Segment<'input, 'arena>> {
+    enum Step<'input, 'arena> {
         Context {
-            ctx: &'arena TreeNode<'input, 'arena, Node, Tok>,
-            children: &'arena [&'arena TreeNode<'input, 'arena, Node, Tok>],
+            ctx: Ctx<'input, 'arena>,
+            children: Children<'input, 'arena>,
             end: ATNStateRef,
             is_active: bool,
         },
-        Segment(Segment<'input, 'arena, Node, Tok>),
+        Segment(Segment<'input, 'arena>),
     }
 
     let mut segments = Vec::new();
     let mut stack = vec![Step::Context {
         ctx,
-        children: ctx.children_slice(),
+        children: Children::of(ctx),
         end: current,
         is_active: true,
     }];
@@ -983,30 +1265,27 @@ where
                 is_active,
             } => (ctx, children, end, is_active),
             Step::Segment(segment) => {
-                if epsilon_reaches::<Tok>(atn, segment.start, segment.end) {
+                if epsilon_reaches(atn, segment.start, segment.end) {
                     segments.push(segment);
                 }
                 continue;
             }
         };
 
-        let climb = |stack: &mut Vec<Step<'input, 'arena, Node, Tok>>| {
+        let climb = |stack: &mut Vec<Step<'input, 'arena>>| {
             if !is_active {
                 return;
             }
-            let Some(parent) = ctx.get_parent() else {
+            let Some(parent) = ParserRuleContext::get_parent_ctx(ctx) else {
                 return;
             };
             let Some((call, _)) = call_states(atn, ctx, parent.get_rule_index()) else {
                 return;
             };
-            let parent_children = parent.children_slice();
-            let completed = match parent_children.last() {
-                Some(last) if std::ptr::eq(*last, ctx) => {
-                    &parent_children[..parent_children.len() - 1]
-                }
-                _ => parent_children,
-            };
+            let mut completed = Children::of(parent);
+            if completed.last().is_some_and(|last| same_node(last, ctx)) {
+                completed.len -= 1;
+            }
             stack.push(Step::Context {
                 ctx: parent,
                 children: completed,
@@ -1017,7 +1296,7 @@ where
 
         if children.is_empty() {
             let start = atn.rule_to_start_state[ctx.get_rule_index()];
-            if epsilon_reaches::<Tok>(atn, start, end) {
+            if epsilon_reaches(atn, start, end) {
                 segments.push(Segment { start, end, ctx });
             }
             climb(&mut stack);
@@ -1028,10 +1307,9 @@ where
             break;
         };
         let mut child = trailing.child;
-        if let Some(terminal) = child.as_terminal_node() {
-            let token_type = terminal.symbol.get_token_type();
+        if let Some(token) = child.as_terminal_token() {
             if let Some(start) =
-                state_after_token::<Tok>(atn, ctx.get_rule_index(), token_type, end)
+                state_after_token(atn, ctx.get_rule_index(), token.get_token_type(), end)
             {
                 segments.push(Segment { start, end, ctx });
                 break;
@@ -1044,7 +1322,7 @@ where
         let Some((call, follow)) = call_states(atn, child, ctx.get_rule_index()) else {
             break;
         };
-        if !epsilon_reaches::<Tok>(atn, follow, end) {
+        if !epsilon_reaches(atn, follow, end) {
             break;
         }
         segments.push(Segment {
@@ -1064,7 +1342,7 @@ where
         }
         stack.push(Step::Context {
             ctx: child,
-            children: child.children_slice(),
+            children: Children::of(child),
             end: atn.rule_to_stop_state[child.get_rule_index()],
             is_active: false,
         });
@@ -1077,7 +1355,7 @@ where
 ///
 /// Returns `None` when no such state exists, or when two such states have
 /// different next tokens.
-fn mismatch_frontier<Tok: Token>(
+fn mismatch_frontier(
     atn: &ATN,
     from: ATNStateRef,
     target: ATNStateRef,
@@ -1087,15 +1365,14 @@ fn mismatch_frontier<Tok: Token>(
     let mut visited = HashSet::new();
     let mut pending = vec![from];
     while let Some(state) = pending.pop() {
-        if !visited.insert(state.get_state_number()) || !epsilon_reaches::<Tok>(atn, state, target)
-        {
+        if !visited.insert(state.get_state_number()) || !epsilon_reaches(atn, state, target) {
             continue;
         }
-        let next = atn.next_tokens::<Tok>(&state);
+        let next = atn.next_tokens(&state);
         if !next.contains(token) {
             match frontier {
                 None => frontier = Some(state),
-                Some(other) if atn.next_tokens::<Tok>(&other) == next => {}
+                Some(other) if atn.next_tokens(&other) == next => {}
                 Some(_) => return None,
             }
             continue;
@@ -1106,7 +1383,7 @@ fn mismatch_frontier<Tok: Token>(
         for transition in state.get_transitions() {
             if let Some(rule_transition) = transition.try_as::<RuleTransition>() {
                 if atn
-                    .next_tokens::<Tok>(&transition.get_target())
+                    .next_tokens(&transition.get_target())
                     .contains(TOKEN_EPSILON)
                 {
                     pending.push(rule_transition.follow_state);
@@ -1120,30 +1397,20 @@ fn mismatch_frontier<Tok: Token>(
 }
 
 /// The rightmost completed child of a context at `last_token`.
-struct TrailingChild<'input, 'arena, Node, Tok>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    child: &'arena TreeNode<'input, 'arena, Node, Tok>,
+struct TrailingChild<'input, 'arena> {
+    child: Ctx<'input, 'arena>,
     /// The rule without tokens after a terminal `child`.
-    empty_rule_after: Option<&'arena TreeNode<'input, 'arena, Node, Tok>>,
+    empty_rule_after: Option<Ctx<'input, 'arena>>,
     /// True when every completed child of the context matched no tokens.
     all_empty: bool,
 }
 
 /// Whether the rule context `node` matched no tokens.
-fn is_empty_rule<'input, 'arena, Node, Tok>(node: &TreeNode<'input, 'arena, Node, Tok>) -> bool
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
+fn is_empty_rule(node: Ctx<'_, '_>) -> bool {
     if node.get_child_count() == 0 {
         return true;
     }
-    match (node.get_start_token(), node.get_stop_token()) {
+    match (present_token(node.start()), present_token(node.stop())) {
         (Some(start), Some(stop)) => start.get_token_index() > stop.get_token_index(),
         (_, None) => true,
         (None, Some(_)) => false,
@@ -1151,47 +1418,34 @@ where
 }
 
 /// Whether the child `node` ends at the token with index `last_token`.
-fn ends_at<'input, 'arena, Node, Tok>(
-    node: &TreeNode<'input, 'arena, Node, Tok>,
-    last_token: Option<isize>,
-) -> bool
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    if node.as_error_node().is_some() {
+fn ends_at(node: Ctx<'_, '_>, last_token: Option<isize>) -> bool {
+    if node.is_error_node() {
         return false;
     }
-    let end = match node.as_terminal_node() {
-        Some(terminal) => Some(terminal.symbol.get_token_index()),
-        None => node.get_stop_token().map(|stop| stop.get_token_index()),
+    let end = match node.as_terminal_token() {
+        Some(token) => Some(token.get_token_index()),
+        None => present_token(node.stop()).map(|stop| stop.get_token_index()),
     };
     end.is_none_or(|index| index >= 0) && end == last_token
 }
 
 /// Finds the child in `children` that consumed the last token, at index
 /// `last_token`. The search steps back over trailing rules without tokens.
-fn trailing_child<'input, 'arena, Node, Tok>(
-    children: &[&'arena TreeNode<'input, 'arena, Node, Tok>],
+fn trailing_child<'input, 'arena>(
+    children: Children<'input, 'arena>,
     last_token: Option<isize>,
-) -> Option<TrailingChild<'input, 'arena, Node, Tok>>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
-    let mut index = children.len().checked_sub(1)?;
-    let mut child = children[index];
+) -> Option<TrailingChild<'input, 'arena>> {
+    let mut index = children.len.checked_sub(1)?;
+    let mut child = children.get(index);
     if !ends_at(child, last_token) {
         return None;
     }
-    while index > 0 && child.as_terminal_node().is_none() && is_empty_rule(child) {
-        let previous = children[index - 1];
+    while index > 0 && child.as_terminal_token().is_none() && is_empty_rule(child) {
+        let previous = children.get(index - 1);
         if !ends_at(previous, last_token) {
             break;
         }
-        if previous.as_terminal_node().is_some() {
+        if previous.as_terminal_token().is_some() {
             return Some(TrailingChild {
                 child: previous,
                 empty_rule_after: Some(child),
@@ -1201,7 +1455,7 @@ where
         index -= 1;
         child = previous;
     }
-    let all_empty = index == 0 && child.as_terminal_node().is_none() && is_empty_rule(child);
+    let all_empty = index == 0 && child.as_terminal_token().is_none() && is_empty_rule(child);
     Some(TrailingChild {
         child,
         empty_rule_after: None,
@@ -1211,16 +1465,11 @@ where
 
 /// The invoking state and follow state in `parent_rule` of the rule call
 /// that created the context `node`.
-fn call_states<'input, 'arena, Node, Tok>(
+fn call_states(
     atn: &ATN,
-    node: &TreeNode<'input, 'arena, Node, Tok>,
+    node: Ctx<'_, '_>,
     parent_rule: usize,
-) -> Option<(ATNStateRef, ATNStateRef)>
-where
-    'input: 'arena,
-    Node: NodeKindType<'arena, Tok>,
-    Tok: Token + 'input,
-{
+) -> Option<(ATNStateRef, ATNStateRef)> {
     let invoking_state = node.get_invoking_state();
     if invoking_state < 0 {
         return None;
@@ -1237,7 +1486,7 @@ where
 
 /// Whether a path without tokens in the rule of `from` leads to `target`.
 /// The path can skip a nullable rule call.
-fn epsilon_reaches<Tok: Token>(atn: &ATN, from: ATNStateRef, target: ATNStateRef) -> bool {
+fn epsilon_reaches(atn: &ATN, from: ATNStateRef, target: ATNStateRef) -> bool {
     let mut visited = HashSet::new();
     let mut pending = vec![from];
     while let Some(state) = pending.pop() {
@@ -1252,7 +1501,7 @@ fn epsilon_reaches<Tok: Token>(atn: &ATN, from: ATNStateRef, target: ATNStateRef
         for transition in state.get_transitions() {
             if let Some(rule_transition) = transition.try_as::<RuleTransition>() {
                 if atn
-                    .next_tokens::<Tok>(&transition.get_target())
+                    .next_tokens(&transition.get_target())
                     .contains(TOKEN_EPSILON)
                 {
                     pending.push(rule_transition.follow_state);
@@ -1270,7 +1519,7 @@ fn epsilon_reaches<Tok: Token>(atn: &ATN, from: ATNStateRef, target: ATNStateRef
 ///
 /// Returns `None` when no such state exists, or when two such states have
 /// different next tokens.
-fn state_after_token<Tok: Token>(
+fn state_after_token(
     atn: &ATN,
     rule_index: usize,
     token_type: i32,
@@ -1294,13 +1543,13 @@ fn state_after_token<Tok: Token>(
             pending.push(next);
             if transition.is_epsilon()
                 || !transition.matches(token_type, TOKEN_MIN_USER_TOKEN_TYPE, atn.max_token_type)
-                || !epsilon_reaches::<Tok>(atn, next, target)
+                || !epsilon_reaches(atn, next, target)
             {
                 continue;
             }
             match found {
                 None => found = Some(next),
-                Some(other) if atn.next_tokens::<Tok>(&other) == atn.next_tokens::<Tok>(&next) => {}
+                Some(other) if atn.next_tokens(&other) == atn.next_tokens(&next) => {}
                 Some(_) => return None,
             }
         }

@@ -111,7 +111,7 @@ impl LexerAction {
                 action_index,
                 ..
             } => {
-                lexer.action(None, rule_index, action_index);
+                lexer.action(rule_index, action_index);
             }
             LexerAction::Mode(mode) => lexer.set_mode(mode as usize),
             LexerAction::More => lexer.more(),

@@ -120,8 +120,7 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
     base: ParserInterpreterBase<'input, 'arena, Input, TF>,
-    err_handler:
-        ErrorStrategyDelegate<'input, 'arena, TF, ParserInterpreterBase<'input, 'arena, Input, TF>>,
+    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
     state: i32,
 
     /// This stack holds the `(_parentctx, _parentState)` pair for each active
@@ -221,12 +220,7 @@ where
         rule_names: &'static [&'static str],
         atn: &'static ATN,
         input: Input,
-        err_handler: ErrorStrategyDelegate<
-            'input,
-            'arena,
-            TF,
-            ParserInterpreterBase<'input, 'arena, Input, TF>,
-        >,
+        err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
     ) -> Self {
         let atn_manager: &'static ParserATNSimulatorManager =
             Box::leak(Box::new(ParserATNSimulatorManager::new(atn)));
@@ -273,10 +267,7 @@ where
         rule_names: &'static [&'static str],
         atn: &'static ATN,
         input: Input,
-        strategy: Box<
-            dyn ErrorStrategy<'input, 'arena, TF, ParserInterpreterBase<'input, 'arena, Input, TF>>
-                + 'arena,
-        >,
+        strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>,
     ) -> Self {
         Self::with_delegate(
             arena,
@@ -314,10 +305,7 @@ where
     /// Replaces the error strategy of this interpreter.
     pub fn set_error_strategy(
         &mut self,
-        strategy: Box<
-            dyn ErrorStrategy<'input, 'arena, TF, ParserInterpreterBase<'input, 'arena, Input, TF>>
-                + 'arena,
-        >,
+        strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>,
     ) {
         self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
     }
@@ -484,11 +472,10 @@ where
                 let predicate_transition = transition
                     .try_as::<PredicateTransition>()
                     .expect("predicate transition");
-                let ctx = self.base.ctx();
                 if !self.base.sempred(
-                    ctx,
                     predicate_transition.rule_index(),
                     predicate_transition.pred_index(),
+                    true,
                 ) {
                     return Err(ANTLRError::failed_predicate(
                         &mut self.base,
@@ -502,9 +489,7 @@ where
                 let action_transition = transition
                     .try_as::<ActionTransition>()
                     .expect("action transition");
-                let ctx = self.base.ctx();
                 self.base.action(
-                    ctx,
                     action_transition.rule_index(),
                     action_transition.action_index(),
                 );

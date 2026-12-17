@@ -711,7 +711,7 @@ mod tests {
     impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for CollectingErrorListener
     where
         'input: 'arena,
-        R: dbt_antlr_runtime::recognizer::Recognizer<'input, 'arena, Tok>,
+        R: dbt_antlr_runtime::recognizer::Recognizer<'input, 'arena, Tok> + ?Sized,
         Tok: Token + 'input,
     {
         fn syntax_error(
@@ -733,18 +733,16 @@ mod tests {
     /// rule at the first error (no inline recovery, no `sync` consumption)
     /// but consume the offending token so it lands in the parse tree as an
     /// error node.
-    struct BailButConsumeErrorStrategy<'input, 'arena, TF, P>
+    struct BailButConsumeErrorStrategy<'input, 'arena, TF>
     where
         TF: dbt_antlr_runtime::token_factory::TokenFactory<'input, 'arena>,
-        P: dbt_antlr_runtime::Parser<'input, 'arena, TF>,
     {
-        delegate: dbt_antlr_runtime::error_strategy::DefaultErrorStrategy<'input, 'arena, TF, P>,
+        delegate: dbt_antlr_runtime::error_strategy::DefaultErrorStrategy<'input, 'arena, TF>,
     }
 
-    impl<'input, 'arena, TF, P> BailButConsumeErrorStrategy<'input, 'arena, TF, P>
+    impl<'input, 'arena, TF> BailButConsumeErrorStrategy<'input, 'arena, TF>
     where
         TF: dbt_antlr_runtime::token_factory::TokenFactory<'input, 'arena>,
-        P: dbt_antlr_runtime::Parser<'input, 'arena, TF>,
     {
         fn new() -> Self {
             Self {
@@ -753,26 +751,28 @@ mod tests {
         }
     }
 
-    impl<'input, 'arena, TF, P>
-        dbt_antlr_runtime::error_strategy::ErrorStrategy<'input, 'arena, TF, P>
-        for BailButConsumeErrorStrategy<'input, 'arena, TF, P>
+    impl<'input, 'arena, TF> dbt_antlr_runtime::error_strategy::ErrorStrategy<'input, 'arena, TF>
+        for BailButConsumeErrorStrategy<'input, 'arena, TF>
     where
         TF: dbt_antlr_runtime::token_factory::TokenFactory<'input, 'arena>,
-        P: dbt_antlr_runtime::Parser<'input, 'arena, TF>,
     {
-        fn reset(&mut self, recognizer: &mut P) {
+        fn reset(&mut self, recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>) {
             self.delegate.reset(recognizer);
         }
 
         fn recover_inline(
             &mut self,
-            recognizer: &mut P,
+            recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
             state: i32,
         ) -> Result<&'arena TF::Tok, ANTLRError> {
             Err(ANTLRError::input_mismatch(recognizer, state))
         }
 
-        fn recover(&mut self, recognizer: &mut P, _e: &ANTLRError) -> Result<(), ANTLRError> {
+        fn recover(
+            &mut self,
+            recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
+            _e: &ANTLRError,
+        ) -> Result<(), ANTLRError> {
             let index = recognizer.get_input_stream().index();
             let size = recognizer.get_input_stream().size();
             if index < size - 1 {
@@ -782,20 +782,34 @@ mod tests {
             Ok(())
         }
 
-        fn sync(&mut self, _recognizer: &mut P, _state: i32) -> Result<bool, ANTLRError> {
+        fn sync(
+            &mut self,
+            _recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
+            _state: i32,
+        ) -> Result<bool, ANTLRError> {
             // don't consume anything; let it fail later
             Ok(false)
         }
 
-        fn in_error_recovery_mode(&mut self, recognizer: &mut P) -> bool {
+        fn in_error_recovery_mode(
+            &mut self,
+            recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
+        ) -> bool {
             self.delegate.in_error_recovery_mode(recognizer)
         }
 
-        fn report_error(&mut self, recognizer: &mut P, e: &ANTLRError) {
+        fn report_error(
+            &mut self,
+            recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
+            e: &ANTLRError,
+        ) {
             self.delegate.report_error(recognizer, e);
         }
 
-        fn report_match(&mut self, recognizer: &mut P) {
+        fn report_match(
+            &mut self,
+            recognizer: &mut dyn dbt_antlr_runtime::Parser<'input, 'arena, TF>,
+        ) {
             self.delegate.report_match(recognizer);
         }
     }

@@ -7,7 +7,7 @@ use crate::atn::atn_config_set::{ATNConfigSet, MutableATNConfigSet};
 use crate::dfa::DFA;
 use crate::errors::ANTLRError;
 
-use crate::parser::Parser;
+use crate::parser::{DynParser, Parser};
 use crate::recognizer::Recognizer;
 
 use crate::token::{CommonToken, Token};
@@ -20,7 +20,7 @@ use std::fmt::Debug;
 pub trait ErrorListener<'input, 'arena, R, Tok = CommonToken<'input>>
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
+    R: Recognizer<'input, 'arena, Tok> + ?Sized,
     Tok: Token + 'input,
 {
     /// Called when parser/lexer encounter hard error.
@@ -89,7 +89,7 @@ pub struct ConsoleErrorListener;
 impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for ConsoleErrorListener
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
+    R: Recognizer<'input, 'arena, Tok> + ?Sized,
     Tok: Token + 'input,
 {
     fn syntax_error(
@@ -102,142 +102,6 @@ where
         _e: Option<&ANTLRError>,
     ) {
         eprintln!("line {}:{} {}", line, column, msg);
-    }
-}
-
-// #[derive(Debug)]
-pub(crate) struct ProxyErrorListener<'a, 'input, 'arena, R, Tok>
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    pub has_default_console_listener: bool,
-    pub primary: Option<&'a ErrorListenerDelegate<'input, 'arena, R, Tok>>,
-    pub delegates: &'a [ErrorListenerDelegate<'input, 'arena, R, Tok>],
-}
-
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok>
-    for ProxyErrorListener<'_, 'input, 'arena, R, Tok>
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn syntax_error(
-        &self,
-        recognizer: &R,
-        offending_symbol: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        e: Option<&ANTLRError>,
-    ) {
-        if self.has_default_console_listener {
-            ConsoleErrorListener.syntax_error(recognizer, offending_symbol, line, column, msg, e);
-        }
-        if let Some(listener) = self.primary {
-            listener.syntax_error(recognizer, offending_symbol, line, column, msg, e);
-        }
-        for listener in self.delegates {
-            listener.syntax_error(recognizer, offending_symbol, line, column, msg, e);
-        }
-    }
-
-    fn report_ambiguity<'sim>(
-        &self,
-        recognizer: &R,
-        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
-        start_index: isize,
-        stop_index: isize,
-        exact: bool,
-        ambig_alts: &BitSet<u32>,
-        configs: &MutableATNConfigSet,
-    ) {
-        if let Some(listener) = self.primary {
-            listener.report_ambiguity(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                exact,
-                ambig_alts,
-                configs,
-            );
-        }
-        for listener in self.delegates {
-            listener.report_ambiguity(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                exact,
-                ambig_alts,
-                configs,
-            );
-        }
-    }
-
-    fn report_attempting_full_context<'sim>(
-        &self,
-        recognizer: &R,
-        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
-        start_index: isize,
-        stop_index: isize,
-        conflicting_alts: &BitSet<u32>,
-        configs: &ATNConfigSet,
-    ) {
-        if let Some(listener) = self.primary {
-            listener.report_attempting_full_context(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                conflicting_alts,
-                configs,
-            );
-        }
-        for listener in self.delegates {
-            listener.report_attempting_full_context(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                conflicting_alts,
-                configs,
-            );
-        }
-    }
-
-    fn report_context_sensitivity<'sim>(
-        &self,
-        recognizer: &R,
-        dfa: &DFA<'sim, ATNConfigSet<'sim>>,
-        start_index: isize,
-        stop_index: isize,
-        prediction: i32,
-        configs: &MutableATNConfigSet,
-    ) {
-        if let Some(listener) = self.primary {
-            listener.report_context_sensitivity(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                prediction,
-                configs,
-            );
-        }
-        for listener in self.delegates {
-            listener.report_context_sensitivity(
-                recognizer,
-                dfa,
-                start_index,
-                stop_index,
-                prediction,
-                configs,
-            );
-        }
     }
 }
 
@@ -285,7 +149,7 @@ where
     ) -> String
     where
         'input: 'arena,
-        R: Recognizer<'input, 'arena, TF::Tok>,
+        R: Recognizer<'input, 'arena, TF::Tok> + ?Sized,
     {
         let decision = dfa.decision;
         let rule_index = dfa.atn_start_state.get_rule_index();
@@ -322,7 +186,7 @@ impl<'input, 'arena, TF, P> ErrorListener<'input, 'arena, P, TF::Tok>
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    P: Parser<'input, 'arena, TF>,
+    P: Parser<'input, 'arena, TF> + ?Sized,
 {
     fn report_ambiguity<'sim>(
         &self,
@@ -387,141 +251,174 @@ where
     }
 }
 
-/// Essentially a compile-time replacement for `Box<dyn ErrorListener<'input,
-/// 'arena, R>>`, that has covariant type parameters. Used to workaround the
-/// fact that `Box<dyn Trait>` is invariant over the trait's type parameters.
-pub(crate) struct ErrorListenerDelegate<'input, 'arena, R, Tok>
+/// The type of the error listeners of a parser.
+type ParserErrorListener<'input, 'arena, TF> = dyn ErrorListener<
+        'input,
+        'arena,
+        DynParser<'input, 'arena, TF>,
+        <TF as TokenFactory<'input, 'arena>>::Tok,
+    > + 'input;
+
+/// The error listeners of a parser.
+///
+/// The listeners get the parser as a `dyn Parser`. Thus all parsers share one
+/// copy of the code that calls the listeners.
+pub(crate) struct ErrorListenerSet<'input, 'arena, TF>
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
+    TF: TokenFactory<'input, 'arena> + 'arena,
 {
-    data: *mut (),
-    vtable: *const (),
-
-    // Invariant over 'arena, covariant over 'input, R
-    _marker: PhantomData<(&'input (), *mut &'arena (), R, Tok)>,
+    has_default_console_listener: bool,
+    primary: Option<Box<ParserErrorListener<'input, 'arena, TF>>>,
+    others: Vec<Box<ParserErrorListener<'input, 'arena, TF>>>,
 }
 
-impl<'input, 'arena, R, Tok> ErrorListenerDelegate<'input, 'arena, R, Tok>
+impl<'input, 'arena, TF> ErrorListenerSet<'input, 'arena, TF>
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
+    TF: TokenFactory<'input, 'arena> + 'arena,
 {
-    pub(crate) fn new(inner: Box<dyn ErrorListener<'input, 'arena, R, Tok> + 'input>) -> Self {
-        let raw = Box::into_raw(inner);
-        // SAFETY: *mut dyn Trait is a fat pointer (data_ptr, vtable_ptr).
-        let (data, vtable): (*mut (), *const ()) = unsafe { std::mem::transmute(raw) };
+    /// Creates a set that contains only the console listener.
+    pub(crate) fn new() -> Self {
         Self {
-            data,
-            vtable,
-            _marker: PhantomData,
+            has_default_console_listener: true,
+            primary: None,
+            others: Vec::new(),
         }
     }
 
-    #[inline(always)]
-    fn as_dyn(&self) -> &(dyn ErrorListener<'input, 'arena, R, Tok> + 'input) {
-        unsafe { std::mem::transmute((self.data as *const (), self.vtable)) }
-    }
-}
-
-impl<'input, 'arena, R, Tok> Drop for ErrorListenerDelegate<'input, 'arena, R, Tok>
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    fn drop(&mut self) {
-        unsafe {
-            let ptr: *mut (dyn ErrorListener<'input, 'arena, R, Tok> + 'input) =
-                std::mem::transmute((self.data, self.vtable));
-            drop(Box::from_raw(ptr));
+    pub(crate) fn add(&mut self, listener: Box<ParserErrorListener<'input, 'arena, TF>>) {
+        if self.primary.is_none() {
+            self.primary = Some(listener);
+        } else {
+            self.others.push(listener);
         }
     }
-}
 
-impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok>
-    for ErrorListenerDelegate<'input, 'arena, R, Tok>
-where
-    'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
-    Tok: Token + 'input,
-{
-    #[inline(always)]
-    fn syntax_error(
+    /// Removes all listeners, the console listener included.
+    pub(crate) fn clear(&mut self) {
+        self.has_default_console_listener = false;
+        self.primary = None;
+        self.others.clear();
+    }
+
+    /// Returns true if no listener gets syntax errors.
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool {
+        !self.has_default_console_listener && self.primary.is_none() && self.others.is_empty()
+    }
+
+    fn listeners(&self) -> impl Iterator<Item = &ParserErrorListener<'input, 'arena, TF>> {
+        self.primary
+            .iter()
+            .map(|listener| &**listener)
+            .chain(self.others.iter().map(|listener| &**listener))
+    }
+
+    /// Sends a syntax error to all listeners.
+    ///
+    /// If `offending_token` is `None`, the current token is the offending
+    /// token.
+    #[inline(never)]
+    pub(crate) fn notify(
         &self,
-        recognizer: &R,
-        offending_symbol: Option<&dyn Token>,
-        line: u32,
-        column: i32,
-        msg: &str,
-        error: Option<&ANTLRError>,
+        recognizer: &DynParser<'input, 'arena, TF>,
+        msg: String,
+        offending_token: Option<isize>,
+        err: Option<&ANTLRError>,
     ) {
-        self.as_dyn()
-            .syntax_error(recognizer, offending_symbol, line, column, msg, error)
+        if self.is_empty() {
+            return;
+        }
+        let offending_token: &dyn Token = match offending_token {
+            None => recognizer.get_current_token(),
+            Some(index) => recognizer.get_input_stream().get(index),
+        };
+        let line = offending_token.get_line();
+        let column = offending_token.get_char_position_in_line();
+
+        if self.has_default_console_listener {
+            ConsoleErrorListener.syntax_error(
+                recognizer,
+                Some(offending_token),
+                line,
+                column,
+                &msg,
+                err,
+            );
+        }
+        for listener in self.listeners() {
+            listener.syntax_error(recognizer, Some(offending_token), line, column, &msg, err);
+        }
     }
 
-    #[inline(always)]
-    fn report_ambiguity<'sim>(
+    #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    pub(crate) fn report_ambiguity<'sim>(
         &self,
-        recognizer: &R,
+        recognizer: &DynParser<'input, 'arena, TF>,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         start_index: isize,
         stop_index: isize,
         exact: bool,
-        ambig_alts: &BitSet<u32>,
+        ambig_alts: &BitSet,
         configs: &MutableATNConfigSet,
     ) {
-        self.as_dyn().report_ambiguity(
-            recognizer,
-            dfa,
-            start_index,
-            stop_index,
-            exact,
-            ambig_alts,
-            configs,
-        )
+        for listener in self.listeners() {
+            listener.report_ambiguity(
+                recognizer,
+                dfa,
+                start_index,
+                stop_index,
+                exact,
+                ambig_alts,
+                configs,
+            );
+        }
     }
 
-    #[inline(always)]
-    fn report_attempting_full_context<'sim>(
+    #[inline(never)]
+    pub(crate) fn report_attempting_full_context<'sim>(
         &self,
-        recognizer: &R,
+        recognizer: &DynParser<'input, 'arena, TF>,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         start_index: isize,
         stop_index: isize,
-        conflicting_alts: &BitSet<u32>,
+        conflicting_alts: &BitSet,
         configs: &ATNConfigSet,
     ) {
-        self.as_dyn().report_attempting_full_context(
-            recognizer,
-            dfa,
-            start_index,
-            stop_index,
-            conflicting_alts,
-            configs,
-        )
+        for listener in self.listeners() {
+            listener.report_attempting_full_context(
+                recognizer,
+                dfa,
+                start_index,
+                stop_index,
+                conflicting_alts,
+                configs,
+            );
+        }
     }
 
-    #[inline(always)]
-    fn report_context_sensitivity<'sim>(
+    #[inline(never)]
+    pub(crate) fn report_context_sensitivity<'sim>(
         &self,
-        recognizer: &R,
+        recognizer: &DynParser<'input, 'arena, TF>,
         dfa: &DFA<'sim, ATNConfigSet<'sim>>,
         start_index: isize,
         stop_index: isize,
         prediction: i32,
         configs: &MutableATNConfigSet,
     ) {
-        self.as_dyn().report_context_sensitivity(
-            recognizer,
-            dfa,
-            start_index,
-            stop_index,
-            prediction,
-            configs,
-        )
+        for listener in self.listeners() {
+            listener.report_context_sensitivity(
+                recognizer,
+                dfa,
+                start_index,
+                stop_index,
+                prediction,
+                configs,
+            );
+        }
     }
 }
 

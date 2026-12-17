@@ -20,7 +20,7 @@ pub struct CollectingErrorListener {
 impl<'input, 'arena, R, Tok> ErrorListener<'input, 'arena, R, Tok> for CollectingErrorListener
 where
     'input: 'arena,
-    R: Recognizer<'input, 'arena, Tok>,
+    R: Recognizer<'input, 'arena, Tok> + ?Sized,
     Tok: Token + 'input,
 {
     fn syntax_error(

@@ -10,9 +10,7 @@ use crate::parser_rule_context::{
     BaseParserRuleContext, EmptyParserRuleContext, ParserRuleContext,
 };
 use crate::token::{CommonToken, Token};
-use crate::tree::{
-    ErrorNode, NodeInner, NodeKindType, ParseTreeListener, TerminalNode, Tree, TreeNode,
-};
+use crate::tree::{ErrorNode, NodeInner, NodeKindType, ParseTreeListener, TerminalNode, TreeNode};
 use crate::{impl_node_inner, impl_node_kind, impl_parser_rule_context, impl_rule_context};
 use std::any::type_name;
 
@@ -40,20 +38,16 @@ pub trait RuleContext<'arena> {
     fn get_node_text(&self, rule_names: &[&str]) -> String;
 }
 
-pub(crate) fn states_stack<'input, 'arena, Node, Tok>(
-    mut node: &'arena TreeNode<'input, 'arena, Node, Tok>,
-) -> impl Iterator<Item = i32> + 'arena
-where
-    'input: 'arena,
-    Tok: Token + 'input,
-    Node: NodeKindType<'arena, Tok> + 'arena,
-{
+/// The invoking states of `node` and of its ancestors, innermost first.
+pub(crate) fn states_stack<'arena>(
+    mut node: &'arena dyn RuleContext<'arena>,
+) -> impl Iterator<Item = i32> + 'arena {
     from_fn(move || {
         if node.get_invoking_state() < 0 {
             None
         } else {
             let state = node.get_invoking_state();
-            node = Tree::get_parent(node).unwrap();
+            node = node.get_parent_ctx().unwrap();
             Some(state)
         }
     })

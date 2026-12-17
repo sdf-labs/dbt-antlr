@@ -11,8 +11,8 @@ use crate::errors::ANTLRError;
 use crate::int_stream::IntStream;
 use crate::Arena;
 
-use crate::recognizer::{Actions, Recognizer};
-use crate::rule_context::{EmptyNodeKind, EmptyRuleNode};
+use crate::recognizer::{Actions, Recognizer, RecognizerNode};
+use crate::rule_context::EmptyNodeKind;
 use crate::token::TOKEN_INVALID_TYPE;
 use crate::token_factory::TokenFactory;
 use crate::token_source::TokenSource;
@@ -77,7 +77,7 @@ pub trait LexerRecog<'input, 'arena, TF, R>:
 where
     'input: 'arena,
     TF: TokenFactory<'input, 'arena> + 'arena,
-    R: Recognizer<'input, 'arena, TF::Tok>,
+    R: RecognizerNode<'input, 'arena, TF::Tok>,
 {
     /// Callback to extend emit behavior
     fn before_emit(_lexer: &mut R) {}
@@ -180,25 +180,24 @@ where
     Input: CharStream<'input>,
     TF: TokenFactory<'input, 'arena> + 'arena,
 {
+    fn sempred(&mut self, rule_index: i32, pred_index: i32, _ctx_dependent: bool) -> bool {
+        Ext::sempred(None, rule_index, pred_index, self)
+    }
+
+    fn action(&mut self, rule_index: i32, action_index: i32) {
+        Ext::action(None, rule_index, action_index, self)
+    }
+}
+
+impl<'input, 'arena, Ext, Input, TF> RecognizerNode<'input, 'arena, TF::Tok>
+    for BaseLexer<'input, 'arena, Ext, Input, TF>
+where
+    'input: 'arena,
+    Ext: LexerRecog<'input, 'arena, TF, Self> + 'static,
+    Input: CharStream<'input>,
+    TF: TokenFactory<'input, 'arena> + 'arena,
+{
     type Node = EmptyNodeKind;
-
-    fn sempred(
-        &mut self,
-        localctx: Option<&'arena EmptyRuleNode<'input, 'arena, TF::Tok>>,
-        rule_index: i32,
-        action_index: i32,
-    ) -> bool {
-        Ext::sempred(localctx, rule_index, action_index, self)
-    }
-
-    fn action(
-        &mut self,
-        localctx: Option<&'arena EmptyRuleNode<'input, 'arena, TF::Tok>>,
-        rule_index: i32,
-        action_index: i32,
-    ) {
-        Ext::action(localctx, rule_index, action_index, self)
-    }
 }
 
 /// Default lexer mode id
