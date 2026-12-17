@@ -51,6 +51,7 @@ generator = [
   # The `--static-lexer-dfa` lexer table builder runs at generation time.
   "dbt-antlr-runtime/static-dfa-build",
 ]
+inspect = ["generator"]
 [dependencies]
 dbt-antlr-g4-parser = { workspace = true, optional = true }
 dbt-antlr-runtime = { workspace = true, optional = true }
@@ -75,7 +76,7 @@ tar = { version = "0.4", optional = true }
 zip = { version = "9.9", default-features = false, features = ["deflate"], optional = true }
 
 [dev-dependencies]
-dbt-antlr-codegen = { path = ".", features = ["atn-export"] }
+dbt-antlr-codegen = { path = ".", features = ["atn-export", "inspect"] }
 dbt-antlr-runtime = { workspace = true, features = ["atn-dump"] }
 hmac-sha256 = "1"
 insta = { workspace = true }

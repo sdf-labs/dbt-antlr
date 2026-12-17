@@ -210,6 +210,10 @@ fn rewrite_rule(
         primary,
         operators,
     );
+    #[cfg(feature = "inspect")]
+    {
+        info.original_alternatives = original_alternatives;
+    }
     rule.left_recursion = Some(info);
     Ok(())
 }
