@@ -38,6 +38,8 @@ mod explain;
 #[cfg(feature = "generator")]
 #[allow(dead_code)]
 pub(crate) mod grammar;
+#[cfg(feature = "generator")]
+pub mod inspect;
 mod optimization;
 
 pub use config::{Config, Generation};

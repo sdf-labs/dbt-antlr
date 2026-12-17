@@ -438,6 +438,7 @@ pub(crate) struct LeftRecursionInfo {
     pub(crate) original_to_rewritten: BTreeMap<AlternativeId, AlternativeId>,
     pub(crate) alternative_kinds: BTreeMap<AlternativeId, LeftRecursiveAlternativeKind>,
     pub(crate) deleted_labels: BTreeMap<LabelId, RemovedLeftRecursiveLabel>,
+    pub(crate) original_alternatives: Vec<Alternative>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

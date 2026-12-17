@@ -71,6 +71,28 @@ pub(crate) fn compile_grammar_with(
     .map_err(EmitError::from)
 }
 
+pub(crate) fn build_parser_model(
+    compiled: &crate::grammar::atn::CompiledParser,
+    sources: &crate::grammar::source::SourceSet,
+    grammar_path: &Path,
+) -> Result<model::ParserModel, EmitError> {
+    let grammar_file_name = bare_file_name(grammar_path);
+    let grammar_name = grammar_path.file_stem().map_or_else(
+        || grammar_file_name.clone(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    let context = build_parser_file_context(
+        compiled,
+        sources,
+        &grammar_name,
+        &grammar_file_name,
+        false,
+        false,
+        None,
+    )?;
+    Ok(context.parser)
+}
+
 fn bare_file_name(grammar_path: &Path) -> String {
     grammar_path.file_name().map_or_else(
         || grammar_path.display().to_string(),
