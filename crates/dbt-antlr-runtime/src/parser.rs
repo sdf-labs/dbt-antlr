@@ -1096,7 +1096,8 @@ where
                 (cursor, token) = self.input.next_lookahead(cursor);
             }
             state = target;
-            // SAFETY: `state` is an edge target.
+            // SAFETY: `state` is the target of an edge without
+            // `TERMINAL_BIT`, so it is a walked state.
             entry = unsafe { table.edge_entry_unchecked(state, token) };
         };
         self.input.release(mark);
