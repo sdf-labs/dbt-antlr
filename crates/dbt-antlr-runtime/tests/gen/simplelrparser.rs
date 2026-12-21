@@ -1,8 +1,8 @@
-// Generated from SimpleLR.g4 by dbt-antlr 0.19
+// Generated from SimpleLR.g4 by dbt-antlr 0.20
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::ParserATNSimulatorManager as ATNSimulatorManager;
 use super::simplelrlistener::*;
-dbt_antlr_runtime::check_version!("0","19");
+dbt_antlr_runtime::check_version!("0","20");
 pub const SimpleLR_ID:i32=1; 
 pub const SimpleLR_WS:i32=2;
 pub const SimpleLR_EOF:i32=EOF;

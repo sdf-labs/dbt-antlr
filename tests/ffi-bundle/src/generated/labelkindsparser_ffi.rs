@@ -1,4 +1,4 @@
-// Generated from LabelKinds.g4 by dbt-antlr 0.19
+// Generated from LabelKinds.g4 by dbt-antlr 0.20
 //! The `LabelKinds` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use std::mem::offset_of;
