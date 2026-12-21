@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.19.0...dbt-antlr-codegen-v0.20.0) - 2026-12-21
+
+### Other
+
+- *(runtime,codegen)* [**breaking**] compact static parser DFA rows with per-table token classes ([#223](https://github.com/sdf-labs/dbt-antlr/pull/223))
+- *(runtime,codegen)* [**breaking**] make static DFA `from_image` unsafe and validate only the preamble ([#221](https://github.com/sdf-labs/dbt-antlr/pull/221))
+
 ## [0.19.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.18.0...dbt-antlr-codegen-v0.19.0) - 2026-12-17
 
 ### Added
