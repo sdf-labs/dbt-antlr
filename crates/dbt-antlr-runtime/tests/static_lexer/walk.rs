@@ -104,7 +104,8 @@ fn compile(kind: GrammarKind, builder: &StaticLexerDfaBuilder) -> Fixture {
         .into_static();
     let build = builder.build(atn);
     let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
-    let tables = StaticLexerTables::from_image(image).expect("tables load");
+    // SAFETY: the builder produced the image.
+    let tables = unsafe { StaticLexerTables::from_image(image) }.expect("tables load");
     Fixture {
         atn_manager_truth: Box::leak(Box::new(LexerATNSimulatorManager::new(atn))),
         atn_manager_static: Box::leak(Box::new(LexerATNSimulatorManager::new(atn))),
@@ -973,9 +974,9 @@ fn budget_escape_restarts_match_lazy() {
     assert!(restarts > 0, "budget escapes restarted tokens");
 }
 
-// ======= Negative tests: corrupted images =======
+// ======= Negative tests: bad preambles =======
 
-/// The CSV image, mutable so a test can corrupt one word of it.
+/// The CSV image, mutable so a test can corrupt its preamble.
 fn csv_image() -> &'static mut [u32] {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("grammars")
@@ -997,129 +998,37 @@ fn csv_image() -> &'static mut [u32] {
 fn bad_magic_is_a_clean_error() {
     let words = csv_image();
     words[0] = 0xDEAD_BEEF;
-    let err = StaticLexerTables::from_image(words).err().unwrap();
+    // SAFETY: `from_image` rejects a bad preamble before it reads past it.
+    let err = unsafe { StaticLexerTables::from_image(words) }
+        .err()
+        .unwrap();
     assert_eq!(err, StaticLexerError::BadMagic { found: 0xDEAD_BEEF });
-}
-
-#[test]
-fn length_mismatch_is_a_clean_error() {
-    let words = csv_image();
-    let len = words.len() as u32;
-    words[2] = len + 1;
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::TotalLengthMismatch { .. })
-    ));
 }
 
 #[test]
 fn truncated_image_is_a_clean_error() {
     let words = csv_image();
-    assert!(matches!(
-        StaticLexerTables::from_image(&words[..2]),
-        Err(StaticLexerError::TruncatedImage { .. })
-    ));
+    // SAFETY: `from_image` rejects a bad preamble before it reads past it.
+    let err = unsafe { StaticLexerTables::from_image(&words[..2]) }
+        .err()
+        .unwrap();
+    assert_eq!(
+        err,
+        StaticLexerError::TruncatedImage {
+            expected_at_least: 4,
+            actual: 2
+        }
+    );
 }
 
 #[test]
-fn mode_table_outside_the_image_is_a_clean_error() {
-    let words = csv_image();
-    let mode_count = words[3] as usize;
-    words[3] = (mode_count + 1024) as u32;
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::OutOfBounds { .. })
-    ));
-}
-
-#[test]
-fn mode_image_outside_the_image_is_a_clean_error() {
-    let words = csv_image();
-    words[5] = u32::MAX - 3; // the length of mode 0
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::OutOfBounds { .. })
-    ));
-}
-
-#[test]
-fn non_contiguous_or_half_absent_mode_entry_is_a_clean_error() {
-    let words = csv_image();
-    words[4] = 4; // mode 0 offset != 0
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::Malformed { .. })
-    ));
-
-    let words = csv_image();
-    words[4] = u32::MAX; // absent offset, but len is still non-MAX
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::Malformed { .. })
-    ));
-}
-
-#[test]
-fn mode_image_with_a_bad_length_is_a_clean_error() {
-    let words = csv_image();
-    let offset = 6 + words[4] as usize;
-    words[offset] = 0xDEAD_BEEF; // the declared word count of mode 0
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::TotalLengthMismatch { .. })
-    ));
-}
-
-#[test]
-fn mode_image_shorter_than_its_header_is_a_clean_error() {
-    let words = csv_image();
-    words[5] = 8; // the length of mode 0
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::OutOfBounds { .. })
-    ));
-}
-
-#[test]
-fn section_outside_the_image_is_a_clean_error() {
-    let words = csv_image();
-    let offset = 6 + words[4] as usize;
-    words[offset + 5] = u32::MAX - 3; // the byte offset of the eof section
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::OutOfBounds { .. })
-    ));
-}
-
-#[test]
-fn misaligned_section_is_a_clean_error() {
-    let words = csv_image();
-    let offset = 6 + words[4] as usize;
-    words[offset + 5] += 2; // the byte offset of the eof section
-    assert!(matches!(
-        StaticLexerTables::from_image(words),
-        Err(StaticLexerError::OutOfBounds { .. })
-    ));
-}
-
-#[test]
-fn trailing_words_are_a_clean_error() {
-    let words = csv_image();
-    let len = words.len() as u32;
-    let mut extended = words.to_vec();
-    extended.push(0);
-    extended[2] = len + 1;
-    let image: &'static [u32] = Box::leak(extended.into_boxed_slice());
-    assert!(matches!(
-        StaticLexerTables::from_image(image),
-        Err(StaticLexerError::TotalLengthMismatch { .. })
-    ));
-}
-
-#[test]
-#[should_panic(expected = "regenerate")]
-fn version_mismatch_panics_with_regenerate_message() {
+fn version_mismatch_is_a_clean_error() {
     let words = csv_image();
     words[1] = 99;
-    let _ = StaticLexerTables::from_image(words);
+    // SAFETY: `from_image` rejects a bad preamble before it reads past it.
+    let err = unsafe { StaticLexerTables::from_image(words) }
+        .err()
+        .unwrap();
+    assert_eq!(err, StaticLexerError::UnsupportedVersion { found: 99 });
+    assert!(err.to_string().contains("version 99"), "{err}");
 }

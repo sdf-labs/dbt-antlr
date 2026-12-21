@@ -797,7 +797,7 @@ fn table_build_is_deterministic() {
 }
 
 #[test]
-fn emitted_tables_validate_against_the_compact_atn() {
+fn emitted_tables_fit_the_compact_atn() {
     use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
     use dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables;
 
@@ -826,13 +826,40 @@ fn emitted_tables_validate_against_the_compact_atn() {
         let atn = CompactATNDeserializer::new()
             .deserialize(&compact)
             .expect("the compact ATN deserializes");
-        let tables =
-            StaticParserTables::from_image(Box::leak(build.tables.words().into_boxed_slice()))
-                .expect("the emitted image loads");
+        let words = Box::leak(build.tables.words().into_boxed_slice());
+        // SAFETY: the static parser DFA pass built the words.
+        let tables = unsafe { StaticParserTables::from_image(words) }.expect("the image loads");
         assert!(!tables.is_empty(), "{grammar}: the unit has tables");
-        tables
-            .validate_for_atn(&atn)
-            .unwrap_or_else(|error| panic!("{grammar}: {error}"));
+        let num_decisions = atn.decision_to_state.len();
+        let num_states = atn.states_count() as i32;
+        assert!(
+            tables.num_decisions() <= num_decisions,
+            "{grammar}: decision slots"
+        );
+        for table in tables.tables() {
+            assert!(
+                (-1..num_decisions as i32).contains(&table.decision()),
+                "{grammar}: table decision {}",
+                table.decision()
+            );
+            for state in 0..table.num_states() as i32 {
+                let Some((_, continuation)) = table.continuation(state) else {
+                    continue;
+                };
+                for config in continuation.configs() {
+                    assert!(
+                        (0..num_states).contains(&config.state),
+                        "{grammar}: config state"
+                    );
+                }
+                for edge in continuation.contexts().flatten() {
+                    assert!(
+                        (-1..num_states).contains(&edge.return_state),
+                        "{grammar}: return state"
+                    );
+                }
+            }
+        }
 
         let mut extended = compact.clone();
         extended.push(0);
@@ -1366,12 +1393,13 @@ fn decoded_tables(
 }
 
 /// Overlays an emitted table image the way a generated parser does, from a
-/// `'static` word array.
+/// `'static` word array. The callers pass only words that the static parser
+/// DFA pass built.
 fn load_image(words: &[u32]) -> dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables {
-    dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables::from_image(Box::leak(
-        words.to_vec().into_boxed_slice(),
-    ))
-    .expect("the emitted image loads")
+    let words = Box::leak(words.to_vec().into_boxed_slice());
+    // SAFETY: the static parser DFA pass built the words.
+    unsafe { dbt_antlr_runtime::dfa::static_parser_dfa::StaticParserTables::from_image(words) }
+        .expect("the emitted image loads")
 }
 
 /// Every state of every runtime table accepts an alternative, continues the

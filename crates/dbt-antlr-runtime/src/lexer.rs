@@ -604,8 +604,10 @@ mod tests {
                 std::sync::OnceLock::new();
             static IMAGE: [u32; 4] = [STATIC_DFA_MAGIC, STATIC_DFA_FORMAT_VERSION, 4, 0];
             MANAGER.get_or_init(|| {
-                let tables = TABLES
-                    .get_or_init(|| StaticLexerTables::from_image(&IMAGE).expect("empty image"));
+                // SAFETY: `IMAGE` is a container without modes.
+                let tables = TABLES.get_or_init(|| {
+                    unsafe { StaticLexerTables::from_image(&IMAGE) }.expect("empty image")
+                });
                 LexerATNSimulatorManager::new_static_lexer(tables)
             })
         }

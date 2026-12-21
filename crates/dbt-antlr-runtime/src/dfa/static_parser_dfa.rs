@@ -70,11 +70,12 @@
 //! - `fallbacks`: `fallbacks_len` `i32` entries, either none or one per state:
 //!   the lowest alternative that already left the decision, `0` for none.
 //! - `row_of`: `num_states` `u16` entries: the row of the state, `NO_ROW` for
-//!   a state without edges or one where the walk stops. The row of the start
-//!   state is row 0 or `NO_ROW`.
+//!   a state without edges or one where the walk stops.
 //! - `rows`: `num_rows * row_width` `u16` entries: the distinct rows. Column
 //!   `c` is the token `min_token + c`. An entry is `NO_EDGE` or the target
 //!   state, with [`TERMINAL_BIT`] set when the target's outcome is not `0`.
+//!   When the table has rows, row 0 is the start row: the row of the start
+//!   state, or a row of `NO_EDGE` entries when the start state has no row.
 //! - `guard_danger`: the danger sets of all guard groups, back to back. Each
 //!   set is a sorted list of distinct invoking states.
 //! - `guard_pass`: the sorted, distinct invoking states that the guard walk of
@@ -88,8 +89,9 @@
 //!   context nodes.
 //! - `continuation_configs`: the configs of all continuations.
 //!
-//! Loading validates the container, the sections of every table, and every
-//! entry the walker dereferences unchecked.
+//! Loading checks only the length, the magic, and the format version of the
+//! preamble, and reads only the directory and the table headers. The walker
+//! trusts all other words: see [`StaticParserTables::from_image`].
 
 use std::fmt::{self, Debug, Display, Formatter};
 use std::mem::{align_of, size_of};
@@ -170,6 +172,7 @@ const OUTCOME_ESCAPE: i32 = -1;
 /// Cap on the states of one table: a row entry holds a 15-bit state.
 pub const MAX_TABLE_STATES: usize = STATE_MASK as usize;
 /// Cap on the token columns of one table.
+#[cfg(feature = "static-dfa-build")]
 const MAX_TABLE_COLUMNS: usize = 1 << 16;
 /// Cap on the row cells of one table (32 MiB of `u16`).
 pub const MAX_TABLE_CELLS: usize = 1 << 24;
@@ -184,14 +187,14 @@ const TABLE_DIR_WORDS: usize = 2;
 /// Words of a precedence dispatch record.
 const DISPATCH_WORDS: usize = size_of::<DispatchRecord>() / 4;
 
-/// Failure while loading a static parser table image.
+/// Failure while loading a static parser table image: the preamble does not
+/// start an image of this format version.
 ///
-/// The tables are a compile-time product that generated code carries as
-/// constants, so these are format errors of the image itself, not conditions
-/// a correct build can produce.
+/// A generated parser gets this error when a different version of
+/// `dbt-antlr-codegen` generated it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StaticParserDfaError {
-    /// The image ends before the data its preamble or header declares.
+    /// The image ends before the end of the container preamble.
     TruncatedImage {
         /// What the image is too short for.
         what: &'static str,
@@ -205,69 +208,6 @@ pub enum StaticParserDfaError {
     UnsupportedVersion {
         /// The value found in word 1.
         found: u32,
-    },
-    /// A declared word count does not match the image.
-    LengthMismatch {
-        /// What declares the length.
-        what: &'static str,
-        /// The declared word count.
-        declared: usize,
-        /// The actual word count.
-        actual: usize,
-    },
-    /// A section is unaligned or leaves the table image.
-    OutOfBounds {
-        /// The table index.
-        table: usize,
-        /// The section.
-        what: &'static str,
-    },
-    /// The declared table shape is empty or too large.
-    InvalidTableSize {
-        /// The table index.
-        table: usize,
-        /// The declared number of states.
-        num_states: usize,
-        /// The declared number of rows.
-        num_rows: usize,
-        /// The declared number of token columns.
-        row_width: usize,
-    },
-    /// An entry points outside the table it addresses.
-    InvalidReference {
-        /// The table index, or the decision or dispatch index for their
-        /// entries.
-        table: usize,
-        /// What the entry addresses.
-        what: &'static str,
-        /// The value of the entry.
-        value: i64,
-        /// The number of valid entries.
-        count: usize,
-    },
-    /// A table entry breaks an invariant of the format.
-    Malformed {
-        /// The table index, or the decision or dispatch index for their
-        /// entries.
-        table: usize,
-        /// What is malformed.
-        what: &'static str,
-    },
-    /// A continuation context node refers to a node that is not its ancestor.
-    InvalidContinuationContext {
-        /// The parent index found.
-        index: u32,
-        /// The number of nodes before it.
-        decoded: usize,
-    },
-    /// A table or decision slot points outside the ATN it is loaded into.
-    OutsideAtn {
-        /// What the index addresses.
-        what: &'static str,
-        /// The index found.
-        index: i64,
-        /// The number of valid entries.
-        count: usize,
     },
 }
 
@@ -287,38 +227,6 @@ impl Display for StaticParserDfaError {
                 "unsupported static parser DFA format version {found}; expected \
                  {FORMAT_VERSION}"
             ),
-            Self::LengthMismatch {
-                what,
-                declared,
-                actual,
-            } => write!(f, "{what} declares {declared} words but holds {actual}"),
-            Self::OutOfBounds { table, what } => {
-                write!(f, "table {table}: section {what} is out of bounds")
-            }
-            Self::InvalidTableSize {
-                table,
-                num_states,
-                num_rows,
-                row_width,
-            } => write!(
-                f,
-                "table {table}: invalid shape of {num_states} states, {num_rows} rows, \
-                 {row_width} columns"
-            ),
-            Self::InvalidReference {
-                table,
-                what,
-                value,
-                count,
-            } => write!(f, "table {table}: {what} {value} outside 0..{count}"),
-            Self::Malformed { table, what } => write!(f, "table {table}: {what} is malformed"),
-            Self::InvalidContinuationContext { index, decoded } => write!(
-                f,
-                "continuation context parent {index} is not one of the {decoded} preceding nodes"
-            ),
-            Self::OutsideAtn { what, index, count } => {
-                write!(f, "{what} {index} out of bounds for {count} ATN entries")
-            }
         }
     }
 }
@@ -636,9 +544,6 @@ pub struct StaticParserTable {
     min_token: i32,
     row_width: u32,
     num_states: u32,
-    /// `row_width` when the walk starts on row 0 of the image, `0` when the
-    /// start state stops the walk or has no edge.
-    start_width: u32,
     data: ImageWords,
     #[cfg(target_endian = "big")]
     big_endian_u16: BigEndianU16Tables,
@@ -692,22 +597,25 @@ impl PartialEq for StaticParserTable {
 impl Eq for StaticParserTable {}
 
 impl StaticParserTable {
-    /// Overlays and validates a table image.
-    fn load(data: ImageWords, table: usize) -> Result<Self, StaticParserDfaError> {
+    /// Overlays a table image. Reads only the header.
+    ///
+    /// # Safety
+    ///
+    /// `data` must be a table image of a container that the builder wrote.
+    unsafe fn load(data: ImageWords) -> Self {
         let words = data.as_slice();
-        if words.len() < HEADER_WORDS {
-            return Err(StaticParserDfaError::TruncatedImage {
-                what: "a table header",
-            });
-        }
-        // SAFETY: `words` holds at least `HEADER_WORDS` words, and every `u32`
-        // bit pattern is a valid `Header`.
+        debug_assert!(
+            words.len() >= HEADER_WORDS,
+            "a table image holds its header"
+        );
+        // SAFETY: a table image starts with its header, and every `u32` bit
+        // pattern is a valid `Header`.
         let header = unsafe { *(words.as_ptr() as *const Header) };
-        header.validate(table, words.len())?;
+        debug_assert_eq!(header.total_words as usize, words.len());
 
         let bytes_ptr = words.as_ptr() as *const u8;
-        // SAFETY: `validate` proved that every section is 4-byte aligned and
-        // inside `words`.
+        // SAFETY: the builder places every section 4-byte aligned inside the
+        // table image.
         let (outcomes_ptr, fallbacks_ptr) = unsafe {
             (
                 bytes_ptr.add(header.outcomes as usize) as *const i32,
@@ -718,7 +626,6 @@ impl StaticParserTable {
                 },
             )
         };
-        let num_cells = header.num_rows as usize * header.row_width as usize;
 
         #[cfg(target_endian = "little")]
         // SAFETY: as above.
@@ -746,7 +653,10 @@ impl StaticParserTable {
                     .into()
             };
             let row_of = unpack(header.row_of, header.num_states as usize);
-            let rows = unpack(header.rows, num_cells);
+            let rows = unpack(
+                header.rows,
+                header.num_rows as usize * header.row_width as usize,
+            );
             (
                 row_of.as_ptr(),
                 rows.as_ptr(),
@@ -754,7 +664,7 @@ impl StaticParserTable {
             )
         };
 
-        let mut loaded = Self {
+        Self {
             rows_ptr,
             row_of_ptr,
             outcomes_ptr,
@@ -762,32 +672,23 @@ impl StaticParserTable {
             min_token: header.min_token,
             row_width: header.row_width,
             num_states: header.num_states,
-            start_width: 0,
             data,
             #[cfg(target_endian = "big")]
             big_endian_u16,
-        };
-        loaded.validate_entries(table, num_cells)?;
-        // SAFETY: every table has state 0, and `validate_entries` checked
-        // that its row is row 0 or none.
-        let start_row = unsafe { *loaded.row_of_ptr };
-        if start_row == 0 && loaded.outcomes()[0] == 0 {
-            loaded.start_width = loaded.row_width;
         }
-        Ok(loaded)
     }
 
     #[inline]
     fn header(&self) -> &Header {
-        // SAFETY: a table only ever wraps an image whose first `HEADER_WORDS`
-        // words `load` checked.
+        // SAFETY: a table only wraps a table image, and a table image starts
+        // with its header.
         unsafe { &*(self.data.as_slice().as_ptr() as *const Header) }
     }
 
     /// The table of `len` entries of `T` at byte `offset` of the image.
     ///
-    /// `offset` and `len` come from the validated header, so the section is
-    /// 4-byte aligned and inside the image, and `T` is made of 4-byte words.
+    /// `offset` and `len` come from the header, and the builder places every
+    /// section 4-byte aligned inside the image. `T` is made of 4-byte words.
     #[inline]
     fn section<T>(&self, offset: u32, len: u32) -> &[T] {
         debug_assert_eq!(size_of::<T>() % 4, 0, "sections hold whole words");
@@ -815,24 +716,6 @@ impl StaticParserTable {
         }
         // SAFETY: a non-null `fallbacks_ptr` points to `num_states` entries.
         unsafe { std::slice::from_raw_parts(self.fallbacks_ptr, self.num_states as usize) }
-    }
-
-    #[inline]
-    fn row_of(&self) -> &[u16] {
-        // SAFETY: `row_of_ptr` points to `num_states` entries.
-        unsafe { std::slice::from_raw_parts(self.row_of_ptr, self.num_states as usize) }
-    }
-
-    #[inline]
-    fn rows(&self) -> &[u16] {
-        let header = self.header();
-        // SAFETY: `rows_ptr` points to `num_rows * row_width` entries.
-        unsafe {
-            std::slice::from_raw_parts(
-                self.rows_ptr,
-                header.num_rows as usize * header.row_width as usize,
-            )
-        }
     }
 
     fn guard_danger(&self) -> &[i32] {
@@ -903,7 +786,7 @@ impl StaticParserTable {
     /// Panics when `state` is not a state of the table.
     #[inline]
     pub(crate) fn outcome(&self, state: i32) -> Outcome {
-        Outcome::decode(self.outcomes()[state as usize]).expect("load validated every outcome")
+        Outcome::decode(self.outcomes()[state as usize]).expect("the image holds valid outcomes")
     }
 
     /// The `outcomes` entry of a state.
@@ -923,11 +806,11 @@ impl StaticParserTable {
     #[inline(always)]
     pub(crate) fn start_entry(&self, token: i32) -> u16 {
         let column = (token as u32).wrapping_sub(self.min_token as u32);
-        if column >= self.start_width {
+        if column >= self.row_width {
             return NO_EDGE;
         }
-        // SAFETY: a nonzero `start_width` means that row 0 exists and has
-        // `start_width` columns.
+        // SAFETY: a table with token columns has rows, and row 0 is the start
+        // row.
         unsafe { *self.rows_ptr.add(column as usize) }
     }
 
@@ -945,13 +828,14 @@ impl StaticParserTable {
         if column >= self.row_width {
             return NO_EDGE;
         }
-        // SAFETY: `load` checked `row_of` entries against `num_rows`, and
+        // SAFETY: every `row_of` entry is `NO_ROW` or a row of the table, and
         // `column < row_width`.
         unsafe {
             let row = *self.row_of_ptr.add(state);
             if row == NO_ROW {
                 return NO_EDGE;
             }
+            debug_assert!(u32::from(row) < self.header().num_rows);
             *self
                 .rows_ptr
                 .add(row as usize * self.row_width as usize + column as usize)
@@ -1086,267 +970,6 @@ impl StaticParserTable {
         let entry = unsafe { self.edge_entry_unchecked(state as usize, token) };
         (entry != NO_EDGE).then_some(i32::from(entry & STATE_MASK))
     }
-
-    /// Checks the table entries that the walker dereferences unchecked.
-    fn validate_entries(&self, table: usize, num_cells: usize) -> Result<(), StaticParserDfaError> {
-        let header = self.header();
-        let num_states = self.num_states as usize;
-        let num_rows = header.num_rows as usize;
-        let reference = |what, value: i64, count| StaticParserDfaError::InvalidReference {
-            table,
-            what,
-            value,
-            count,
-        };
-        let malformed = |what| StaticParserDfaError::Malformed { table, what };
-
-        let outcomes = self.outcomes();
-        let mut referenced_slots = 0usize;
-        for (state, &raw) in outcomes.iter().enumerate() {
-            match Outcome::decode(raw) {
-                None => return Err(malformed("a state outcome")),
-                Some(Outcome::Escape(Some(slot))) => {
-                    let record =
-                        self.continuation_records()
-                            .get(slot as usize)
-                            .ok_or(reference(
-                                "continuation slot",
-                                i64::from(slot),
-                                header.continuations_len as usize,
-                            ))?;
-                    if record.state as usize != state {
-                        return Err(malformed("a continuation state"));
-                    }
-                    referenced_slots += 1;
-                }
-                Some(_) => {}
-            }
-        }
-        // Every record names a distinct escape state that names it back, so
-        // the records and the escape states are in one-to-one correspondence.
-        if referenced_slots != header.continuations_len as usize {
-            return Err(malformed("the continuation slots"));
-        }
-
-        for &row in self.row_of() {
-            if row != NO_ROW && row as usize >= num_rows {
-                return Err(reference("row index", i64::from(row), num_rows));
-            }
-        }
-        if !matches!(self.row_of()[0], 0 | NO_ROW) {
-            return Err(malformed("the row of the start state"));
-        }
-        for &entry in self.rows() {
-            if entry == NO_EDGE {
-                continue;
-            }
-            let target = (entry & STATE_MASK) as usize;
-            if target >= num_states {
-                return Err(reference("edge target", target as i64, num_states));
-            }
-            let terminal = outcomes[target] != 0;
-            if (entry & TERMINAL_BIT != 0) != terminal {
-                return Err(malformed("the terminal bit of an edge"));
-            }
-        }
-        debug_assert_eq!(self.rows().len(), num_cells);
-
-        let groups = self.guard_groups();
-        let danger_len = self.guard_danger().len();
-        if !groups.is_empty()
-            && (groups.len() < 2
-                || groups.len() - 1 > MAX_GUARD_GROUPS
-                || groups[0] != 0
-                || groups[groups.len() - 1] as usize != danger_len
-                || groups.windows(2).any(|pair| pair[0] > pair[1]))
-        {
-            return Err(malformed("the guard groups"));
-        }
-        if groups.is_empty() && danger_len != 0 {
-            return Err(malformed("the guard groups"));
-        }
-        let danger_sets = groups
-            .windows(2)
-            .map(|pair| &self.guard_danger()[pair[0] as usize..pair[1] as usize]);
-        for set in danger_sets.chain([self.guard_pass()]) {
-            if set.first().is_some_and(|&state| state < 0)
-                || set.windows(2).any(|pair| pair[0] >= pair[1])
-            {
-                return Err(malformed("a guard set"));
-            }
-        }
-        let num_groups = groups.len().saturating_sub(1);
-        for &raw in outcomes {
-            let Some(Outcome::Guarded(guard)) = Outcome::decode(raw) else {
-                continue;
-            };
-            if guard.group as usize >= num_groups {
-                return Err(reference("guard group", i64::from(guard.group), num_groups));
-            }
-        }
-
-        self.validate_continuations(table)
-    }
-
-    /// Checks that the continuation records cover their pools back to back and
-    /// that every context DAG is topological.
-    fn validate_continuations(&self, table: usize) -> Result<(), StaticParserDfaError> {
-        let malformed = |what| StaticParserDfaError::Malformed { table, what };
-        let ctxs = self.continuation_ctxs();
-        let edges = self.continuation_ctx_edges();
-        let configs = self.continuation_configs();
-        let mut next_ctx = 0usize;
-        let mut next_config = 0usize;
-        for record in self.continuation_records() {
-            if record.ctxs_off as usize != next_ctx || record.configs_off as usize != next_config {
-                return Err(malformed("a continuation span"));
-            }
-            let nodes = span_of(ctxs, next_ctx, record.ctxs_len)
-                .ok_or(malformed("a continuation context span"))?;
-            let own_configs = span_of(configs, next_config, record.configs_len)
-                .ok_or(malformed("a continuation config span"))?;
-            next_ctx += nodes.len();
-            next_config += own_configs.len();
-            for config in own_configs {
-                if config.context != EMPTY_CONTEXT && config.context as usize >= nodes.len() {
-                    return Err(StaticParserDfaError::InvalidContinuationContext {
-                        index: config.context,
-                        decoded: nodes.len(),
-                    });
-                }
-                if config.state < 0 || config.alt <= 0 || config.outer_depth < 0 {
-                    return Err(malformed("a continuation config"));
-                }
-            }
-        }
-        if next_ctx != ctxs.len() || next_config != configs.len() {
-            return Err(malformed("the continuation pools"));
-        }
-
-        // Each continuation's nodes index from 0, so a node's position in its
-        // continuation is its local index.
-        let mut next_edge = 0usize;
-        for record in self.continuation_records() {
-            let start = record.ctxs_off as usize;
-            let nodes = &ctxs[start..start + record.ctxs_len as usize];
-            for (index, span) in nodes.iter().enumerate() {
-                if span.edges_off as usize != next_edge || span.edges_len == 0 {
-                    return Err(malformed("a context node span"));
-                }
-                let node_edges = span_of(edges, next_edge, span.edges_len)
-                    .ok_or(malformed("a context node span"))?;
-                next_edge += node_edges.len();
-                for edge in node_edges {
-                    if edge.parent != EMPTY_CONTEXT && edge.parent as usize >= index {
-                        return Err(StaticParserDfaError::InvalidContinuationContext {
-                            index: edge.parent,
-                            decoded: index,
-                        });
-                    }
-                    if edge.return_state < -1 {
-                        return Err(malformed("a continuation return state"));
-                    }
-                }
-            }
-        }
-        if next_edge != edges.len() {
-            return Err(malformed("the context edge pool"));
-        }
-        Ok(())
-    }
-}
-
-impl Header {
-    /// Checks the declared length and shape, and that every section is inside
-    /// the image and word aligned.
-    fn validate(&self, table: usize, words: usize) -> Result<(), StaticParserDfaError> {
-        if self.total_words as usize != words {
-            return Err(StaticParserDfaError::LengthMismatch {
-                what: "a table header",
-                declared: self.total_words as usize,
-                actual: words,
-            });
-        }
-        let num_states = self.num_states as usize;
-        let num_rows = self.num_rows as usize;
-        let row_width = self.row_width as usize;
-        let bad_shape = num_states == 0
-            || num_states > MAX_TABLE_STATES
-            || num_rows > num_states
-            || row_width > MAX_TABLE_COLUMNS
-            || num_rows * row_width > MAX_TABLE_CELLS
-            || (num_rows == 0) != (row_width == 0)
-            || self.min_token < -1
-            || i64::from(self.min_token) + row_width as i64 > i64::from(i32::MAX)
-            || (self.fallbacks_len != 0 && self.fallbacks_len != self.num_states);
-        if bad_shape {
-            return Err(StaticParserDfaError::InvalidTableSize {
-                table,
-                num_states,
-                num_rows,
-                row_width,
-            });
-        }
-
-        let total = words as u64 * 4;
-        let records = |len: u32, size: usize| u64::from(len) * size as u64;
-        let packed = |entries: u64| entries.div_ceil(2) * 4;
-        let sections: [(&'static str, u32, u64); 12] = [
-            ("outcomes", self.outcomes, records(self.num_states, 4)),
-            ("fallbacks", self.fallbacks, records(self.fallbacks_len, 4)),
-            ("row_of", self.row_of, packed(num_states as u64)),
-            ("rows", self.rows, packed((num_rows * row_width) as u64)),
-            (
-                "guard_danger",
-                self.guard_danger,
-                records(self.guard_danger_len, 4),
-            ),
-            (
-                "guard_pass",
-                self.guard_pass,
-                records(self.guard_pass_len, 4),
-            ),
-            (
-                "guard_groups",
-                self.guard_groups,
-                records(self.guard_groups_len, 4),
-            ),
-            (
-                "continuations",
-                self.continuations,
-                records(self.continuations_len, size_of::<ContinuationRecord>()),
-            ),
-            (
-                "continuation_ctxs",
-                self.continuation_ctxs,
-                records(self.continuation_ctxs_len, size_of::<ContinuationCtxSpan>()),
-            ),
-            (
-                "continuation_ctx_edges",
-                self.continuation_ctx_edges,
-                records(
-                    self.continuation_ctx_edges_len,
-                    size_of::<ContinuationCtxEdge>(),
-                ),
-            ),
-            (
-                "continuation_configs",
-                self.continuation_configs,
-                records(
-                    self.continuation_configs_len,
-                    size_of::<ContinuationConfigEntry>(),
-                ),
-            ),
-            ("header", 0, (HEADER_WORDS * 4) as u64),
-        ];
-        for (what, offset, len) in sections {
-            let start = u64::from(offset);
-            if start % 4 != 0 || start + len > total {
-                return Err(StaticParserDfaError::OutOfBounds { table, what });
-            }
-        }
-        Ok(())
-    }
 }
 
 /// The static parser tables of one parser unit: a zero-copy view over the
@@ -1408,26 +1031,59 @@ impl StaticParserTables {
         }
     }
 
-    /// Overlays an embedded packed image container.
+    /// Overlays an embedded packed image container. The image stays borrowed.
     ///
-    /// The container, the sections of every table, and every entry the walker
-    /// dereferences unchecked are validated; the image stays borrowed.
-    pub fn from_image(image: &'static [u32]) -> Result<Self, StaticParserDfaError> {
-        Self::load(ImageWords::Static(image))
+    /// Loading checks only the length, the magic, and the format version of
+    /// the preamble. It reads only the directory and the table headers, so
+    /// the other pages of the image stay cold until a walk visits them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the image is shorter than its preamble, or when
+    /// its magic or format version is not the one of this runtime.
+    ///
+    /// # Safety
+    ///
+    /// `image` must be an image that `dbt-antlr-codegen` generated, without
+    /// changes, because the walker reads it without bounds checks. Loading an
+    /// image with a corrupted preamble returns an error; loading an image with
+    /// a corrupted data payload is UB.
+    pub unsafe fn from_image(image: &'static [u32]) -> Result<Self, StaticParserDfaError> {
+        // SAFETY: the caller upholds the contract of `load`.
+        unsafe { Self::load(ImageWords::Static(image)) }
     }
 
-    /// Loads a container the builder produced.
+    /// Loads a container that the builder produced.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preamble of the image is not valid.
+    ///
+    /// # Safety
+    ///
+    /// `image` must be a container that [`Self::image`] produced, without
+    /// changes. Loading an image with a corrupted preamble returns an error;
+    /// loading an image with a corrupted data payload is UB.
     #[cfg(feature = "static-dfa-build")]
-    pub fn from_owned_image(image: Vec<u32>) -> Result<Self, StaticParserDfaError> {
+    pub unsafe fn from_owned_image(image: Vec<u32>) -> Result<Self, StaticParserDfaError> {
         let len = image.len();
-        Self::load(ImageWords::Owned {
-            words: image.into(),
-            start: 0,
-            len,
-        })
+        // SAFETY: the caller upholds the contract of `load`.
+        unsafe {
+            Self::load(ImageWords::Owned {
+                words: image.into(),
+                start: 0,
+                len,
+            })
+        }
     }
 
-    fn load(data: ImageWords) -> Result<Self, StaticParserDfaError> {
+    /// Checks the preamble of a container and overlays the container.
+    ///
+    /// # Safety
+    ///
+    /// If the preamble of `data` is valid, `data` must be a container that the
+    /// builder wrote, without changes.
+    unsafe fn load(data: ImageWords) -> Result<Self, StaticParserDfaError> {
         let image = data.as_slice();
         if image.len() < PREAMBLE_WORDS {
             return Err(StaticParserDfaError::TruncatedImage {
@@ -1440,93 +1096,42 @@ impl StaticParserTables {
         if image[1] != FORMAT_VERSION {
             return Err(StaticParserDfaError::UnsupportedVersion { found: image[1] });
         }
-        if image[2] as usize != image.len() {
-            return Err(StaticParserDfaError::LengthMismatch {
-                what: "the container",
-                declared: image[2] as usize,
-                actual: image.len(),
-            });
-        }
+        debug_assert_eq!(image[2] as usize, image.len(), "the container length");
         let num_slots = image[3] as usize;
         let num_tables = image[4] as usize;
         let num_dispatches = image[5] as usize;
         let dispatch_data_len = image[6] as usize;
-        let slots_start = PREAMBLE_WORDS;
-        let dir_start = slots_start.checked_add(num_slots);
-        let dispatches_start = dir_start.and_then(|start| {
-            num_tables
-                .checked_mul(TABLE_DIR_WORDS)
-                .and_then(|words| start.checked_add(words))
-        });
-        let dispatch_data_start = dispatches_start.and_then(|start| {
-            num_dispatches
-                .checked_mul(DISPATCH_WORDS)
-                .and_then(|words| start.checked_add(words))
-        });
-        let tables_start = dispatch_data_start
-            .and_then(|start| start.checked_add(dispatch_data_len))
-            .filter(|&end| end <= image.len());
-        let (
-            Some(dir_start),
-            Some(dispatches_start),
-            Some(dispatch_data_start),
-            Some(tables_start),
-        ) = (
-            dir_start,
-            dispatches_start,
-            dispatch_data_start,
-            tables_start,
-        )
-        else {
-            return Err(StaticParserDfaError::TruncatedImage {
-                what: "the container directory",
-            });
-        };
+        let dir_start = PREAMBLE_WORDS + num_slots;
+        let dispatches_start = dir_start + num_tables * TABLE_DIR_WORDS;
+        let dispatch_data_start = dispatches_start + num_dispatches * DISPATCH_WORDS;
+        let tables_start = dispatch_data_start + dispatch_data_len;
 
-        let directory = image[dir_start..dispatches_start]
+        let tables = image[dir_start..dispatches_start]
             .as_chunks::<TABLE_DIR_WORDS>()
-            .0;
-        let mut next_offset = 0usize;
-        let mut tables = Vec::with_capacity(num_tables);
-        let table_words = image.len() - tables_start;
-        for (table, &[offset, len]) in directory.iter().enumerate() {
-            if offset as usize != next_offset || len as usize > table_words - next_offset {
-                return Err(StaticParserDfaError::Malformed {
-                    table,
-                    what: "the table directory entry",
-                });
-            }
-            tables.push(StaticParserTable::load(
-                data.sub(tables_start + next_offset, len as usize),
-                table,
-            )?);
-            next_offset += len as usize;
-        }
-        if next_offset != table_words {
-            return Err(StaticParserDfaError::LengthMismatch {
-                what: "the table directory",
-                declared: tables_start + next_offset,
-                actual: image.len(),
-            });
-        }
+            .0
+            .iter()
+            .map(|&[offset, len]| {
+                let table = data.sub(tables_start + offset as usize, len as usize);
+                // SAFETY: a directory entry spans one table image of the
+                // container.
+                unsafe { StaticParserTable::load(table) }
+            })
+            .collect();
 
         let base = image.as_ptr();
-        // SAFETY: the section starts are inside `image`, and `DispatchRecord`
-        // is made of `u32` words.
-        let loaded = unsafe {
+        // SAFETY: the sections start inside `image`, and `DispatchRecord` is
+        // made of `u32` words.
+        Ok(unsafe {
             Self {
-                slots_ptr: base.add(slots_start),
+                slots_ptr: base.add(PREAMBLE_WORDS),
                 num_slots: num_slots as u32,
                 num_dispatches: num_dispatches as u32,
                 dispatches_ptr: base.add(dispatches_start) as *const DispatchRecord,
                 dispatch_data_ptr: base.add(dispatch_data_start) as *const i32,
-                tables: tables.into_boxed_slice(),
+                tables,
                 data,
             }
-        };
-        loaded.validate_dispatches(dispatch_data_len)?;
-        loaded.validate_slots()?;
-        Ok(loaded)
+        })
     }
 
     fn slots(&self) -> &[u32] {
@@ -1534,115 +1139,17 @@ impl StaticParserTables {
         unsafe { std::slice::from_raw_parts(self.slots_ptr, self.num_slots as usize) }
     }
 
-    fn dispatches(&self) -> &[DispatchRecord] {
-        // SAFETY: `dispatches_ptr` points to `num_dispatches` records.
-        unsafe { std::slice::from_raw_parts(self.dispatches_ptr, self.num_dispatches as usize) }
-    }
-
     /// `len` words of the dispatch data at `offset`.
     ///
     /// # Safety
     ///
-    /// The range must be one `validate_dispatches` checked.
+    /// The range must be inside the dispatch data. The spans of every dispatch
+    /// record are.
     #[inline]
     unsafe fn dispatch_data(&self, offset: u32, len: u32) -> &[i32] {
         unsafe {
             std::slice::from_raw_parts(self.dispatch_data_ptr.add(offset as usize), len as usize)
         }
-    }
-
-    /// Checks that every decision slot names a table or dispatch, and that
-    /// the decision tables and their slots name each other.
-    fn validate_slots(&self) -> Result<(), StaticParserDfaError> {
-        let malformed = |decision, what| StaticParserDfaError::Malformed {
-            table: decision,
-            what,
-        };
-        for (decision, &slot) in self.slots().iter().enumerate() {
-            let (what, value, count) = if slot == NO_TABLE {
-                continue;
-            } else if slot & DISPATCH_BIT != 0 {
-                (
-                    "precedence dispatch",
-                    slot & !DISPATCH_BIT,
-                    self.num_dispatches as usize,
-                )
-            } else {
-                ("decision table", slot, self.tables.len())
-            };
-            if value as usize >= count {
-                return Err(StaticParserDfaError::InvalidReference {
-                    table: decision,
-                    what,
-                    value: i64::from(value),
-                    count,
-                });
-            }
-            if slot & DISPATCH_BIT == 0 && self.tables[slot as usize].decision() != decision as i32
-            {
-                return Err(malformed(decision, "the table of a decision slot"));
-            }
-        }
-        for (index, table) in self.tables.iter().enumerate() {
-            if table.decision() == -1 {
-                continue;
-            }
-            let named = usize::try_from(table.decision())
-                .ok()
-                .and_then(|decision| self.slots().get(decision));
-            if named != Some(&(index as u32)) {
-                return Err(malformed(index, "the decision of a table"));
-            }
-        }
-        Ok(())
-    }
-
-    fn validate_dispatches(&self, dispatch_data_len: usize) -> Result<(), StaticParserDfaError> {
-        for (index, record) in self.dispatches().iter().enumerate() {
-            let malformed = |what| StaticParserDfaError::Malformed { table: index, what };
-            let in_bounds = |offset: u32, len: u32| {
-                (offset as usize)
-                    .checked_add(len as usize)
-                    .is_some_and(|end| end <= dispatch_data_len)
-            };
-            if !in_bounds(record.cutoffs, record.num_cutoffs)
-                || record.num_cutoffs == u32::MAX
-                || !in_bounds(record.class_tables, record.num_cutoffs + 1)
-                || !in_bounds(record.by_precedence, record.by_precedence_len)
-            {
-                return Err(malformed("a precedence dispatch span"));
-            }
-            // SAFETY: the spans are inside the dispatch data.
-            let (cutoffs, class_tables, by_precedence) = unsafe {
-                (
-                    self.dispatch_data(record.cutoffs, record.num_cutoffs),
-                    self.dispatch_data(record.class_tables, record.num_cutoffs + 1),
-                    self.dispatch_data(record.by_precedence, record.by_precedence_len),
-                )
-            };
-            if cutoffs.windows(2).any(|pair| pair[0] >= pair[1]) {
-                return Err(malformed("the precedence cutoffs"));
-            }
-            for &table in class_tables {
-                if table < -1 || (table >= 0 && table as usize >= self.tables.len()) {
-                    return Err(StaticParserDfaError::InvalidReference {
-                        table: index,
-                        what: "precedence class table",
-                        value: i64::from(table),
-                        count: self.tables.len(),
-                    });
-                }
-                if table >= 0 && self.tables[table as usize].decision() != -1 {
-                    return Err(malformed("the decision of a precedence class table"));
-                }
-            }
-            for (precedence, &table) in by_precedence.iter().enumerate() {
-                if table != class_tables[class_of(cutoffs, precedence as i32)] {
-                    return Err(malformed("the dense precedence table"));
-                }
-            }
-        }
-        Ok(())
     }
 
     /// The packed image words of the container, empty for [`Self::empty`].
@@ -1688,8 +1195,8 @@ impl StaticParserTables {
             }
             table as usize
         };
-        // SAFETY: `load` checked every slot and class table index against the
-        // table count.
+        debug_assert!(index < self.tables.len());
+        // SAFETY: every slot and class table index of the image names a table.
         Some(unsafe { self.tables.get_unchecked(index) })
     }
 
@@ -1697,8 +1204,9 @@ impl StaticParserTables {
     /// adaptive class.
     #[inline]
     fn dispatch_table_of(&self, dispatch: u32, precedence: i32) -> i32 {
-        // SAFETY: `validate_slots` checked the dispatch index, and
-        // `validate_dispatches` its spans.
+        debug_assert!(dispatch < self.num_dispatches);
+        // SAFETY: every dispatch slot of the image names a dispatch record, and
+        // the spans of the record are inside the dispatch data.
         unsafe {
             let record = &*self.dispatches_ptr.add(dispatch as usize);
             let precedence = precedence.max(0);
@@ -1712,61 +1220,6 @@ impl StaticParserTables {
             class_tables[class_of(cutoffs, precedence)]
         }
     }
-
-    /// Checks the tables against the ATN they are loaded with.
-    ///
-    /// The loader can only check the image against itself; the ATN-relative
-    /// indexes (decision slots, guard states, config states, continuation
-    /// return states) are only meaningful once the ATN is known, and a wrong
-    /// index would panic when a continuation is materialized.
-    pub fn validate_for_atn(&self, atn: &crate::atn::ATN) -> Result<(), StaticParserDfaError> {
-        let num_states = atn.states_count();
-        let num_decisions = atn.decision_to_state.len();
-        let check_state = |state: i64, what: &'static str| {
-            if state < 0 || state as usize >= num_states {
-                return Err(StaticParserDfaError::OutsideAtn {
-                    what,
-                    index: state,
-                    count: num_states,
-                });
-            }
-            Ok(())
-        };
-        if self.num_decisions() > num_decisions {
-            return Err(StaticParserDfaError::OutsideAtn {
-                what: "decision slot",
-                index: num_decisions as i64,
-                count: num_decisions,
-            });
-        }
-        for table in self.tables() {
-            let decision = table.decision();
-            if decision < -1 || (decision >= 0 && decision as usize >= num_decisions) {
-                return Err(StaticParserDfaError::OutsideAtn {
-                    what: "table decision",
-                    index: i64::from(decision),
-                    count: num_decisions,
-                });
-            }
-            for &state in table.guard_danger().iter().chain(table.guard_pass()) {
-                check_state(i64::from(state), "guard invoking state")?;
-            }
-            for edge in table.continuation_ctx_edges() {
-                if edge.return_state >= 0 {
-                    check_state(i64::from(edge.return_state), "return state")?;
-                }
-            }
-            for config in table.continuation_configs() {
-                check_state(i64::from(config.state), "continuation config state")?;
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The `len` entries of `pool` at `start`, `None` when they leave the pool.
-fn span_of<T>(pool: &[T], start: usize, len: u32) -> Option<&[T]> {
-    pool.get(start..start.checked_add(len as usize)?)
 }
 
 /// The precedence class of a value: the number of cutoffs below it.
@@ -2072,6 +1525,11 @@ mod build {
             let mut rows: Vec<u16> = Vec::new();
             let mut row_of = Vec::with_capacity(num_states);
             let mut distinct: HashMap<Vec<u16>, u16> = HashMap::new();
+            if live_edges[0].is_empty() && row_width > 0 {
+                // Row 0 is the start row, so a start state without a row gets a
+                // row of `NO_EDGE` entries.
+                rows.resize(row_width, NO_EDGE);
+            }
             for runs in live_edges {
                 if runs.is_empty() {
                     row_of.push(NO_ROW);
@@ -2292,13 +1750,15 @@ mod build {
         /// Freezes per-decision slots and the table pool into one image
         /// container and loads it.
         ///
-        /// Panics when the tables do not form a valid image.
+        /// Panics when a decision names a table outside the pool, or when a
+        /// precedence dispatch is malformed.
         pub fn new(decisions: Vec<DecisionTables>, tables: Vec<StaticParserTableBuilder>) -> Self {
             if tables.is_empty() {
                 return Self::empty();
             }
-            Self::from_owned_image(Self::image(&decisions, &tables))
-                .unwrap_or_else(|error| panic!("the builder tables form an invalid image: {error}"))
+            // SAFETY: `image` produced the container.
+            unsafe { Self::from_owned_image(Self::image(&decisions, &tables)) }
+                .expect("the builder writes a valid preamble")
         }
 
         /// The image container of per-decision slots and the table pool.
@@ -2312,8 +1772,27 @@ mod build {
             for slot in decisions {
                 slots.push(match slot {
                     DecisionTables::None => NO_TABLE,
-                    DecisionTables::Single(index) => *index as u32,
+                    DecisionTables::Single(index) => {
+                        assert!(*index < tables.len(), "table {index} is not in the pool");
+                        *index as u32
+                    }
                     DecisionTables::Dispatch(dispatch) => {
+                        assert_eq!(
+                            dispatch.class_tables.len(),
+                            dispatch.cutoffs.len() + 1,
+                            "one class table per class"
+                        );
+                        assert!(
+                            dispatch.cutoffs.windows(2).all(|pair| pair[0] < pair[1]),
+                            "the precedence cutoffs ascend"
+                        );
+                        assert!(
+                            dispatch
+                                .class_tables
+                                .iter()
+                                .all(|&table| table == -1 || (table as u32 as usize) < tables.len()),
+                            "every class table is adaptive or in the pool"
+                        );
                         let by_precedence = dispatch.by_precedence();
                         let record = DispatchRecord {
                             cutoffs: dispatch_data.len() as u32,
@@ -2399,8 +1878,9 @@ mod tests {
     }
 
     fn reload(tables: &StaticParserTables) -> StaticParserTables {
-        StaticParserTables::from_image(Box::leak(tables.words().to_vec().into_boxed_slice()))
-            .expect("the image loads")
+        let words = Box::leak(tables.words().to_vec().into_boxed_slice());
+        // SAFETY: the builder produced the words.
+        unsafe { StaticParserTables::from_image(words) }.expect("the image loads")
     }
 
     #[test]
@@ -2503,6 +1983,21 @@ mod tests {
     }
 
     #[test]
+    fn the_start_row_of_a_start_state_without_edges_is_empty() {
+        let built = single(table(
+            0,
+            vec![0, 0, 1],
+            &[Vec::new(), vec![(1, 1, 2)], Vec::new()],
+        ));
+        let table = built.table(0, 0).expect("the table");
+        assert_eq!(table.header().num_rows, 2, "the start row and the row of 1");
+        assert_eq!(table.start_entry(1), NO_EDGE);
+        assert_eq!(table.edge(0, 1), None);
+        assert_eq!(table.edge(1, 1), Some(2));
+        assert_eq!(reload(&built), built);
+    }
+
+    #[test]
     fn later_ranges_override_earlier_ones() {
         let built = single(table(
             0,
@@ -2564,85 +2059,6 @@ mod tests {
         assert_eq!(table.guarded_alt(0), None);
         assert_eq!(table.accept(1), GUARDED);
         assert_eq!(table.accept(2), GUARDED);
-    }
-
-    #[test]
-    fn malformed_guards_are_rejected() {
-        let guarded = |groups: Vec<Vec<i32>>| {
-            StaticParserTableBuilder::from_state_edges(
-                0,
-                vec![GUARDED],
-                vec![0],
-                vec![0],
-                Vec::new(),
-                &[Vec::new()],
-            )
-            .with_guards(
-                vec![Some(Guard {
-                    alt: 1,
-                    defer_alt: 2,
-                    group: 0,
-                })],
-                groups,
-                Vec::new(),
-            )
-        };
-        // The word index of a section of the table image in its container.
-        let section = |words: &[u32], start: usize, field: fn(&Header) -> u32| {
-            // SAFETY: the table image starts with its header.
-            let header = unsafe { *(words[start..].as_ptr() as *const Header) };
-            start + field(&header) as usize / 4
-        };
-        let (words, _) = container(&guarded(vec![vec![3, 1]]));
-        assert!(reload_owned(words).is_ok());
-
-        // A guarded state names a group that the table does not have.
-        let (mut words, start) = container(&guarded(vec![vec![3]]));
-        let outcomes = section(&words, start, |h| h.outcomes);
-        words[outcomes] |= 1 << 16;
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::InvalidReference {
-                what: "guard group",
-                ..
-            })
-        ));
-
-        // The defer alternative equals the guarded alternative.
-        let (mut words, start) = container(&guarded(vec![vec![3]]));
-        let outcomes = section(&words, start, |h| h.outcomes);
-        words[outcomes] = (words[outcomes] & !0xFF00) | (1 << 8);
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed {
-                what: "a state outcome",
-                ..
-            })
-        ));
-
-        // The group spans do not cover the danger sets.
-        let (mut words, start) = container(&guarded(vec![vec![3, 5]]));
-        let groups = section(&words, start, |h| h.guard_groups);
-        words[groups + 1] = 1;
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed {
-                what: "the guard groups",
-                ..
-            })
-        ));
-
-        // A danger set is not sorted.
-        let (mut words, start) = container(&guarded(vec![vec![3, 5]]));
-        let danger = section(&words, start, |h| h.guard_danger);
-        words.swap(danger, danger + 1);
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed {
-                what: "a guard set",
-                ..
-            })
-        ));
     }
 
     #[test]
@@ -2738,245 +2154,48 @@ mod tests {
         assert!(table.continuation(0).is_none());
     }
 
-    fn reload_owned(words: Vec<u32>) -> Result<StaticParserTables, StaticParserDfaError> {
-        StaticParserTables::from_owned_image(words)
-    }
-
-    /// The image of one single-decision table, with the word offset of its
-    /// table image in the container.
-    fn container(builder: &StaticParserTableBuilder) -> (Vec<u32>, usize) {
-        let words =
-            StaticParserTables::image(&[DecisionTables::Single(0)], std::slice::from_ref(builder));
-        let table_start = PREAMBLE_WORDS + 1 + TABLE_DIR_WORDS;
-        (words, table_start)
-    }
-
     #[test]
-    fn malformed_containers_are_rejected() {
-        let builder = table(0, vec![0, 1], &[vec![(1, 1, 1)], Vec::new()]);
-        let (words, table_start) = container(&builder);
-        assert!(reload_owned(words.clone()).is_ok());
+    fn preamble_errors_are_rejected() {
+        let words = StaticParserTables::image(
+            &[DecisionTables::Single(0)],
+            &[table(0, vec![0, 1], &[vec![(1, 1, 1)], Vec::new()])],
+        );
+        // SAFETY: `image` produced the words, and `load` rejects a bad
+        // preamble before it reads past it.
+        let load = |words: Vec<u32>| unsafe { StaticParserTables::from_owned_image(words) };
+        assert!(load(words.clone()).is_ok());
 
         let mut bad = words.clone();
         bad[0] = 0;
+        assert_eq!(load(bad), Err(StaticParserDfaError::BadMagic { found: 0 }));
+        let mut bad = words.clone();
+        bad[1] = FORMAT_VERSION - 1;
         assert_eq!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::BadMagic { found: 0 })
+            load(bad),
+            Err(StaticParserDfaError::UnsupportedVersion {
+                found: FORMAT_VERSION - 1
+            })
         );
-        let mut bad = words.clone();
-        bad[1] = 2;
-        assert_eq!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::UnsupportedVersion { found: 2 })
-        );
-        let mut bad = words.clone();
-        bad.push(0);
         assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::LengthMismatch { .. })
-        ));
-        let mut bad = words.clone();
-        bad[PREAMBLE_WORDS] = 1;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::InvalidReference { .. })
-        ));
-        assert!(matches!(
-            reload_owned(words[..3].to_vec()),
+            load(words[..PREAMBLE_WORDS - 1].to_vec()),
             Err(StaticParserDfaError::TruncatedImage { .. })
         ));
-        let mut bad = vec![
-            STATIC_PARSER_DFA_MAGIC,
-            FORMAT_VERSION,
-            9,
-            u32::MAX - 6,
-            0,
-            0,
-            2,
-            0,
-            0,
-        ];
-        assert!(matches!(
-            reload_owned(bad.clone()),
-            Err(StaticParserDfaError::TruncatedImage { .. })
-        ));
-        bad[3] = 0;
-        bad[5] = u32::MAX;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::TruncatedImage { .. })
-        ));
-
-        // Header word 6 is the outcomes offset: unaligned.
-        let mut bad = words.clone();
-        bad[table_start + 6] += 2;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::OutOfBounds { .. })
-        ));
-        // Header word 2 is the state count.
-        let mut bad = words.clone();
-        bad[table_start + 2] = 0;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::InvalidTableSize { .. })
-        ));
     }
 
     #[test]
-    fn malformed_entries_are_rejected() {
-        let builder = table(0, vec![0, 1], &[vec![(1, 1, 1)], Vec::new()]);
-        let (words, table_start) = container(&builder);
-        let header_at = |words: &[u32], field: usize| words[table_start + field] as usize / 4;
-        let outcomes = table_start + header_at(&words, 6);
-        let rows = table_start + header_at(&words, 10);
-
-        // State 1 stops the walk, so the edge into it must carry the bit.
-        let mut bad = words.clone();
-        bad[rows] &= !u32::from(TERMINAL_BIT);
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::Malformed { .. })
-        ));
-        let mut bad = words.clone();
-        bad[rows] = 0x0005;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::InvalidReference { .. })
-        ));
-        // A continuation slot without a record.
-        let mut bad = words.clone();
-        bad[outcomes + 1] = OUTCOME_CONTINUATION;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::InvalidReference { .. })
-        ));
-        // A conflict escape without its alternative.
-        let mut bad = words.clone();
-        bad[outcomes + 1] = OUTCOME_CONFLICT;
-        assert!(matches!(
-            reload_owned(bad),
-            Err(StaticParserDfaError::Malformed { .. })
-        ));
-    }
-
-    #[test]
-    fn cyclic_continuation_contexts_are_rejected() {
-        // A continuation whose parent is not an ancestor is a cycle for the
-        // replay, so the loader rejects it.
-        let builder = StaticParserTableBuilder::from_state_edges(
-            0,
-            vec![ESCAPE],
-            vec![0],
-            vec![0],
-            vec![ParserContinuation {
-                state: 0,
-                contexts: vec![ContinuationContextNode::Singleton {
-                    parent: 0,
-                    return_state: 3,
-                }],
-                configs: Vec::new(),
-            }],
-            &[Vec::new()],
-        );
-        let (words, _) = container(&builder);
-        assert!(
-            matches!(
-                reload_owned(words),
-                Err(StaticParserDfaError::InvalidContinuationContext { .. })
-            ),
-            "a self-referencing context node is a cycle"
-        );
-    }
-
-    #[test]
-    fn decision_slots_and_tables_must_agree() {
-        // The table of slot 0 claims decision 1.
-        let words = StaticParserTables::image(
-            &[DecisionTables::Single(0), DecisionTables::None],
-            &[table(1, vec![1], &[Vec::new()])],
-        );
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed { table: 0, .. })
-        ));
-        // An unreferenced table claims an invalid decision.
-        let words = StaticParserTables::image(&[], &[table(-2, vec![1], &[Vec::new()])]);
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed { table: 0, .. })
-        ));
-        // A precedence class table claims a decision.
-        let words = StaticParserTables::image(
-            &[DecisionTables::Dispatch(dispatch(&[], &[0]))],
-            &[table(0, vec![1], &[Vec::new()])],
-        );
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed { .. })
-        ));
-    }
-
-    #[test]
-    fn tables_outside_the_atn_are_rejected() {
-        use crate::atn::atn_type::ATNType;
-        use crate::atn::ATN;
-
-        let atn = ATN::new(ATNType::Parser, 0);
-        let tables = single(table(0, vec![1], &[Vec::new()]));
-        assert!(matches!(
-            tables.validate_for_atn(&atn),
-            Err(StaticParserDfaError::OutsideAtn {
-                what: "decision slot",
-                ..
-            })
-        ));
-        let guarded = StaticParserTables::new(
-            Vec::new(),
-            vec![table(-1, vec![1], &[Vec::new()]).with_guards(
-                vec![None],
-                vec![vec![3]],
-                Vec::new(),
-            )],
-        );
-        assert!(matches!(
-            guarded.validate_for_atn(&atn),
-            Err(StaticParserDfaError::OutsideAtn {
-                what: "guard invoking state",
-                ..
-            })
-        ));
-        let escaping = StaticParserTables::new(
-            Vec::new(),
-            vec![StaticParserTableBuilder::from_state_edges(
-                -1,
-                vec![ESCAPE],
-                vec![0],
-                vec![0],
-                vec![continuation(0)],
-                &[Vec::new()],
-            )],
-        );
-        assert!(matches!(
-            escaping.validate_for_atn(&atn),
-            Err(StaticParserDfaError::OutsideAtn {
-                what: "return state",
-                ..
-            })
-        ));
-        assert_eq!(StaticParserTables::empty().validate_for_atn(&atn), Ok(()));
-    }
-
-    #[test]
-    fn unsorted_cutoffs_are_rejected() {
-        let pool = vec![table(-1, vec![1], &[Vec::new()])];
-        let words = StaticParserTables::image(
+    #[should_panic(expected = "the precedence cutoffs ascend")]
+    fn unsorted_cutoffs_panic() {
+        let pool = [table(-1, vec![1], &[Vec::new()])];
+        let _ = StaticParserTables::image(
             &[DecisionTables::Dispatch(dispatch(&[5, 2], &[0, 0, 0]))],
             &pool,
         );
-        assert!(matches!(
-            reload_owned(words),
-            Err(StaticParserDfaError::Malformed { .. })
-        ));
+    }
+
+    #[test]
+    #[should_panic(expected = "is not in the pool")]
+    fn decision_tables_outside_the_pool_panic() {
+        let pool = [table(0, vec![1], &[Vec::new()])];
+        let _ = StaticParserTables::image(&[DecisionTables::Single(1)], &pool);
     }
 }

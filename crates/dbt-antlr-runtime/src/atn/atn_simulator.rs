@@ -210,13 +210,10 @@ impl<CS: ConfigSet<'static> + 'static> ATNSimulatorMan<CS> {
     /// through the table walker, with the ATN kept for the lazy fallback of
     /// escape edges and modes without a table. See
     /// [`crate::dfa::static_lexer_dfa::StaticLexerTables`].
-    ///
-    /// Panics when the tables reference invalid ATN states or lexer actions.
     pub fn new_with_static_lexer_tables(
         atn: &'static ATN,
         tables: &'static StaticLexerTables,
     ) -> Self {
-        tables.validate_for_atn(atn);
         Self::with_parts(atn, Some(tables), None)
     }
 
@@ -224,15 +221,10 @@ impl<CS: ConfigSet<'static> + 'static> ATNSimulatorMan<CS> {
     /// (`--static-parser-dfa`): `BaseParser::dfa_predict` predicts from the
     /// tables, and the ATN stays for the adaptive fallback of the escape
     /// states. See [`crate::dfa::static_parser_dfa::StaticParserTables`].
-    ///
-    /// Panics when the tables reference invalid ATN decisions or states.
     pub fn new_with_static_parser_tables(
         atn: &'static ATN,
         tables: &'static StaticParserTables,
     ) -> Self {
-        if let Err(error) = tables.validate_for_atn(atn) {
-            panic!("invalid static parser DFA tables: {error}; regenerate the parser");
-        }
         Self::with_parts(atn, None, Some(tables))
     }
 
@@ -243,12 +235,8 @@ impl<CS: ConfigSet<'static> + 'static> ATNSimulatorMan<CS> {
     /// shared empty sentinel and its lazy DFA vec is empty, so any
     /// (unreachable) attempt to drive it down the general simulator path
     /// fails instead of silently mis-tokenizing.
-    ///
-    /// Panics when the tables carry ATN-relative references (escape
-    /// continuations).
     pub fn new_static_lexer(tables: &'static StaticLexerTables) -> Self {
         let atn = empty_lexer_atn();
-        tables.validate_for_atn(atn);
         Self::with_parts(atn, Some(tables), None)
     }
 

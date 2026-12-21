@@ -262,7 +262,8 @@ fn sdfa_image_reloads_in_place() {
         assert!(!tables.is_empty());
 
         let words: &'static [u32] = Box::leak(tables.words().to_vec().into_boxed_slice());
-        let reloaded = StaticParserTables::from_image(words).expect("the image reloads");
+        // SAFETY: the words are the image of a generated parser.
+        let reloaded = unsafe { StaticParserTables::from_image(words) }.expect("the image reloads");
         assert_eq!(reloaded.words(), tables.words());
         assert_eq!(reloaded.tables().len(), tables.tables().len());
         for (reloaded, table) in reloaded.tables().iter().zip(tables.tables()) {
