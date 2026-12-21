@@ -111,9 +111,10 @@ pub const STATIC_PARSER_DFA_MAGIC: u32 = 0x5344_4641;
 
 /// Version of the table image format.
 ///
-/// Version 5 puts the walked states first and stores one row per token class
-/// instead of one row per token. Version 4 adds the defer alternative and the
-/// guard group of a guarded state. Version 3 is the packed zero-copy image.
+/// Version 5 puts the walked states first and stores one class row per walked
+/// state, with one column per token class instead of per token. Version 4
+/// adds the defer alternative and the guard group of a guarded state.
+/// Version 3 is the packed zero-copy image.
 /// Version 2 was a word stream that decoded into owned tables.
 pub const FORMAT_VERSION: u32 = 5;
 
@@ -1929,6 +1930,9 @@ mod build {
                     DecisionTables::Single(index) => {
                         assert!(*index < tables.len(), "table {index} is not in the pool");
                         let image = image_of[*index];
+                        if !used[image] {
+                            images[image][DECISION_WORD] = tables[*index].decision as u32;
+                        }
                         shared[image] |= used[image];
                         used[image] = true;
                         image as u32
