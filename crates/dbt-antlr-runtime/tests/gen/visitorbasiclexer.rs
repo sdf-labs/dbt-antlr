@@ -1,8 +1,8 @@
-// Generated from VisitorBasic.g4 by dbt-antlr 0.19
+// Generated from VisitorBasic.g4 by dbt-antlr 0.20
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager as ATNSimulatorManager;
 
-dbt_antlr_runtime::check_version!("0","19");
+dbt_antlr_runtime::check_version!("0","20");
 pub const A:i32=1;
 
 pub const channelNames: [&'static str;0+2] = [

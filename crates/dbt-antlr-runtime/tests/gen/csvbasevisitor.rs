@@ -1,1 +1,1 @@
-// Generated from CSV.g4 by dbt-antlr 0.19
+// Generated from CSV.g4 by dbt-antlr 0.20
