@@ -536,6 +536,36 @@ impl DecisionTableBuilder {
             .collect()
     }
 
+    /// Builds the decisions of `results` again when one of their tables has
+    /// more than `max_cells` class row cells in its image.
+    ///
+    /// The new builds have a state cap that keeps every table within
+    /// `max_cells`, so the states past the cap escape. Under
+    /// `--static-dfa-only`, the new outcomes get their static resolutions.
+    pub(crate) fn rebuild_oversized(&mut self, results: &mut [DecisionOutcome], max_cells: usize) {
+        // An image has at most one token class per token type and EOF.
+        let max_classes = usize::try_from(self.atn.max_token_type).unwrap_or(0) + 2;
+        let state_cap = (max_cells / max_classes).max(1);
+        let oversized = |result: &DecisionOutcome| {
+            result.tables().any(|table| {
+                table.states.len() > state_cap && super::tables::row_cells(table) > max_cells
+            })
+        };
+        let mut capped = false;
+        for result in results.iter_mut().filter(|result| oversized(result)) {
+            if !capped {
+                capped = true;
+                for budget in std::iter::once(&mut self.default_budget).chain(&mut self.budgets) {
+                    budget.max_states = budget.max_states.min(state_cap);
+                }
+            }
+            *result = self.build(result.decision);
+            if self.atn_fallback == AtnFallback::Forbidden {
+                result.resolve_static_only();
+            }
+        }
+    }
+
     /// Builds the tables of one decision and records what they cost.
     fn build(&self, decision: usize) -> DecisionOutcome {
         let started = self.profile.then(Instant::now);

@@ -6,8 +6,8 @@
 //! precedence class) as an owned snapshot. This module turns those snapshots
 //! into the [`StaticParserTables`] image the runtime overlays: it normalizes the
 //! escape markers, merges the states that the runtime cannot distinguish,
-//! collects the continuations, indexes the decisions, and deduplicates
-//! repeated precedence class tables.
+//! collects the continuations, and indexes the decisions. The image shares
+//! one copy of the tables that have the same image.
 
 use dbt_antlr_runtime::atn::INVALID_ALT;
 use dbt_antlr_runtime::dfa::static_parser_dfa::{
@@ -47,15 +47,8 @@ pub(crate) fn build_tables(results: &[DecisionOutcome]) -> StaticParserTables {
                     class_tables.push(-1);
                     continue;
                 };
-                let built = runtime_table(-1, table);
-                let index = tables
-                    .iter()
-                    .position(|existing| existing == &built)
-                    .unwrap_or_else(|| {
-                        tables.push(built);
-                        tables.len() - 1
-                    });
-                class_tables.push(index as i32);
+                class_tables.push(tables.len() as i32);
+                tables.push(runtime_table(-1, table));
             }
             decisions[result.decision] = DecisionTables::Dispatch(PrecedenceDispatch::new(
                 precedence.cutoffs.clone(),
@@ -267,6 +260,12 @@ pub(super) fn minimized(table: &StaticDfaTable) -> StaticDfaTable {
 /// The number of states of the table that the generated parser embeds.
 pub(crate) fn minimized_states(table: &StaticDfaTable) -> usize {
     minimized(table).states.len()
+}
+
+/// The class row cells of the image of the table: its walked states times
+/// its token classes.
+pub(super) fn row_cells(table: &StaticDfaTable) -> usize {
+    runtime_table(-1, table).row_cells()
 }
 
 /// Numbers the distinct keys in order of their first occurrence.

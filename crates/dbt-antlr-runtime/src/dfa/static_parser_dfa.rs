@@ -63,19 +63,29 @@
 //! entries per word, the entry with the lower index in the low half of the
 //! word, and pads an odd entry count with one zero entry.
 //!
+//! The walked states of a table come first. If the start state continues the
+//! walk, states `0..num_walked` are the states with outcome `0`, and state 0
+//! is the start state. If the start state stops the walk, the walk reads no
+//! row, and `num_walked`, `row_width`, and `num_classes` are `0`.
+//!
+//! The token columns of a table are `0..row_width`, and column `c` is the
+//! token `min_token + c`. Two columns are in the same token class when every
+//! walked state has the same entry for both tokens. The classes are numbered
+//! in the order of their first column.
+//!
 //! - `outcomes`: `num_states` `i32` entries: `0` for a state that continues
 //!   the walk, the predicted alternative of an accept state, or a tagged
 //!   terminal (escape, continuation slot, conflict escape with its lowest
 //!   conflicting alternative, or guarded state with its [`Guard`]).
 //! - `fallbacks`: `fallbacks_len` `i32` entries, either none or one per state:
 //!   the lowest alternative that already left the decision, `0` for none.
-//! - `row_of`: `num_states` `u16` entries: the row of the state, `NO_ROW` for
-//!   a state without edges or one where the walk stops.
-//! - `rows`: `num_rows * row_width` `u16` entries: the distinct rows. Column
-//!   `c` is the token `min_token + c`. An entry is `NO_EDGE` or the target
-//!   state, with [`TERMINAL_BIT`] set when the target's outcome is not `0`.
-//!   When the table has rows, row 0 is the start row: the row of the start
-//!   state, or a row of `NO_EDGE` entries when the start state has no row.
+//! - `class_of`: `row_width` `u16` entries: the token class of each column.
+//! - `rows`: `row_width + num_walked * num_classes` `u16` entries. The first
+//!   `row_width` entries are the start row: the entry of the start state for
+//!   each column. Then each walked state has a class row with the entry of
+//!   the state for each class. The class row of state `s` starts at entry
+//!   `row_width + s * num_classes`. An entry is `NO_EDGE` or the target state,
+//!   with [`TERMINAL_BIT`] set when the target's outcome is not `0`.
 //! - `guard_danger`: the danger sets of all guard groups, back to back. Each
 //!   set is a sorted list of distinct invoking states.
 //! - `guard_pass`: the sorted, distinct invoking states that the guard walk of
@@ -101,10 +111,11 @@ pub const STATIC_PARSER_DFA_MAGIC: u32 = 0x5344_4641;
 
 /// Version of the table image format.
 ///
-/// Version 4 adds the defer alternative and the guard group of a guarded
-/// state. Version 3 is the packed zero-copy image. Version 2 was a word stream
-/// that decoded into owned tables.
-pub const FORMAT_VERSION: u32 = 4;
+/// Version 5 puts the walked states first and stores one row per token class
+/// instead of one row per token. Version 4 adds the defer alternative and the
+/// guard group of a guarded state. Version 3 is the packed zero-copy image.
+/// Version 2 was a word stream that decoded into owned tables.
+pub const FORMAT_VERSION: u32 = 5;
 
 /// Accept marker of a state whose decision must be recomputed by the adaptive
 /// simulation: the static construction stopped here.
@@ -141,8 +152,6 @@ pub(crate) const NO_EDGE: u16 = 0xFFFF;
 pub(crate) const TERMINAL_BIT: u16 = 0x8000;
 /// Row entry bits of the target state.
 pub(crate) const STATE_MASK: u16 = 0x7FFF;
-/// `row_of` entry of a state without edges.
-const NO_ROW: u16 = 0xFFFF;
 
 /// Decision slot of an adaptive decision.
 const NO_TABLE: u32 = u32::MAX;
@@ -174,7 +183,8 @@ pub const MAX_TABLE_STATES: usize = STATE_MASK as usize;
 /// Cap on the token columns of one table.
 #[cfg(feature = "static-dfa-build")]
 const MAX_TABLE_COLUMNS: usize = 1 << 16;
-/// Cap on the row cells of one table (32 MiB of `u16`).
+/// Cap on the class row cells of one table, `num_walked * num_classes`
+/// (32 MiB of `u16`).
 pub const MAX_TABLE_CELLS: usize = 1 << 24;
 /// Largest precedence value a dispatch resolves through its dense table.
 #[cfg(feature = "static-dfa-build")]
@@ -373,25 +383,28 @@ impl ImageWords {
 struct Header {
     /// Words of the whole table image, header included.
     total_words: u32,
-    /// Decision index, or `-1` for a table only reachable through a dispatch.
+    /// Decision index, or `-1` for a table that a precedence dispatch uses or
+    /// that more than one decision shares.
     decision: i32,
     /// States of the table.
     num_states: u32,
-    /// Distinct rows of the table.
-    num_rows: u32,
-    /// Token of row column 0.
+    /// Walked states of the table: `0..num_walked`.
+    num_walked: u32,
+    /// Token of column 0.
     min_token: i32,
-    /// Token columns of a row, `0` when the table has no edge.
+    /// Token columns, `0` when no walked state has an edge.
     row_width: u32,
+    /// Token classes of the columns.
+    num_classes: u32,
     /// Byte offset of the outcomes, `num_states` entries.
     outcomes: u32,
     /// Byte offset of the fallbacks.
     fallbacks: u32,
     /// Number of fallbacks: `0` or `num_states`.
     fallbacks_len: u32,
-    /// Byte offset of the `u16` row index per state.
-    row_of: u32,
-    /// Byte offset of the `u16` rows.
+    /// Byte offset of the `u16` token class per column.
+    class_of: u32,
+    /// Byte offset of the `u16` start row and class rows.
     rows: u32,
     /// Byte offset of the guard danger set.
     guard_danger: u32,
@@ -501,7 +514,9 @@ pub struct ContinuationView<'a> {
 }
 
 impl<'a> ContinuationView<'a> {
-    /// DFA state number of the escape state.
+    /// The escape state in the table. The image numbers the states of a table
+    /// again, so this number can be different from the state number that the
+    /// builder of the table used.
     pub fn state(&self) -> u32 {
         self.state
     }
@@ -532,10 +547,11 @@ impl<'a> ContinuationView<'a> {
 #[repr(C)]
 #[derive(Clone)]
 pub struct StaticParserTable {
-    /// Pointer to the `num_rows * row_width` `u16` row entries.
+    /// Pointer to the `row_width` `u16` entries of the start row, followed by
+    /// the `num_walked * num_classes` entries of the class rows.
     rows_ptr: *const u16,
-    /// Pointer to the `num_states` `u16` row indices.
-    row_of_ptr: *const u16,
+    /// Pointer to the `row_width` `u16` token classes.
+    class_of_ptr: *const u16,
     /// Pointer to the `num_states` `i32` outcomes.
     outcomes_ptr: *const i32,
     /// Pointer to the `num_states` `i32` fallbacks, null when the table has
@@ -543,6 +559,7 @@ pub struct StaticParserTable {
     fallbacks_ptr: *const i32,
     min_token: i32,
     row_width: u32,
+    num_classes: u32,
     num_states: u32,
     data: ImageWords,
     #[cfg(target_endian = "big")]
@@ -563,7 +580,7 @@ const _: () = assert!(size_of::<StaticParserTable>() == 64);
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 struct BigEndianU16Tables {
-    row_of: std::sync::Arc<[u16]>,
+    class_of: std::sync::Arc<[u16]>,
     rows: std::sync::Arc<[u16]>,
 }
 
@@ -579,8 +596,9 @@ impl Debug for StaticParserTable {
         f.debug_struct("StaticParserTable")
             .field("decision", &header.decision)
             .field("num_states", &header.num_states)
-            .field("num_rows", &header.num_rows)
+            .field("num_walked", &header.num_walked)
             .field("row_width", &header.row_width)
+            .field("num_classes", &header.num_classes)
             .field("words", &self.data.as_slice().len())
             .finish()
     }
@@ -629,15 +647,15 @@ impl StaticParserTable {
 
         #[cfg(target_endian = "little")]
         // SAFETY: as above.
-        let (row_of_ptr, rows_ptr) = unsafe {
+        let (class_of_ptr, rows_ptr) = unsafe {
             (
-                bytes_ptr.add(header.row_of as usize) as *const u16,
+                bytes_ptr.add(header.class_of as usize) as *const u16,
                 bytes_ptr.add(header.rows as usize) as *const u16,
             )
         };
 
         #[cfg(target_endian = "big")]
-        let (row_of_ptr, rows_ptr, big_endian_u16) = {
+        let (class_of_ptr, rows_ptr, big_endian_u16) = {
             let unpack = |offset: u32, entries: usize| -> std::sync::Arc<[u16]> {
                 // SAFETY: as above; the section holds `entries.div_ceil(2)`
                 // words.
@@ -652,25 +670,27 @@ impl StaticParserTable {
                     .collect::<Vec<_>>()
                     .into()
             };
-            let row_of = unpack(header.row_of, header.num_states as usize);
+            let row_width = header.row_width as usize;
+            let class_of = unpack(header.class_of, row_width);
             let rows = unpack(
                 header.rows,
-                header.num_rows as usize * header.row_width as usize,
+                row_width + header.num_walked as usize * header.num_classes as usize,
             );
             (
-                row_of.as_ptr(),
+                class_of.as_ptr(),
                 rows.as_ptr(),
-                BigEndianU16Tables { row_of, rows },
+                BigEndianU16Tables { class_of, rows },
             )
         };
 
         Self {
             rows_ptr,
-            row_of_ptr,
+            class_of_ptr,
             outcomes_ptr,
             fallbacks_ptr,
             min_token: header.min_token,
             row_width: header.row_width,
+            num_classes: header.num_classes,
             num_states: header.num_states,
             data,
             #[cfg(target_endian = "big")]
@@ -809,36 +829,33 @@ impl StaticParserTable {
         if column >= self.row_width {
             return NO_EDGE;
         }
-        // SAFETY: a table with token columns has rows, and row 0 is the start
-        // row.
+        // SAFETY: the start row holds `row_width` entries.
         unsafe { *self.rows_ptr.add(column as usize) }
     }
 
-    /// The row entry of a state for a token: [`NO_EDGE`] or the target state,
-    /// with [`TERMINAL_BIT`] when the walk stops at the target.
+    /// The row entry of a walked state for a token: [`NO_EDGE`] or the target
+    /// state, with [`TERMINAL_BIT`] when the walk stops at the target.
     ///
     /// # Safety
     ///
-    /// `state` must be below the state count of the table. The start state 0
-    /// and every edge target are.
+    /// `state` must be a walked state of the table. Every edge target without
+    /// [`TERMINAL_BIT`] is one.
     #[inline(always)]
     pub(crate) unsafe fn edge_entry_unchecked(&self, state: usize, token: i32) -> u16 {
-        debug_assert!(state < self.num_states as usize);
+        debug_assert!(state < self.header().num_walked as usize);
         let column = (token as u32).wrapping_sub(self.min_token as u32);
         if column >= self.row_width {
             return NO_EDGE;
         }
-        // SAFETY: every `row_of` entry is `NO_ROW` or a row of the table, and
-        // `column < row_width`.
+        // SAFETY: `column < row_width`, every token class is below
+        // `num_classes`, and the class row of a walked state holds
+        // `num_classes` entries.
         unsafe {
-            let row = *self.row_of_ptr.add(state);
-            if row == NO_ROW {
-                return NO_EDGE;
-            }
-            debug_assert!(u32::from(row) < self.header().num_rows);
+            let class = usize::from(*self.class_of_ptr.add(column as usize));
+            debug_assert!(class < self.num_classes as usize);
             *self
                 .rows_ptr
-                .add(row as usize * self.row_width as usize + column as usize)
+                .add(self.row_width as usize + state * self.num_classes as usize + class)
         }
     }
 
@@ -961,12 +978,16 @@ impl StaticParserTable {
     }
 
     /// The target state of a token edge, or `None` when the table has no edge.
+    /// Only a walked state has edges.
     ///
     /// Panics when `state` is not a state of the table.
     #[inline]
     pub fn edge(&self, state: i32, token: i32) -> Option<i32> {
         assert!((state as u32) < self.num_states, "state out of bounds");
-        // SAFETY: checked above.
+        if (state as u32) >= self.header().num_walked {
+            return None;
+        }
+        // SAFETY: `state` is a walked state.
         let entry = unsafe { self.edge_entry_unchecked(state as usize, token) };
         (entry != NO_EDGE).then_some(i32::from(entry & STATE_MASK))
     }
@@ -1486,137 +1507,42 @@ mod build {
             self
         }
 
-        /// Freezes the table into its image words.
+        /// The class row cells of the image: the walked states times the
+        /// token classes. [`Self::to_image`] panics when this count is above
+        /// [`MAX_TABLE_CELLS`].
+        pub fn row_cells(&self) -> usize {
+            ImageLayout::of(self).row_cells()
+        }
+
+        /// Freezes the table into its image words. The image puts the walked
+        /// states first, so the state numbers of the image can be different
+        /// from the state numbers of the builder.
+        ///
+        /// Panics when the class rows have more than [`MAX_TABLE_CELLS`]
+        /// cells.
         pub fn to_image(&self) -> Vec<u32> {
             let num_states = self.outcomes.len();
-            let outcomes: Vec<i32> = self.outcomes.iter().map(|o| o.encode()).collect();
-            // The walk stops at a terminal state, so its edges are dead.
-            let live_edges: Vec<&[(i32, i32, u32)]> = self
-                .edges
-                .iter()
-                .zip(&outcomes)
-                .map(|(runs, &outcome)| if outcome == 0 { &runs[..] } else { &[] })
-                .collect();
-
-            let min_token = live_edges
-                .iter()
-                .copied()
-                .flatten()
-                .map(|&(lo, _, _)| lo)
-                .min()
-                .unwrap_or(0);
-            let max_token = live_edges
-                .iter()
-                .copied()
-                .flatten()
-                .map(|&(_, hi, _)| hi)
-                .max()
-                .unwrap_or(-1);
-            let row_width = if max_token >= min_token {
-                (i64::from(max_token) - i64::from(min_token) + 1) as usize
-            } else {
-                0
-            };
-            let min_token = if row_width == 0 { 0 } else { min_token };
+            let layout = ImageLayout::of(self);
             assert!(
-                row_width <= MAX_TABLE_COLUMNS,
-                "a table row must not be wider than {MAX_TABLE_COLUMNS} columns"
+                layout.row_cells() <= MAX_TABLE_CELLS,
+                "a table must not have more than {MAX_TABLE_CELLS} class row cells"
             );
-            let mut rows: Vec<u16> = Vec::new();
-            let mut row_of = Vec::with_capacity(num_states);
-            let mut distinct: HashMap<Vec<u16>, u16> = HashMap::new();
-            if live_edges[0].is_empty() && row_width > 0 {
-                // Row 0 is the start row, so a start state without a row gets a
-                // row of `NO_EDGE` entries.
-                rows.resize(row_width, NO_EDGE);
-            }
-            for runs in live_edges {
-                if runs.is_empty() {
-                    row_of.push(NO_ROW);
-                    continue;
-                }
-                let mut row = vec![NO_EDGE; row_width];
-                for &(lo, hi, target) in runs {
-                    let entry = if outcomes[target as usize] != 0 {
-                        target as u16 | TERMINAL_BIT
-                    } else {
-                        target as u16
-                    };
-                    let start = (lo - min_token) as usize;
-                    let end = (hi - min_token) as usize;
-                    row[start..=end].fill(entry);
-                }
-                let next = (rows.len() / row_width) as u16;
-                let index = *distinct.entry(row).or_insert_with_key(|row| {
-                    rows.extend_from_slice(row);
-                    next
-                });
-                row_of.push(index);
-            }
-            let num_rows = rows.len().checked_div(row_width).unwrap_or(0);
-            assert!(
-                num_rows * row_width <= MAX_TABLE_CELLS,
-                "a table must not have more than {MAX_TABLE_CELLS} row cells"
-            );
-
+            let rows = layout.rows();
             let has_fallbacks = self.fallbacks.iter().any(|&fallback| fallback > 0);
-            let mut ctx_spans = Vec::new();
-            let mut ctx_edges = Vec::new();
-            let mut configs = Vec::new();
-            let mut records = Vec::new();
-            for continuation in &self.continuations {
-                let ctxs_off = ctx_spans.len() as u32;
-                let configs_off = configs.len() as u32;
-                for node in &continuation.contexts {
-                    let edges_off = ctx_edges.len() as u32;
-                    match node {
-                        ContinuationContextNode::Singleton {
-                            parent,
-                            return_state,
-                        } => ctx_edges.push(ContinuationCtxEdge {
-                            parent: *parent,
-                            return_state: *return_state,
-                        }),
-                        ContinuationContextNode::Array {
-                            parents,
-                            return_states,
-                        } => {
-                            assert_eq!(parents.len(), return_states.len());
-                            ctx_edges.extend(parents.iter().zip(return_states).map(
-                                |(&parent, &return_state)| ContinuationCtxEdge {
-                                    parent,
-                                    return_state,
-                                },
-                            ));
-                        }
-                    }
-                    ctx_spans.push(ContinuationCtxSpan {
-                        edges_off,
-                        edges_len: ctx_edges.len() as u32 - edges_off,
-                    });
-                }
-                configs.extend_from_slice(&continuation.configs);
-                records.push(ContinuationRecord {
-                    state: continuation.state,
-                    ctxs_off,
-                    ctxs_len: ctx_spans.len() as u32 - ctxs_off,
-                    configs_off,
-                    configs_len: configs.len() as u32 - configs_off,
-                });
-            }
 
             let mut words = vec![0u32; HEADER_WORDS];
             let mut header = Header {
                 total_words: 0,
                 decision: self.decision,
                 num_states: num_states as u32,
-                num_rows: num_rows as u32,
-                min_token,
-                row_width: row_width as u32,
+                num_walked: layout.num_walked as u32,
+                min_token: layout.min_token,
+                row_width: layout.row_width as u32,
+                num_classes: layout.num_classes() as u32,
                 outcomes: 0,
                 fallbacks: 0,
                 fallbacks_len: if has_fallbacks { num_states as u32 } else { 0 },
-                row_of: 0,
+                class_of: 0,
                 rows: 0,
                 guard_danger: 0,
                 guard_danger_len: self.guard_danger.len() as u32,
@@ -1625,31 +1551,249 @@ mod build {
                 guard_groups: 0,
                 guard_groups_len: self.guard_group_ends.len() as u32,
                 continuations: 0,
-                continuations_len: records.len() as u32,
+                continuations_len: 0,
                 continuation_ctxs: 0,
-                continuation_ctxs_len: ctx_spans.len() as u32,
+                continuation_ctxs_len: 0,
                 continuation_ctx_edges: 0,
-                continuation_ctx_edges_len: ctx_edges.len() as u32,
+                continuation_ctx_edges_len: 0,
                 continuation_configs: 0,
-                continuation_configs_len: configs.len() as u32,
+                continuation_configs_len: 0,
             };
-            header.outcomes = push_words(&mut words, outcomes.iter().map(|&o| o as u32));
+            header.outcomes = push_words(
+                &mut words,
+                layout
+                    .order
+                    .iter()
+                    .map(|&state| layout.outcomes[state] as u32),
+            );
             header.fallbacks = push_words(
                 &mut words,
-                self.fallbacks
+                layout
+                    .order
                     .iter()
                     .filter(|_| has_fallbacks)
-                    .map(|&fallback| fallback as u32),
+                    .map(|&state| self.fallbacks[state] as u32),
             );
-            header.row_of = push_packed_u16(&mut words, &row_of);
+            header.class_of = push_packed_u16(&mut words, &layout.class_of);
             header.rows = push_packed_u16(&mut words, &rows);
             header.guard_danger =
                 push_words(&mut words, self.guard_danger.iter().map(|&s| s as u32));
             header.guard_pass = push_words(&mut words, self.guard_pass.iter().map(|&s| s as u32));
             header.guard_groups = push_words(&mut words, self.guard_group_ends.iter().copied());
+            ContinuationPools::of(&self.continuations, &layout.number)
+                .push(&mut words, &mut header);
+            header.total_words = words.len() as u32;
+            header.write(&mut words);
+            words
+        }
+    }
+
+    /// The state numbering and the token classes of a table image.
+    struct ImageLayout {
+        /// The encoded outcome of each builder state.
+        outcomes: Vec<i32>,
+        /// The builder state of each image state: the walked states first,
+        /// then the terminal states, each in builder order.
+        order: Vec<usize>,
+        /// The image state of each builder state.
+        number: Vec<u32>,
+        num_walked: usize,
+        min_token: i32,
+        row_width: usize,
+        /// The entry of walked image state `s` for column `c`, at index
+        /// `c * num_walked + s`.
+        columns: Vec<u16>,
+        /// The token class of each column.
+        class_of: Vec<u16>,
+        /// The first column of each token class.
+        class_columns: Vec<usize>,
+    }
+
+    impl ImageLayout {
+        fn of(table: &StaticParserTableBuilder) -> Self {
+            let outcomes: Vec<i32> = table.outcomes.iter().map(|o| o.encode()).collect();
+            let num_states = outcomes.len();
+            // The walk stops at a terminal state, so its edges are dead. When
+            // the start state stops the walk, every edge is dead.
+            let walks = outcomes[0] == 0;
+            let is_walked = |state: usize| walks && outcomes[state] == 0;
+            let order: Vec<usize> = (0..num_states)
+                .filter(|&state| is_walked(state))
+                .chain((0..num_states).filter(|&state| !is_walked(state)))
+                .collect();
+            let num_walked = order.iter().take_while(|&&state| is_walked(state)).count();
+            let mut number = vec![0u32; num_states];
+            for (image_state, &state) in order.iter().enumerate() {
+                number[state] = image_state as u32;
+            }
+
+            let walked = &order[..num_walked];
+            let runs = || walked.iter().flat_map(|&state| &table.edges[state]);
+            let (min_token, row_width) = match (
+                runs().map(|&(lo, _, _)| lo).min(),
+                runs().map(|&(_, hi, _)| hi).max(),
+            ) {
+                (Some(lo), Some(hi)) => (lo, (i64::from(hi) - i64::from(lo) + 1) as usize),
+                _ => (0, 0),
+            };
+            assert!(
+                row_width <= MAX_TABLE_COLUMNS,
+                "a table must not have more than {MAX_TABLE_COLUMNS} token columns"
+            );
+
+            let mut columns = vec![NO_EDGE; row_width * num_walked];
+            for (image_state, &state) in walked.iter().enumerate() {
+                for &(lo, hi, target) in &table.edges[state] {
+                    let target = target as usize;
+                    let mut entry = number[target] as u16;
+                    if outcomes[target] != 0 {
+                        entry |= TERMINAL_BIT;
+                    }
+                    for column in (lo - min_token) as usize..=(hi - min_token) as usize {
+                        columns[column * num_walked + image_state] = entry;
+                    }
+                }
+            }
+
+            let mut classes: HashMap<&[u16], u16> = HashMap::new();
+            let mut class_columns = Vec::new();
+            let class_of = (0..row_width)
+                .map(|column| {
+                    let entries = &columns[column * num_walked..(column + 1) * num_walked];
+                    *classes.entry(entries).or_insert_with(|| {
+                        class_columns.push(column);
+                        (class_columns.len() - 1) as u16
+                    })
+                })
+                .collect();
+            drop(classes);
+            Self {
+                outcomes,
+                order,
+                number,
+                num_walked,
+                min_token,
+                row_width,
+                columns,
+                class_of,
+                class_columns,
+            }
+        }
+
+        fn num_classes(&self) -> usize {
+            self.class_columns.len()
+        }
+
+        fn row_cells(&self) -> usize {
+            self.num_walked * self.num_classes()
+        }
+
+        /// The start row, followed by the class row of every walked state.
+        fn rows(&self) -> Vec<u16> {
+            let num_walked = self.num_walked;
+            let mut rows = Vec::with_capacity(self.row_width + self.row_cells());
+            rows.extend((0..self.row_width).map(|column| self.columns[column * num_walked]));
+            for image_state in 0..num_walked {
+                rows.extend(
+                    self.class_columns
+                        .iter()
+                        .map(|&column| self.columns[column * num_walked + image_state]),
+                );
+            }
+            // The walker reads the rows without bounds checks.
+            assert_eq!(rows.len(), self.row_width + self.row_cells());
+            assert!(
+                self.row_width == 0 || num_walked > 0,
+                "a table with columns walks"
+            );
+            assert!(
+                self.class_of
+                    .iter()
+                    .all(|&class| usize::from(class) < self.num_classes()),
+                "every token class has a class row entry"
+            );
+            assert!(
+                rows.iter().all(|&entry| {
+                    let target = usize::from(entry & STATE_MASK);
+                    entry == NO_EDGE
+                        || (target < self.order.len()
+                            && (entry & TERMINAL_BIT != 0) == (target >= num_walked))
+                }),
+                "an entry has `TERMINAL_BIT` when its target is not walked, and only then"
+            );
+            rows
+        }
+    }
+
+    /// The continuation sections of a table image.
+    struct ContinuationPools {
+        records: Vec<ContinuationRecord>,
+        ctx_spans: Vec<ContinuationCtxSpan>,
+        ctx_edges: Vec<ContinuationCtxEdge>,
+        configs: Vec<ContinuationConfigEntry>,
+    }
+
+    impl ContinuationPools {
+        /// Packs `continuations`. `number` gives the image state of each
+        /// builder state.
+        fn of(continuations: &[ParserContinuation], number: &[u32]) -> Self {
+            let mut pools = Self {
+                records: Vec::with_capacity(continuations.len()),
+                ctx_spans: Vec::new(),
+                ctx_edges: Vec::new(),
+                configs: Vec::new(),
+            };
+            for continuation in continuations {
+                let ctxs_off = pools.ctx_spans.len() as u32;
+                let configs_off = pools.configs.len() as u32;
+                for node in &continuation.contexts {
+                    let edges_off = pools.ctx_edges.len() as u32;
+                    match node {
+                        ContinuationContextNode::Singleton {
+                            parent,
+                            return_state,
+                        } => pools.ctx_edges.push(ContinuationCtxEdge {
+                            parent: *parent,
+                            return_state: *return_state,
+                        }),
+                        ContinuationContextNode::Array {
+                            parents,
+                            return_states,
+                        } => {
+                            assert_eq!(parents.len(), return_states.len());
+                            pools
+                                .ctx_edges
+                                .extend(parents.iter().zip(return_states).map(
+                                    |(&parent, &return_state)| ContinuationCtxEdge {
+                                        parent,
+                                        return_state,
+                                    },
+                                ));
+                        }
+                    }
+                    pools.ctx_spans.push(ContinuationCtxSpan {
+                        edges_off,
+                        edges_len: pools.ctx_edges.len() as u32 - edges_off,
+                    });
+                }
+                pools.configs.extend_from_slice(&continuation.configs);
+                pools.records.push(ContinuationRecord {
+                    state: number[continuation.state as usize],
+                    ctxs_off,
+                    ctxs_len: pools.ctx_spans.len() as u32 - ctxs_off,
+                    configs_off,
+                    configs_len: pools.configs.len() as u32 - configs_off,
+                });
+            }
+            pools
+        }
+
+        /// Appends the sections and sets their header fields.
+        fn push(&self, words: &mut Vec<u32>, header: &mut Header) {
+            header.continuations_len = self.records.len() as u32;
             header.continuations = push_words(
-                &mut words,
-                records.iter().flat_map(|record| {
+                words,
+                self.records.iter().flat_map(|record| {
                     [
                         record.state,
                         record.ctxs_off,
@@ -1659,21 +1803,24 @@ mod build {
                     ]
                 }),
             );
+            header.continuation_ctxs_len = self.ctx_spans.len() as u32;
             header.continuation_ctxs = push_words(
-                &mut words,
-                ctx_spans
+                words,
+                self.ctx_spans
                     .iter()
                     .flat_map(|span| [span.edges_off, span.edges_len]),
             );
+            header.continuation_ctx_edges_len = self.ctx_edges.len() as u32;
             header.continuation_ctx_edges = push_words(
-                &mut words,
-                ctx_edges
+                words,
+                self.ctx_edges
                     .iter()
                     .flat_map(|edge| [edge.parent, edge.return_state as u32]),
             );
+            header.continuation_configs_len = self.configs.len() as u32;
             header.continuation_configs = push_words(
-                &mut words,
-                configs.iter().flat_map(|config| {
+                words,
+                self.configs.iter().flat_map(|config| {
                     [
                         config.state as u32,
                         config.alt as u32,
@@ -1682,9 +1829,6 @@ mod build {
                     ]
                 }),
             );
-            header.total_words = words.len() as u32;
-            header.write(&mut words);
-            words
         }
     }
 
@@ -1762,10 +1906,20 @@ mod build {
         }
 
         /// The image container of per-decision slots and the table pool.
+        ///
+        /// Tables with the same image apart from the decision index share one
+        /// image of the container. A shared table, and a table that a
+        /// precedence dispatch uses, has the decision index `-1`.
+        ///
+        /// Panics when a decision names a table outside the pool, or when a
+        /// precedence dispatch is malformed.
         pub fn image(
             decisions: &[DecisionTables],
             tables: &[StaticParserTableBuilder],
         ) -> Vec<u32> {
+            let (mut images, image_of) = distinct_images(tables);
+            let mut used = vec![false; images.len()];
+            let mut shared = vec![false; images.len()];
             let mut slots = Vec::with_capacity(decisions.len());
             let mut dispatches = Vec::new();
             let mut dispatch_data: Vec<i32> = Vec::new();
@@ -1774,7 +1928,10 @@ mod build {
                     DecisionTables::None => NO_TABLE,
                     DecisionTables::Single(index) => {
                         assert!(*index < tables.len(), "table {index} is not in the pool");
-                        *index as u32
+                        let image = image_of[*index];
+                        shared[image] |= used[image];
+                        used[image] = true;
+                        image as u32
                     }
                     DecisionTables::Dispatch(dispatch) => {
                         assert_eq!(
@@ -1793,6 +1950,21 @@ mod build {
                                 .all(|&table| table == -1 || (table as u32 as usize) < tables.len()),
                             "every class table is adaptive or in the pool"
                         );
+                        let dispatch = PrecedenceDispatch {
+                            cutoffs: dispatch.cutoffs.clone(),
+                            class_tables: dispatch
+                                .class_tables
+                                .iter()
+                                .map(|&table| {
+                                    if table == -1 {
+                                        return -1;
+                                    }
+                                    let image = image_of[table as usize];
+                                    shared[image] = true;
+                                    image as i32
+                                })
+                                .collect(),
+                        };
                         let by_precedence = dispatch.by_precedence();
                         let record = DispatchRecord {
                             cutoffs: dispatch_data.len() as u32,
@@ -1810,10 +1982,9 @@ mod build {
                     }
                 });
             }
-            let images: Vec<Vec<u32>> = tables
-                .iter()
-                .map(StaticParserTableBuilder::to_image)
-                .collect();
+            for (image, _) in images.iter_mut().zip(shared).filter(|&(_, shared)| shared) {
+                image[DECISION_WORD] = -1_i32 as u32;
+            }
             let mut words = vec![
                 STATIC_PARSER_DFA_MAGIC,
                 FORMAT_VERSION,
@@ -1846,6 +2017,42 @@ mod build {
             words[2] = words.len() as u32;
             words
         }
+    }
+
+    /// Word index of [`Header::decision`] in a table image. The words before
+    /// it hold only the word count of the image.
+    const DECISION_WORD: usize = std::mem::offset_of!(Header, decision) / 4;
+
+    /// The distinct images of `tables`, and the index of the image of each
+    /// table. Two images are the same when only their decision indexes are
+    /// different.
+    fn distinct_images(tables: &[StaticParserTableBuilder]) -> (Vec<Vec<u32>>, Vec<usize>) {
+        let images: Vec<Vec<u32>> = tables
+            .iter()
+            .map(StaticParserTableBuilder::to_image)
+            .collect();
+        let mut first_tables = Vec::new();
+        let mut index_of: HashMap<&[u32], usize> = HashMap::with_capacity(images.len());
+        let image_of: Vec<usize> = images
+            .iter()
+            .enumerate()
+            .map(|(table, image)| {
+                *index_of
+                    .entry(&image[DECISION_WORD + 1..])
+                    .or_insert_with(|| {
+                        first_tables.push(table);
+                        first_tables.len() - 1
+                    })
+            })
+            .collect();
+        drop(index_of);
+        let distinct = images
+            .into_iter()
+            .enumerate()
+            .filter(|&(table, _)| first_tables[image_of[table]] == table)
+            .map(|(_, image)| image)
+            .collect();
+        (distinct, image_of)
     }
 }
 
@@ -1931,7 +2138,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_are_deduplicated_and_trimmed() {
+    fn columns_with_the_same_entries_share_a_token_class() {
         let built = single(table(
             0,
             vec![0, 0, 1],
@@ -1947,9 +2154,14 @@ mod tests {
         assert_eq!(table.edge(0, -1), None);
         assert_eq!(table.edge(0, 5), None);
         assert_eq!(table.edge(2, 1), None);
-        assert_eq!(table.header().num_rows, 1, "states 0 and 1 share a row");
-        assert_eq!(table.header().row_width, 4, "tokens 1..=4");
-        // SAFETY: state 0 and 1 are states of the table.
+        let header = table.header();
+        assert_eq!(header.num_walked, 2);
+        assert_eq!(header.row_width, 4, "tokens 1..=4");
+        assert_eq!(header.num_classes, 3, "tokens 1 and 2 share a class");
+        // SAFETY: the table has `row_width` token classes.
+        let class_of = unsafe { std::slice::from_raw_parts(table.class_of_ptr, 4) };
+        assert_eq!(class_of, [0, 0, 1, 2]);
+        // SAFETY: states 0 and 1 are walked states.
         unsafe {
             assert_eq!(table.edge_entry_unchecked(0, 1), 1, "1 continues the walk");
             assert_eq!(
@@ -1962,24 +2174,82 @@ mod tests {
     }
 
     #[test]
-    fn terminal_states_keep_no_row() {
-        // State 1 accepts, so its edges are dead and do not widen the rows.
-        let built = single(table(0, vec![0, 1], &[vec![(3, 4, 1)], vec![(90, 99, 0)]]));
-        let accepting = built.table(0, 0).expect("the table");
-        assert_eq!(accepting.header().num_rows, 1);
-        assert_eq!(accepting.header().row_width, 2, "tokens 3..=4");
-        assert_eq!(accepting.edge(1, 90), None);
-        assert_eq!(accepting.start_entry(3), 1 | TERMINAL_BIT);
-        assert_eq!(accepting.start_entry(5), NO_EDGE);
-
-        let start_accepts = single(table(0, vec![2], &[vec![(1, 1, 0)]]));
-        let start = start_accepts.table(0, 0).expect("the table");
+    fn walked_states_come_first() {
+        let built = single(StaticParserTableBuilder::from_state_edges(
+            0,
+            vec![0, 1, 0, ESCAPE, 0],
+            vec![0, 0, 0, 0, 2],
+            vec![0; 5],
+            vec![continuation(3)],
+            &[
+                vec![(1, 1, 1), (2, 2, 2), (3, 3, 3)],
+                Vec::new(),
+                vec![(1, 1, 4), (2, 2, 0)],
+                Vec::new(),
+                Vec::new(),
+            ],
+        ));
+        let tables = reload(&built);
+        let table = tables.table(0, 0).expect("decision 0 has a table");
+        // The walked states 0, 2, and 4 become 0, 1, and 2, and the terminal
+        // states 1 and 3 become 3 and 4.
+        assert_eq!(table.header().num_walked, 3);
         assert_eq!(
-            start.start_entry(1),
+            (0..5).map(|state| table.accept(state)).collect::<Vec<_>>(),
+            [0, 0, 0, 1, ESCAPE]
+        );
+        assert_eq!(table.start_entry(1), 3 | TERMINAL_BIT);
+        assert_eq!(table.edge(0, 1), Some(3));
+        assert_eq!(table.edge(0, 2), Some(1));
+        assert_eq!(table.edge(0, 3), Some(4));
+        assert_eq!(table.edge(1, 1), Some(2));
+        assert_eq!(table.edge(1, 2), Some(0));
+        assert_eq!(table.edge(2, 1), None);
+        assert_eq!(table.edge(3, 1), None, "a terminal state has no edges");
+        assert_eq!(table.fallback(2), Some(2));
+        assert_eq!(table.fallback(1), None);
+        let (slot, view) = table.continuation(4).expect("the escape has one");
+        assert_eq!((slot, view.state()), (0, 4));
+    }
+
+    #[test]
+    fn a_start_state_that_stops_the_walk_keeps_the_state_numbers() {
+        let built = single(table(
+            0,
+            vec![2, 0, 1],
+            &[vec![(1, 1, 1)], vec![(1, 1, 2)], Vec::new()],
+        ));
+        let table = built.table(0, 0).expect("the table");
+        let header = table.header();
+        assert_eq!(
+            (header.num_walked, header.row_width, header.num_classes),
+            (0, 0, 0)
+        );
+        assert_eq!(
+            table.start_entry(1),
             NO_EDGE,
             "the start state stops the walk"
         );
-        assert_eq!(start.accept(0), 2);
+        assert_eq!(
+            (0..3).map(|state| table.accept(state)).collect::<Vec<_>>(),
+            [2, 0, 1]
+        );
+        assert_eq!(table.edge(1, 1), None, "the walk never reaches state 1");
+        assert_eq!(reload(&built), built);
+    }
+
+    #[test]
+    fn terminal_states_have_no_class_row() {
+        // State 1 accepts, so its edges are dead and do not widen the rows.
+        let built = single(table(0, vec![0, 1], &[vec![(3, 4, 1)], vec![(90, 99, 0)]]));
+        let accepting = built.table(0, 0).expect("the table");
+        let header = accepting.header();
+        assert_eq!(header.num_walked, 1);
+        assert_eq!(header.row_width, 2, "tokens 3..=4");
+        assert_eq!(header.num_classes, 1);
+        assert_eq!(accepting.edge(1, 90), None);
+        assert_eq!(accepting.start_entry(3), 1 | TERMINAL_BIT);
+        assert_eq!(accepting.start_entry(5), NO_EDGE);
     }
 
     #[test]
@@ -1990,11 +2260,51 @@ mod tests {
             &[Vec::new(), vec![(1, 1, 2)], Vec::new()],
         ));
         let table = built.table(0, 0).expect("the table");
-        assert_eq!(table.header().num_rows, 2, "the start row and the row of 1");
+        assert_eq!(table.header().num_classes, 1);
         assert_eq!(table.start_entry(1), NO_EDGE);
         assert_eq!(table.edge(0, 1), None);
         assert_eq!(table.edge(1, 1), Some(2));
         assert_eq!(reload(&built), built);
+    }
+
+    #[test]
+    fn tables_with_the_same_image_share_it() {
+        let edges = [vec![(1, 1, 1)], Vec::new()];
+        let pool = vec![
+            table(0, vec![0, 1], &edges),
+            table(1, vec![0, 1], &edges),
+            table(-1, vec![0, 1], &edges),
+            table(3, vec![0, 2], &edges),
+            table(4, vec![0, 3], &edges),
+        ];
+        let tables = StaticParserTables::new(
+            vec![
+                DecisionTables::Single(0),
+                DecisionTables::Single(1),
+                DecisionTables::Dispatch(dispatch(&[2], &[2, -1])),
+                DecisionTables::Single(3),
+                DecisionTables::None,
+                DecisionTables::Dispatch(dispatch(&[2], &[4, -1])),
+            ],
+            pool,
+        );
+        assert_eq!(tables.tables().len(), 3);
+        let shared = tables.table(0, 0).expect("decision 0 has a table");
+        for (decision, precedence) in [(1, 0), (2, 0)] {
+            assert!(std::ptr::eq(
+                tables.table(decision, precedence).expect("a table"),
+                shared
+            ));
+        }
+        assert!(tables.table(2, 3).is_none(), "an adaptive class");
+        assert_eq!(shared.decision(), -1, "three decisions share the table");
+        assert_eq!(tables.table(3, 0).map(StaticParserTable::decision), Some(3));
+        assert_eq!(
+            tables.table(5, 0).map(StaticParserTable::decision),
+            Some(-1),
+            "a dispatch uses the table"
+        );
+        assert_eq!(reload(&tables), tables);
     }
 
     #[test]

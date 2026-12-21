@@ -54,7 +54,7 @@ use super::config::AtnFallback;
 use super::descriptor::PassDescriptor;
 use super::manifest::{object, option, source_location_value, source_value};
 use dbt_antlr_runtime::dfa::static_parser_dfa::{
-    StaticParserTables as RuntimeTables, VIRTUAL_ALT_BASE,
+    MAX_TABLE_CELLS, StaticParserTables as RuntimeTables, VIRTUAL_ALT_BASE,
 };
 
 use super::parser_dfa::{
@@ -210,7 +210,7 @@ impl StaticParserDfa {
         let recognizer = &compiled.semantic.recognizer;
         let ll1_disjoint = ll1_disjointness(compiled);
         let (budget, decision_budgets) = decision_budgets(compiled, budgets);
-        let builder = DecisionTableBuilder::new(atn, ll1_disjoint)
+        let mut builder = DecisionTableBuilder::new(atn, ll1_disjoint)
             .with_atn_fallback(atn_fallback)
             .with_descent_rules(descent_rules(compiled))
             .with_budgets(decision_budgets)
@@ -226,6 +226,7 @@ impl StaticParserDfa {
                 result.resolve_static_only();
             }
         }
+        builder.rebuild_oversized(&mut results, MAX_TABLE_CELLS);
         let tables = StaticParserTables::new(&results, atn_fallback);
         let decisions = results
             .iter()
@@ -2224,13 +2225,10 @@ fn decision_budgets(
                 .map(|rule| BudgetLimits::from_options(&rule.options))
                 .unwrap_or_default();
             let limits = block.or(rule).or(grammar);
-            DecisionBudget::resolve(limits, atn.max_token_type)
+            DecisionBudget::resolve(limits)
         })
         .collect();
-    (
-        DecisionBudget::resolve(grammar, atn.max_token_type),
-        decisions,
-    )
+    (DecisionBudget::resolve(grammar), decisions)
 }
 
 /// The limits that the options of the blocks around the decision at ATN state

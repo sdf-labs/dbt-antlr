@@ -23,6 +23,9 @@ use dbt_antlr_runtime::dfa::static_parser_dfa::{MAX_TABLE_CELLS, MAX_TABLE_STATE
 
 use crate::grammar::model::OptionDecl;
 
+// Every table with at most 512 token classes fits its image.
+const _: () = assert!(MAX_TABLE_STATES * 512 <= MAX_TABLE_CELLS);
+
 /// The default state cap of one decision table.
 pub(crate) const DEFAULT_MAX_STATES: usize = 1000;
 
@@ -182,20 +185,21 @@ impl Default for DecisionBudget {
 }
 
 impl DecisionBudget {
-    /// The budget that `limits` give for a parser with tokens up to
-    /// `max_token_type`.
+    /// The budget that `limits` give.
     ///
-    /// This function clamps the state cap to what the table image can hold: at
-    /// most [`MAX_TABLE_STATES`] states, and at most [`MAX_TABLE_CELLS`] row
-    /// cells when each state has a row of its own. When `limits` does not set
-    /// the visit budget, the visit budget grows with the state cap.
-    pub(crate) fn resolve(limits: BudgetLimits, max_token_type: i32) -> Self {
-        let row_width = usize::try_from(max_token_type).unwrap_or(0) + 2;
-        let image_cap = MAX_TABLE_STATES.min(MAX_TABLE_CELLS / row_width).max(1);
+    /// This function clamps the state cap to [`MAX_TABLE_STATES`], the states
+    /// that a table image can hold. When `limits` does not set the visit
+    /// budget, the visit budget grows with the state cap.
+    ///
+    /// The class rows of a table image hold at most [`MAX_TABLE_CELLS`]
+    /// cells. A table with at most 512 token classes always fits. The builder
+    /// builds a table again with a lower state cap when the table does not
+    /// fit.
+    pub(crate) fn resolve(limits: BudgetLimits) -> Self {
         let max_states = limits
             .max_states
             .unwrap_or(DEFAULT_MAX_STATES)
-            .clamp(1, image_cap);
+            .clamp(1, MAX_TABLE_STATES);
         let max_visits = limits
             .max_visits
             .unwrap_or_else(|| DEFAULT_VISIT_BUDGET.max(max_states as u64 * VISITS_PER_STATE));
@@ -222,28 +226,22 @@ mod tests {
 
     #[test]
     fn resolved_budgets_clamp_to_the_table_image() {
-        let budget = DecisionBudget::resolve(BudgetLimits::default(), 100);
+        let budget = DecisionBudget::resolve(BudgetLimits::default());
         assert_eq!(budget, DecisionBudget::default());
 
-        let budget = DecisionBudget::resolve(
-            BudgetLimits {
-                max_states: Some(4000),
-                ..BudgetLimits::default()
-            },
-            100,
-        );
+        let budget = DecisionBudget::resolve(BudgetLimits {
+            max_states: Some(4000),
+            ..BudgetLimits::default()
+        });
         assert_eq!(budget.max_states, 4000);
         assert_eq!(budget.max_visits, 8_000_000);
 
-        let budget = DecisionBudget::resolve(
-            BudgetLimits {
-                max_states: Some(MAX_TABLE_STATES),
-                max_visits: Some(10),
-                ..BudgetLimits::default()
-            },
-            2000,
-        );
-        assert_eq!(budget.max_states, MAX_TABLE_CELLS / 2002);
+        let budget = DecisionBudget::resolve(BudgetLimits {
+            max_states: Some(MAX_TABLE_STATES + 1),
+            max_visits: Some(10),
+            ..BudgetLimits::default()
+        });
+        assert_eq!(budget.max_states, MAX_TABLE_STATES);
         assert_eq!(budget.max_visits, 10);
     }
 }

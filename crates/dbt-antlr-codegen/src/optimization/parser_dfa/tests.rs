@@ -796,6 +796,67 @@ fn table_build_is_deterministic() {
     assert_eq!(first.words(), second.words());
 }
 
+/// A decision with a table that does not fit its image builds again with a
+/// state cap that every image holds. The other decisions keep their tables.
+#[test]
+fn oversized_tables_build_again_with_a_lower_state_cap() {
+    let compilation = compile(LoadOptions {
+        roots: vec![grammars_dir().join("parser/FuzzExpr.g4")],
+        library_directories: Vec::new(),
+    })
+    .expect("grammar compiles");
+    let parser = compilation
+        .parser(compilation.roots[0].parser.expect("parser root"))
+        .expect("parser artifact");
+    let cells = |result: &DecisionOutcome| {
+        result
+            .tables()
+            .map(super::tables::row_cells)
+            .max()
+            .unwrap_or(0)
+    };
+    for atn_fallback in [AtnFallback::Allowed, AtnFallback::Forbidden] {
+        let mut builder = builder(parser).with_atn_fallback(atn_fallback);
+        let mut results = builder.build_all();
+        if atn_fallback == AtnFallback::Forbidden {
+            for result in &mut results {
+                result.resolve_static_only();
+            }
+        }
+        let max_cells = results
+            .iter()
+            .map(cells)
+            .max()
+            .expect("FuzzExpr has tables")
+            - 1;
+        let state_cap = max_cells / (parser.atn.max_token_type as usize + 2);
+        let before = results.clone();
+        builder.rebuild_oversized(&mut results, max_cells);
+
+        let mut rebuilt = 0;
+        for (before, after) in before.iter().zip(&results) {
+            if cells(before) <= max_cells {
+                assert_eq!(
+                    after, before,
+                    "decision {} keeps its table",
+                    before.decision
+                );
+                continue;
+            }
+            rebuilt += 1;
+            assert_eq!(after.budget.max_states, state_cap);
+            assert!(cells(after) <= max_cells, "decision {}", after.decision);
+            assert!(
+                after.tables().all(|table| table.states.len() <= state_cap),
+                "decision {}",
+                after.decision
+            );
+        }
+        assert!(rebuilt > 0, "{atn_fallback:?}");
+        let _ = decoded_tables(&results);
+    }
+}
+
 #[test]
 fn emitted_tables_fit_the_compact_atn() {
     use dbt_antlr_runtime::atn::atn_compact_deserializer::CompactATNDeserializer;
@@ -1494,10 +1555,13 @@ fn static_only_turns_predicated_states_into_syntax_errors() {
 
     let decoded = decoded_tables(&results);
     let runtime = decoded.table(1, 0).expect("decision 1 has a table");
+    // The image numbers the walked states first, in their order, so the
+    // dead end is the walked state with the same rank.
     let dead_end = super::tables::minimized(table)
         .states
         .iter()
-        .position(|state| state.resolution.is_some())
+        .filter(|state| state.accept == 0 && state.guarded_alt <= 0)
+        .position(|state| state.resolution == Some(super::EscapeResolution::SyntaxError))
         .expect("a resolved state") as i32;
     assert_eq!(runtime.accept(dead_end), 0);
     assert_eq!(runtime.fallback(dead_end), None);
@@ -1548,15 +1612,16 @@ fn static_only_keeps_the_guard_of_guarded_takes() {
     let runtime = decoded
         .table(shaped.decision as i32, 0)
         .expect("the decision has a table");
-    let guarded = table
-        .states
-        .iter()
-        .position(|state| state.is_guarded())
-        .expect("a guarded state") as i32;
-    let guard = runtime
-        .guard(guarded)
-        .expect("the runtime state is guarded");
-    assert_eq!((guard.alt, guard.defer_alt), (1, 2));
+    let guards: Vec<_> = (0..runtime.num_states() as i32)
+        .filter_map(|state| runtime.guard(state))
+        .collect();
+    assert!(!guards.is_empty(), "the runtime table keeps the guards");
+    assert!(
+        guards
+            .iter()
+            .all(|guard| (guard.alt, guard.defer_alt) == (1, 2)),
+        "{guards:?}"
+    );
 }
 
 /// In `InlineAlias.g4`, the alias reading of `AS INT64 )` also reaches the
