@@ -30,10 +30,9 @@
 //!   mode image in the `data` section that follows the mode directory, or
 //!   `(u32::MAX, u32::MAX)` when the mode has no table.
 //!
-//! Loading validates the container, the section offsets of every mode, and
-//! every sub-table of each mode. Once loaded, the table entries are
-//! dereferenced unchecked at runtime (edge targets, row indices, continuation
-//! indices, action spans, walker tags).
+//! Loading checks only the length, the magic, and the format version of the
+//! preamble, and reads only the mode directory and the mode headers. The
+//! walker trusts all other words: see [`StaticLexerTables::from_image`].
 //!
 //! # Per-mode image layout
 //!
@@ -94,18 +93,16 @@ use std::fmt;
 use std::fmt::Formatter;
 use std::mem::{align_of, size_of};
 
-use crate::atn::lexer_action::{
-    LexerAction, LEXER_ACTION_TYPE_CHANNEL, LEXER_ACTION_TYPE_MODE, LEXER_ACTION_TYPE_MORE,
-    LEXER_ACTION_TYPE_POP_MODE, LEXER_ACTION_TYPE_PUSH_MODE, LEXER_ACTION_TYPE_SKIP,
-    LEXER_ACTION_TYPE_TYPE,
-};
-use crate::atn::ATN;
+use crate::atn::lexer_action::LexerAction;
 use crate::int_stream::EOF;
 
 /// First word of an image container: ASCII "SDFA".
 pub const STATIC_DFA_MAGIC: u32 = 0x5344_4641;
 /// Version of the packed image format.
-pub const STATIC_DFA_FORMAT_VERSION: u32 = 2;
+///
+/// Version 3 stores the start entry of a mode in its header. Version 2 stored
+/// the start state.
+pub const STATIC_DFA_FORMAT_VERSION: u32 = 3;
 /// Edge entry for an edge that does not exist.
 pub const NO_EDGE: u16 = 0xFFFF;
 /// Edge entry for an escape edge.
@@ -139,6 +136,7 @@ pub(crate) const ASCII_ROW: usize = 128;
 const MAX_SYMBOL: u32 = 0x10FFFF;
 /// Table limit of the state count per mode: state ids stay below
 /// `ACCEPT_BIT`, so `ACCEPT_BIT | state` never collides with the sentinels.
+#[cfg(feature = "static-dfa-build")]
 const MAX_STATE_COUNT: usize = 0x7FFE;
 /// Walker tag for an accept state with no outgoing edges.
 pub(crate) const WALKER_LEAF_TAG: u16 = 0xFFFF;
@@ -150,11 +148,11 @@ pub(crate) const WALKER_NONTERM_POS_BIT: u16 = 0x4000;
 pub(crate) const WALKER_INDEX_MASK: u16 = 0x3FFF;
 pub(crate) const WALKER_ACTION_NONE: u32 = 0;
 pub(crate) const WALKER_ACTION_SKIP: u32 = 1;
+#[cfg(feature = "static-dfa-build")]
 pub(crate) const WALKER_ACTION_LIST: u32 = 2;
 
-/// Words of one [`LexerAction`] record in the `actions` section.
-const ACTION_WORDS: usize = size_of::<LexerAction>() / 4;
 /// Words of one [`Accel`] record in the `accel_data` section.
+#[cfg(feature = "static-dfa-build")]
 const ACCEL_WORDS: usize = size_of::<Accel>() / 4;
 
 /// All static lexer DFA tables of a grammar, one entry per lexer mode.
@@ -165,14 +163,24 @@ pub struct StaticLexerTables {
 }
 
 impl StaticLexerTables {
-    /// Initializes [`StaticLexerTables`] from an embedded packed image.
+    /// Overlays an embedded packed image container. The image stays borrowed.
     ///
-    /// The container is validated against its preamble, and the sections and
-    /// dereferenced entries of every mode image are validated against their
-    /// tables. When everything checks out, returns the zero-copy view over the
-    /// packed image. Otherwise, panics on a format-version mismatch, or returns
-    /// [`StaticLexerError`] on other validation failures.
-    pub fn from_image(image: &'static [u32]) -> Result<Self, StaticLexerError> {
+    /// Loading checks only the length, the magic, and the format version of
+    /// the preamble. It reads only the mode directory and the mode headers,
+    /// so the other pages of the image stay cold until a walk visits them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the image is shorter than its preamble, or when
+    /// its magic or format version is not the one of this runtime.
+    ///
+    /// # Safety
+    ///
+    /// `image` must be an image that `dbt-antlr-codegen` generated, without
+    /// changes, because the walker reads it without bounds checks. An image
+    /// with a bad preamble is safe to pass: `from_image` returns an error
+    /// before it reads past the preamble.
+    pub unsafe fn from_image(image: &'static [u32]) -> Result<Self, StaticLexerError> {
         const PREAMBLE_WORDS: usize = 4;
         const MODE_WORDS: usize = 2;
         if image.len() < PREAMBLE_WORDS {
@@ -184,69 +192,28 @@ impl StaticLexerTables {
         if image[0] != STATIC_DFA_MAGIC {
             return Err(StaticLexerError::BadMagic { found: image[0] });
         }
-        let version = image[1];
-        assert_eq!(
-            version, STATIC_DFA_FORMAT_VERSION,
-            "static lexer DFA table format version mismatch (found {version}, expected \
-             {STATIC_DFA_FORMAT_VERSION}): the table was generated with a different tool \
-             version; regenerate the lexer tables"
-        );
-        let total = image[2] as usize;
-        if total != image.len() {
-            return Err(StaticLexerError::TotalLengthMismatch {
-                declared: total,
-                actual: image.len(),
-            });
+        if image[1] != STATIC_DFA_FORMAT_VERSION {
+            return Err(StaticLexerError::UnsupportedVersion { found: image[1] });
         }
-        let num_modes = image[3] as usize;
-        let modes_end = num_modes
-            .checked_mul(MODE_WORDS)
-            .and_then(|words| words.checked_add(PREAMBLE_WORDS))
-            .filter(|&end| end <= image.len());
-        let Some(modes_end) = modes_end else {
-            return Err(StaticLexerError::OutOfBounds {
-                mode: 0,
-                what: "the mode table",
-                end: num_modes
-                    .saturating_mul(MODE_WORDS)
-                    .saturating_add(PREAMBLE_WORDS)
-                    .saturating_mul(4),
-                total: image.len() * 4,
-            });
-        };
-        let mode_entries = image[PREAMBLE_WORDS..modes_end].as_chunks::<MODE_WORDS>().0;
+        debug_assert_eq!(image[2] as usize, image.len(), "the container length");
+        let modes_end = PREAMBLE_WORDS + image[3] as usize * MODE_WORDS;
         let data = &image[modes_end..];
-        // The mode images sit back to back in `data` and together cover it,
-        // so a container has exactly one encoding.
-        let mut next_offset = 0usize;
-        let mut modes = Vec::with_capacity(num_modes);
-        for (mode, &[offset, len]) in mode_entries.iter().enumerate() {
-            if offset == u32::MAX {
-                if len != u32::MAX {
-                    return Err(StaticLexerError::Malformed {
-                        mode,
-                        what: "the mode table entry of an absent mode",
-                    });
-                }
-                modes.push(None);
-                continue;
-            }
-            if offset as usize != next_offset {
-                return Err(StaticLexerError::Malformed {
-                    mode,
-                    what: "the mode table entry",
-                });
-            }
-            let dfa = load_mode_image(data, mode, offset, len)?;
-            next_offset += len as usize;
-            modes.push(Some(Box::new(dfa)));
-        }
-        if next_offset != data.len() {
-            return Err(StaticLexerError::TotalLengthMismatch {
-                declared: modes_end + next_offset,
-                actual: image.len(),
-            });
-        }
+        let modes = image[PREAMBLE_WORDS..modes_end]
+            .as_chunks::<MODE_WORDS>()
+            .0
+            .iter()
+            .enumerate()
+            .map(|(mode, &[offset, len])| {
+                (offset != u32::MAX).then(|| {
+                    let words = &data[offset as usize..][..len as usize];
+                    // SAFETY: a mode directory entry spans one mode image of
+                    // the container.
+                    Box::new(unsafe {
+                        StaticLexerDFA::from_image_words(ImageWords::Static(words), mode)
+                    })
+                })
+            })
+            .collect();
         Ok(StaticLexerTables { modes })
     }
 
@@ -265,44 +232,6 @@ impl StaticLexerTables {
     /// table.
     pub fn num_modes(&self) -> usize {
         self.modes.len()
-    }
-
-    /// Checks the ATN-relative references of the continuation pool against
-    /// `atn`: config states, context return states, and action indices. Panics
-    /// on a mismatch.
-    pub(crate) fn validate_for_atn(&self, atn: &ATN) {
-        let states = atn.states_count();
-        let actions = atn.lexer_actions.len();
-        for m in 0..self.num_modes() {
-            let Some(mode) = self.mode(m) else { continue };
-            for index in 0..mode.header().continuations_len {
-                // SAFETY: `index` is below `continuations_len`.
-                let continuation = unsafe { mode.continuation(index) };
-                for ctx in continuation.ctxs() {
-                    assert!(
-                        (ctx.return_state as usize) < states,
-                        "static lexer DFA table of mode {m} references ATN state {}, \
-                         but the ATN has {states} states; regenerate the lexer tables",
-                        ctx.return_state
-                    );
-                }
-                for config in continuation.configs() {
-                    assert!(
-                        (config.state as usize) < states,
-                        "static lexer DFA table of mode {m} references ATN state {}, \
-                         but the ATN has {states} states; regenerate the lexer tables",
-                        config.state
-                    );
-                    for &action in continuation.config_actions(config) {
-                        assert!(
-                            (action as usize) < actions,
-                            "static lexer DFA table of mode {m} references lexer action {action}, \
-                             but the ATN has {actions} lexer actions; regenerate the lexer tables"
-                        );
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -373,7 +302,7 @@ impl fmt::Debug for StaticLexerDFA {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         let header = self.header();
         f.debug_struct("StaticLexerDFA")
-            .field("start_state", &header.start_state)
+            .field("start_state", &self.start_state)
             .field("num_states", &header.num_states)
             .field("num_classes", &header.num_classes)
             .field("num_continuations", &header.continuations_len)
@@ -393,24 +322,31 @@ impl PartialEq for StaticLexerDFA {
 impl Eq for StaticLexerDFA {}
 
 impl StaticLexerDFA {
-    /// Constructs and validates a [`StaticLexerDFA`] over `data`.
-    fn from_image_words(data: ImageWords, mode: usize) -> Result<Self, StaticLexerError> {
+    /// Overlays the image of one mode. Reads only the header.
+    ///
+    /// # Safety
+    ///
+    /// `data` must be a mode image that `ModeSections::finalize` wrote, without
+    /// changes.
+    unsafe fn from_image_words(data: ImageWords, mode: usize) -> Self {
         let words = data.as_slice();
-        debug_assert!(words.len() >= HEADER_WORDS);
-        // SAFETY: the caller checked `words.len() >= HEADER_WORDS`, and every
-        // `u32` bit pattern is a valid `Header`.
+        debug_assert!(words.len() >= HEADER_WORDS, "a mode image holds its header");
+        // SAFETY: a mode image starts with its header, and every `u32` bit
+        // pattern is a valid `Header`.
         let header = unsafe { &*(words.as_ptr() as *const Header) };
-        header.validate(mode, words.len())?;
+        debug_assert_eq!(header.total_words as usize, words.len());
+        let start_entry = header.start_entry as u16;
 
         let bytes_ptr = words.as_ptr() as *const u8;
-        // SAFETY: `header.validate` proved that `walker_accept` and
-        // `walker_positive` are 4-byte aligned and inside `words`.
+        // SAFETY: `finalize` places every section 4-byte aligned inside the
+        // mode image.
         let walker_accept_ptr =
             unsafe { bytes_ptr.add(header.walker_accept as usize) as *const WalkerAccept };
         let walker_positive_ptr =
             unsafe { bytes_ptr.add(header.walker_positive as usize) as *const TerminalPositive };
 
         #[cfg(target_endian = "little")]
+        // SAFETY: as above.
         let (eof_ptr, low_ptr, walker_tag_ptr) = unsafe {
             (
                 bytes_ptr.add(header.eof as usize) as *const u16,
@@ -452,31 +388,19 @@ impl StaticLexerDFA {
             )
         };
 
-        let mut table = StaticLexerDFA {
+        StaticLexerDFA {
             low_ptr,
             walker_tag_ptr,
             walker_accept_ptr,
             walker_positive_ptr,
             eof_ptr,
-            start_state: 0,
-            start_entry: 0,
+            start_state: start_entry & STATE_MASK,
+            start_entry,
             mode: mode as u32,
             data,
             #[cfg(target_endian = "big")]
             big_endian_u16,
-        };
-        table.validate_entries(mode)?;
-
-        let start_state = table.header().start_state as u16;
-        // SAFETY: `validate_entries` proved `start_state < num_states`.
-        let start_accept = unsafe { table.walker_accept_at(start_state).ttype } >= 0;
-        table.start_state = start_state;
-        table.start_entry = if start_accept {
-            start_state | ACCEPT_BIT
-        } else {
-            start_state
-        };
-        Ok(table)
+        }
     }
 
     /// The packed-image words of this table.
@@ -514,10 +438,9 @@ impl StaticLexerDFA {
     fn header(&self) -> &Header {
         let words = self.data.as_slice();
         debug_assert!(words.len() >= HEADER_WORDS);
-        // SAFETY: a `StaticLexerDFA` only ever wraps an image whose first
-        // `HEADER_WORDS` words are a header: `finalize` writes one, and
-        // `from_image` refuses shorter images. A `u32` has no invalid bit
-        // pattern, so every word pattern is a valid header.
+        // SAFETY: a `StaticLexerDFA` only wraps a mode image, and a mode image
+        // starts with its header: `finalize` writes one. A `u32` has no invalid
+        // bit pattern, so every word pattern is a valid header.
         unsafe { &*(words.as_ptr() as *const Header) }
     }
 
@@ -570,24 +493,6 @@ impl StaticLexerDFA {
                 words: self.section(offset, packed_u16_words(entries)),
             }
         }
-    }
-
-    #[inline]
-    fn eof(&self) -> PackedU16<'_> {
-        let header = self.header();
-        self.u16_table(header.eof, header.num_states as usize)
-    }
-
-    #[inline]
-    fn low(&self) -> PackedU16<'_> {
-        let header = self.header();
-        self.u16_table(header.low, header.num_states as usize * ASCII_ROW)
-    }
-
-    #[inline]
-    fn walker_tags(&self) -> PackedU16<'_> {
-        let header = self.header();
-        self.u16_table(header.walker_tag, header.num_states as usize)
     }
 
     #[inline]
@@ -657,6 +562,15 @@ impl StaticLexerDFA {
         );
     }
 
+    /// Asserts in debug builds that `s` names a table state.
+    #[inline(always)]
+    fn debug_assert_state(&self, s: u16) {
+        debug_assert!(
+            u32::from(s) < self.header().num_states,
+            "state {s} outside the table"
+        );
+    }
+
     /// The state the walk of a token starts in.
     #[cfg(feature = "static-dfa-build")]
     #[inline]
@@ -681,6 +595,7 @@ impl StaticLexerDFA {
     #[cfg(feature = "static-dfa-build")]
     #[inline]
     pub unsafe fn edge_entry(&self, s: u16, t: i32) -> u16 {
+        self.debug_assert_state(s);
         if (t as u32) < ASCII_ROW as u32 {
             return unsafe { *self.low_ptr.add(s as usize * ASCII_ROW + t as usize) };
         }
@@ -698,6 +613,7 @@ impl StaticLexerDFA {
     #[cfg(not(feature = "static-dfa-build"))]
     #[inline]
     pub(crate) unsafe fn edge_entry(&self, s: u16, t: i32) -> u16 {
+        self.debug_assert_state(s);
         if (t as u32) < ASCII_ROW as u32 {
             return unsafe { *self.low_ptr.add(s as usize * ASCII_ROW + t as usize) };
         }
@@ -709,6 +625,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[inline(always)]
     pub(crate) unsafe fn eof_entry(&self, s: u16) -> u16 {
+        self.debug_assert_state(s);
         unsafe { *self.eof_ptr.add(s as usize) }
     }
 
@@ -716,6 +633,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[inline(never)]
     pub(crate) unsafe fn edge_entry_non_ascii(&self, s: u16, t: i32) -> u16 {
+        self.debug_assert_state(s);
         if t == EOF {
             return unsafe { self.eof_entry(s) };
         }
@@ -760,6 +678,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[inline]
     pub(crate) unsafe fn accept_actions(&self, s: u16) -> &[LexerAction] {
+        self.debug_assert_state(s);
         let header = self.header();
         let spans = self.records::<ActionSpan>(header.accept_actions, header.num_states as usize);
         let span = unsafe { *spans.get_unchecked(s as usize) };
@@ -775,6 +694,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[inline]
     pub(crate) unsafe fn accel_tag(&self, s: u16) -> u16 {
+        self.debug_assert_state(s);
         self.accel_tags().get(s as usize)
     }
 
@@ -786,6 +706,7 @@ impl StaticLexerDFA {
     pub(crate) unsafe fn accel_payload(&self, tag: u16) -> &Accel {
         let header = self.header();
         let entries = self.records::<Accel>(header.accel_data, header.accel_data_len as usize);
+        debug_assert!((1..=entries.len()).contains(&usize::from(tag)));
         unsafe { entries.get_unchecked(tag as usize - 1) }
     }
 
@@ -793,6 +714,9 @@ impl StaticLexerDFA {
     /// `wtag` must be a valid walker tag
     #[inline(always)]
     pub(crate) unsafe fn walker_positive_at(&self, wtag: u16) -> TerminalPositive {
+        debug_assert!(
+            (1..=self.header().walker_positive_len).contains(&u32::from(wtag & WALKER_INDEX_MASK))
+        );
         unsafe {
             *self
                 .walker_positive_ptr
@@ -804,6 +728,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[inline(always)]
     pub(crate) unsafe fn walker_accept_at(&self, s: u16) -> WalkerAccept {
+        self.debug_assert_state(s);
         unsafe { *self.walker_accept_ptr.add(s as usize) }
     }
 
@@ -815,6 +740,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[cfg(feature = "static-dfa-build")]
     pub unsafe fn escape_continuation(&self, s: u16, symbol: i32) -> u32 {
+        self.debug_assert_state(s);
         if symbol == EOF {
             return unsafe { *self.eof_escapes().get_unchecked(s as usize) };
         }
@@ -830,6 +756,7 @@ impl StaticLexerDFA {
     /// `s` must be a valid state number
     #[cfg(not(feature = "static-dfa-build"))]
     pub(crate) unsafe fn escape_continuation(&self, s: u16, symbol: i32) -> u32 {
+        self.debug_assert_state(s);
         if symbol == EOF {
             return unsafe { *self.eof_escapes().get_unchecked(s as usize) };
         }
@@ -844,6 +771,7 @@ impl StaticLexerDFA {
     /// # Safety
     /// `s` must be a valid state number
     unsafe fn escape_range(&self, s: u16, symbol: i32) -> Option<&EscapeRange> {
+        self.debug_assert_state(s);
         let offsets = self.escape_range_offsets();
         let row = unsafe {
             let lo = *offsets.get_unchecked(s as usize) as usize;
@@ -915,8 +843,9 @@ struct Header {
     num_classes: u32,
     /// Deduplicated hi-edge rows of the mode.
     num_hi_rows: u32,
-    /// State the walk of a token starts in.
-    start_state: u32,
+    /// Edge entry of the state the walk of a token starts in: the state, with
+    /// [`ACCEPT_BIT`] when it is an accept state.
+    start_entry: u32,
     /// Byte offset of the EOF edge entries, `num_states` `u16` entries.
     eof: u32,
     /// Byte offset of the dense low rows, [`ASCII_ROW`] columns per state.
@@ -1257,48 +1186,6 @@ impl Accel {
     }
 }
 
-/// `true` when `words` is the canonical 4-word `#[repr(C, u32)]` image
-/// representation of a position-independent [`LexerAction`], so casting the
-/// `actions` section to `&[LexerAction]` is sound.
-fn action_words_are_valid(words: &[u32; ACTION_WORDS]) -> bool {
-    let [tag, w1, w2, w3] = *words;
-    match tag as i32 {
-        LEXER_ACTION_TYPE_CHANNEL
-        | LEXER_ACTION_TYPE_MODE
-        | LEXER_ACTION_TYPE_PUSH_MODE
-        | LEXER_ACTION_TYPE_TYPE => w2 == 0 && w3 == 0,
-        LEXER_ACTION_TYPE_MORE | LEXER_ACTION_TYPE_POP_MODE | LEXER_ACTION_TYPE_SKIP => {
-            w1 == 0 && w2 == 0 && w3 == 0
-        }
-        _ => false,
-    }
-}
-
-/// `true` when `words` is a valid, canonical 8-word `#[repr(C, u32)]` image
-/// representation of an [`Accel`] descriptor, so casting the `accel_data`
-/// section to `&[Accel]` and running `run_scan` on it is sound.
-fn accel_words_are_valid(words: &[u32; ACCEL_WORDS]) -> bool {
-    let [tag, w0, w1, w2, w3, w4, w5, w6] = *words;
-    match tag {
-        ACCEL_POSITIVE => w4 == 0 && w5 == 0 && w6 == 0,
-        ACCEL_EXCLUDE => w0 < 0x80 && [w1, w2, w3, w4, w5, w6] == [0; 6],
-        ACCEL_EXCLUDE2 => w0 < 0x80 && w1 < 0x80 && [w2, w3, w4, w5, w6] == [0; 5],
-        ACCEL_EXCLUDE3 => w0 < 0x80 && w1 < 0x80 && w2 < 0x80 && [w3, w4, w5, w6] == [0; 4],
-        ACCEL_COUNTED_EXCLUSION => {
-            let opener = [w0, w1, w2];
-            let closer = [w3, w4, w5];
-            let n = w6 as usize;
-            (1..=3).contains(&w6)
-                && opener != closer
-                && opener[..n].iter().all(|&byte| byte < 0x80)
-                && closer[..n].iter().all(|&byte| byte < 0x80)
-                && opener[n..].iter().all(|&byte| byte == 0)
-                && closer[n..].iter().all(|&byte| byte == 0)
-        }
-        _ => false,
-    }
-}
-
 /// The symbol class of `symbol` (which is `>= 128`): the index of the last
 /// class start at or below it.
 #[inline]
@@ -1403,6 +1290,66 @@ impl ModeSections {
             self.num_hi_rows() * self.num_classes,
             "dense hi rows"
         );
+        assert!(
+            (1..=MAX_STATE_COUNT).contains(&num_states),
+            "a mode has 1..={MAX_STATE_COUNT} states"
+        );
+        debug_assert!(
+            self.eof
+                .iter()
+                .chain(&self.low)
+                .chain(&self.hi_rows)
+                .all(|&entry| {
+                    let target = usize::from(entry & STATE_MASK);
+                    matches!(entry, NO_EDGE | ESCAPE)
+                        || (target < num_states
+                            && (entry & ACCEPT_BIT != 0) == (self.accept_type[target] >= 0))
+                }),
+            "every edge entry names a state, with the accept bit of the state"
+        );
+        debug_assert!(
+            self.num_classes == 0
+                || self
+                    .row_of
+                    .iter()
+                    .all(|&row| (row as usize) < self.num_hi_rows()),
+            "every hi row index names a row"
+        );
+        debug_assert!(
+            self.class_starts
+                .first()
+                .is_none_or(|&start| start == ASCII_ROW as u32)
+                && self.class_starts.windows(2).all(|pair| pair[0] < pair[1]),
+            "the class starts begin at the first hi symbol and ascend"
+        );
+        debug_assert!(
+            self.accept_actions
+                .iter()
+                .all(|span| span.off as usize + span.len as usize <= self.actions.len()),
+            "every accept action span is inside the actions"
+        );
+        debug_assert!(
+            self.accel_tag
+                .iter()
+                .all(|&tag| usize::from(tag) <= self.accel_data.len()),
+            "every accel tag names a payload"
+        );
+        debug_assert!(
+            self.escape_off.windows(2).all(|pair| pair[0] <= pair[1])
+                && self
+                    .escape_off
+                    .last()
+                    .is_some_and(|&end| end as usize <= self.escape_ranges.len()),
+            "the escape offsets ascend inside the escape ranges"
+        );
+        debug_assert!(
+            self.eof_escape
+                .iter()
+                .chain(self.escape_ranges.iter().map(|range| &range.continuation))
+                .all(|&index| index == NO_CONTINUATION
+                    || (index as usize) < self.continuations.len()),
+            "every escape names a continuation"
+        );
 
         let (walker_tag, walker_positive) = compute_walker_accel(
             &self.eof,
@@ -1423,7 +1370,11 @@ impl ModeSections {
             num_states: num_states as u32,
             num_classes: self.num_classes as u32,
             num_hi_rows: self.num_hi_rows() as u32,
-            start_state: u32::from(self.start_state),
+            start_entry: if self.accept_type[usize::from(self.start_state)] >= 0 {
+                u32::from(self.start_state | ACCEPT_BIT)
+            } else {
+                u32::from(self.start_state)
+            },
             eof: 0,
             low: 0,
             walker_tag: 0,
@@ -1498,8 +1449,8 @@ impl ModeSections {
 
         header.total_words = words.len() as u32;
         header.write(&mut words);
-        StaticLexerDFA::from_image_words(ImageWords::Owned(words.into()), mode_index)
-            .expect("the builder sections form a valid image")
+        // SAFETY: the words are the mode image that this function wrote.
+        unsafe { StaticLexerDFA::from_image_words(ImageWords::Owned(words.into()), mode_index) }
     }
 }
 
@@ -1688,11 +1639,11 @@ pub(crate) fn compute_walker_accept(
         .collect()
 }
 
-/// Failure while loading a packed static lexer DFA image.
+/// Failure while loading a packed static lexer DFA image: the preamble does
+/// not start an image of this format version.
 ///
-/// The tables are a compile-time product that generated code carries as
-/// constants, so these are format errors of the image itself, not conditions
-/// a correct build can produce.
+/// A generated lexer gets this error when a different version of
+/// `dbt-antlr-codegen` generated it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StaticLexerError {
     /// Word 0 of the image is not the static DFA magic value.
@@ -1700,48 +1651,17 @@ pub enum StaticLexerError {
         /// The value found in word 0.
         found: u32,
     },
-    /// The word count of the image does not match the image length.
-    TotalLengthMismatch {
-        /// The declared word count.
-        declared: usize,
-        /// The actual image length, in words.
-        actual: usize,
+    /// Word 1 of the image is not [`STATIC_DFA_FORMAT_VERSION`].
+    UnsupportedVersion {
+        /// The value found in word 1.
+        found: u32,
     },
-    /// The image ends before the container preamble declares data.
+    /// The image ends before the end of the container preamble.
     TruncatedImage {
         /// The word count the image must have at least.
         expected_at_least: usize,
         /// The actual image length, in words.
         actual: usize,
-    },
-    /// A mode image, or a section of it, leaves the image it belongs to.
-    OutOfBounds {
-        /// The mode index.
-        mode: usize,
-        /// What leaves its image.
-        what: &'static str,
-        /// The end offset of the data, in bytes.
-        end: usize,
-        /// The length of the image, in bytes.
-        total: usize,
-    },
-    /// A table of the image breaks an invariant of the format.
-    Malformed {
-        /// The mode index.
-        mode: usize,
-        /// What is malformed.
-        what: &'static str,
-    },
-    /// A table entry points outside the table it addresses.
-    InvalidReference {
-        /// The mode index.
-        mode: usize,
-        /// What the entry addresses.
-        what: &'static str,
-        /// The value of the entry.
-        value: u32,
-        /// The number of valid entries.
-        count: usize,
     },
 }
 
@@ -1754,10 +1674,11 @@ impl fmt::Display for StaticLexerError {
                     "bad magic 0x{found:08x}; expected 0x{STATIC_DFA_MAGIC:08x}"
                 )
             }
-            StaticLexerError::TotalLengthMismatch { declared, actual } => {
+            StaticLexerError::UnsupportedVersion { found } => {
                 write!(
                     f,
-                    "declared total length {declared} does not match image length {actual}"
+                    "unsupported static lexer DFA format version {found}; expected \
+                     {STATIC_DFA_FORMAT_VERSION}"
                 )
             }
             StaticLexerError::TruncatedImage {
@@ -1768,28 +1689,6 @@ impl fmt::Display for StaticLexerError {
                     f,
                     "image has {actual} words; expected at least {expected_at_least}"
                 )
-            }
-            StaticLexerError::OutOfBounds {
-                mode,
-                what,
-                end,
-                total,
-            } => {
-                write!(
-                    f,
-                    "mode {mode}: {what} ends at byte {end} of a {total}-byte image"
-                )
-            }
-            StaticLexerError::Malformed { mode, what } => {
-                write!(f, "mode {mode}: {what} is malformed")
-            }
-            StaticLexerError::InvalidReference {
-                mode,
-                what,
-                value,
-                count,
-            } => {
-                write!(f, "mode {mode}: {what} {value} outside 0..{count}")
             }
         }
     }
@@ -1969,460 +1868,13 @@ pub(crate) fn dense_hi_rows(row_runs: &[Vec<(u32, u32, u16)>], num_classes: usiz
     hi_rows
 }
 
-/// Loads and validates the image of one mode in `data` at `(offset, len)` words.
-fn load_mode_image(
-    data: &'static [u32],
-    mode: usize,
-    offset: u32,
-    len: u32,
-) -> Result<StaticLexerDFA, StaticLexerError> {
-    let offset = offset as usize;
-    let len = len as usize;
-    let words = offset
-        .checked_add(len)
-        .and_then(|end| data.get(offset..end))
-        .ok_or(StaticLexerError::OutOfBounds {
-            mode,
-            what: "the mode image",
-            end: offset.saturating_add(len).saturating_mul(4),
-            total: data.len().saturating_mul(4),
-        })?;
-    if len < HEADER_WORDS {
-        return Err(StaticLexerError::OutOfBounds {
-            mode,
-            what: "the mode header",
-            end: offset.saturating_add(HEADER_WORDS).saturating_mul(4),
-            total: data.len().saturating_mul(4),
-        });
-    }
-    StaticLexerDFA::from_image_words(ImageWords::Static(words), mode)
-}
-
-impl Header {
-    /// Checks the declared length and that every section is inside the
-    /// `words` the table borrows.
-    fn validate(&self, mode: usize, words: usize) -> Result<(), StaticLexerError> {
-        if self.total_words as usize != words {
-            return Err(StaticLexerError::TotalLengthMismatch {
-                declared: self.total_words as usize,
-                actual: words,
-            });
-        }
-        self.check_sections(mode, words)
-    }
-
-    /// Checks that every section of the image is in bounds and word aligned.
-    fn check_sections(&self, mode: usize, words: usize) -> Result<(), StaticLexerError> {
-        let total = words as u64 * 4;
-        let bytes = |entries: u64, size: u64| entries.checked_mul(size);
-        let num_states = u64::from(self.num_states);
-        let num_classes = u64::from(self.num_classes);
-        let num_hi_rows = u64::from(self.num_hi_rows);
-        let packed = |entries: u64| entries.div_ceil(2).checked_mul(4);
-        let sections: [(&'static str, u32, Option<u64>); 19] = [
-            ("eof", self.eof, packed(num_states)),
-            ("low", self.low, packed(num_states * ASCII_ROW as u64)),
-            ("walker_tag", self.walker_tag, packed(num_states)),
-            (
-                "walker_accept",
-                self.walker_accept,
-                bytes(num_states, size_of::<WalkerAccept>() as u64),
-            ),
-            (
-                "walker_positive",
-                self.walker_positive,
-                bytes(
-                    u64::from(self.walker_positive_len),
-                    size_of::<TerminalPositive>() as u64,
-                ),
-            ),
-            ("class_starts", self.class_starts, bytes(num_classes, 4)),
-            ("hi_rows", self.hi_rows, packed(num_hi_rows * num_classes)),
-            ("row_of", self.row_of, bytes(num_states, 4)),
-            (
-                "accept_actions",
-                self.accept_actions,
-                bytes(num_states, size_of::<ActionSpan>() as u64),
-            ),
-            (
-                "actions",
-                self.actions,
-                bytes(u64::from(self.actions_len), size_of::<LexerAction>() as u64),
-            ),
-            ("accel_tag", self.accel_tag, packed(num_states)),
-            (
-                "accel_data",
-                self.accel_data,
-                bytes(u64::from(self.accel_data_len), size_of::<Accel>() as u64),
-            ),
-            ("eof_escape", self.eof_escape, bytes(num_states, 4)),
-            ("escape_off", self.escape_off, bytes(num_states + 1, 4)),
-            (
-                "escape_ranges",
-                self.escape_ranges,
-                bytes(
-                    u64::from(self.escape_ranges_len),
-                    size_of::<EscapeRange>() as u64,
-                ),
-            ),
-            (
-                "continuations",
-                self.continuations,
-                bytes(
-                    u64::from(self.continuations_len),
-                    size_of::<LexerContinuation>() as u64,
-                ),
-            ),
-            (
-                "continuation_ctxs",
-                self.continuation_ctxs,
-                bytes(
-                    u64::from(self.continuation_ctxs_len),
-                    size_of::<ContinuationContext>() as u64,
-                ),
-            ),
-            (
-                "continuation_configs",
-                self.continuation_configs,
-                bytes(
-                    u64::from(self.continuation_configs_len),
-                    size_of::<ContinuationConfig>() as u64,
-                ),
-            ),
-            (
-                "continuation_actions",
-                self.continuation_actions,
-                bytes(u64::from(self.continuation_actions_len), 4),
-            ),
-        ];
-        for (what, offset, len) in sections {
-            let start = u64::from(offset);
-            let in_bounds = len
-                .and_then(|len| start.checked_add(len))
-                .is_some_and(|end| end <= total);
-            if start % 4 != 0 || !in_bounds {
-                return Err(StaticLexerError::OutOfBounds {
-                    mode,
-                    what,
-                    end: usize::try_from(start.saturating_add(len.unwrap_or(u64::MAX)))
-                        .unwrap_or(usize::MAX),
-                    total: usize::try_from(total).unwrap_or(usize::MAX),
-                });
-            }
-        }
-        Ok(())
-    }
-}
-
-impl StaticLexerDFA {
-    /// Checks the table entries that the walker dereferences without bounds
-    /// checks: edge targets stay below the state count, row indices below the
-    /// row count, and continuation, action, escape, and walker indices below
-    /// their tables.
-    fn validate_entries(&self, mode: usize) -> Result<(), StaticLexerError> {
-        let header = self.header();
-        let num_states = header.num_states as usize;
-        if num_states == 0 || num_states > MAX_STATE_COUNT {
-            return Err(StaticLexerError::InvalidReference {
-                mode,
-                what: "the state count",
-                value: header.num_states,
-                count: MAX_STATE_COUNT,
-            });
-        }
-        if header.start_state as usize >= num_states {
-            return Err(StaticLexerError::InvalidReference {
-                mode,
-                what: "the start state",
-                value: header.start_state,
-                count: num_states,
-            });
-        }
-        // `class_of` subtracts one from the partition point, so class 0 must
-        // start at the first hi symbol and the bounds must be sorted.
-        let class_starts = self.class_starts();
-        if !class_starts.is_empty()
-            && (class_starts[0] != ASCII_ROW as u32
-                || !class_starts.windows(2).all(|pair| pair[0] < pair[1])
-                || class_starts[class_starts.len() - 1] > MAX_SYMBOL)
-        {
-            return Err(StaticLexerError::Malformed {
-                mode,
-                what: "the class starts",
-            });
-        }
-        self.validate_states(mode, num_states)?;
-        self.validate_escape_indices(mode)?;
-        self.validate_continuations(mode)
-    }
-
-    /// Checks the edge entries and the hi-row index of every state.
-    fn validate_states(&self, mode: usize, num_states: usize) -> Result<(), StaticLexerError> {
-        let header = self.header();
-        let walker_accept = self.records::<WalkerAccept>(header.walker_accept, num_states);
-        for acc in walker_accept {
-            if acc.ttype < -1 || acc.action > WALKER_ACTION_LIST {
-                return Err(StaticLexerError::Malformed {
-                    mode,
-                    what: "a walker accept record",
-                });
-            }
-        }
-        let check_entry = |entry: u16| -> Result<(), StaticLexerError> {
-            if entry == NO_EDGE || entry == ESCAPE {
-                return Ok(());
-            }
-            let target = (entry & STATE_MASK) as usize;
-            if target >= num_states {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "an edge target",
-                    value: u32::from(entry & STATE_MASK),
-                    count: num_states,
-                });
-            }
-            if (entry & ACCEPT_BIT != 0) != (walker_accept[target].ttype >= 0) {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "the accept bit of edge entry",
-                    value: u32::from(entry),
-                    count: num_states,
-                });
-            }
-            Ok(())
-        };
-        let eof = self.eof();
-        for index in 0..num_states {
-            check_entry(eof.get(index))?;
-        }
-        let low = self.low();
-        for index in 0..num_states * ASCII_ROW {
-            check_entry(low.get(index))?;
-        }
-        let hi_rows = self.hi_rows();
-        let num_hi_rows = header.num_hi_rows as usize;
-        let num_classes = header.num_classes as usize;
-        for index in 0..num_hi_rows * num_classes {
-            check_entry(hi_rows.get(index))?;
-        }
-        for &row in self.row_of() {
-            if num_classes > 0 && row as usize >= num_hi_rows {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a hi row index",
-                    value: row,
-                    count: num_hi_rows,
-                });
-            }
-        }
-        Ok(())
-    }
-
-    /// Checks the escape rows, the accept action spans, the accel tags, and
-    /// the walker tags.
-    fn validate_escape_indices(&self, mode: usize) -> Result<(), StaticLexerError> {
-        let header = self.header();
-        let num_states = header.num_states as usize;
-        let num_continuations = header.continuations_len as usize;
-        let check_continuation = |value: u32| -> Result<(), StaticLexerError> {
-            if value != NO_CONTINUATION && value as usize >= num_continuations {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a continuation index",
-                    value,
-                    count: num_continuations,
-                });
-            }
-            Ok(())
-        };
-        for &value in self.eof_escapes() {
-            check_continuation(value)?;
-        }
-        for range in self.escape_ranges_of() {
-            check_continuation(range.continuation)?;
-        }
-        let mut previous = 0u32;
-        for &offset in self.escape_range_offsets() {
-            if offset < previous || offset as usize > header.escape_ranges_len as usize {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "an escape range offset",
-                    value: offset,
-                    count: header.escape_ranges_len as usize,
-                });
-            }
-            previous = offset;
-        }
-        let spans = self.records::<ActionSpan>(header.accept_actions, num_states);
-        for span in spans {
-            let end = (span.off as usize).checked_add(span.len as usize);
-            if end.is_none_or(|end| end > header.actions_len as usize) {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "an accept action span",
-                    value: span.off,
-                    count: header.actions_len as usize,
-                });
-            }
-        }
-        let accel_tags = self.accel_tags();
-        for state in 0..num_states {
-            let tag = accel_tags.get(state);
-            if tag as usize > header.accel_data_len as usize {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "an accel tag",
-                    value: u32::from(tag),
-                    count: header.accel_data_len as usize,
-                });
-            }
-        }
-        let walker_tags = self.walker_tags();
-        let walker_pos_len = header.walker_positive_len as usize;
-        for state in 0..num_states {
-            let wtag = walker_tags.get(state);
-            if wtag == 0 || wtag == WALKER_LEAF_TAG {
-                continue;
-            }
-            if wtag & (WALKER_TERMINAL_POS_BIT | WALKER_NONTERM_POS_BIT) != 0 {
-                let index = (wtag & WALKER_INDEX_MASK) as usize;
-                if index == 0 || index > walker_pos_len {
-                    return Err(StaticLexerError::InvalidReference {
-                        mode,
-                        what: "a walker positive tag",
-                        value: u32::from(wtag),
-                        count: walker_pos_len,
-                    });
-                }
-            } else if wtag as usize > header.accel_data_len as usize {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a walker accel tag",
-                    value: u32::from(wtag),
-                    count: header.accel_data_len as usize,
-                });
-            }
-        }
-        for tp in self.records::<TerminalPositive>(header.walker_positive, walker_pos_len) {
-            if tp.target as usize >= num_states {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a walker positive target state",
-                    value: tp.target,
-                    count: num_states,
-                });
-            }
-        }
-        for words in
-            self.records::<[u32; ACTION_WORDS]>(header.actions, header.actions_len as usize)
-        {
-            if !action_words_are_valid(words) {
-                return Err(StaticLexerError::Malformed {
-                    mode,
-                    what: "an accept action",
-                });
-            }
-        }
-        for words in
-            self.records::<[u32; ACCEL_WORDS]>(header.accel_data, header.accel_data_len as usize)
-        {
-            if !accel_words_are_valid(words) {
-                return Err(StaticLexerError::Malformed {
-                    mode,
-                    what: "an accel payload",
-                });
-            }
-        }
-        Ok(())
-    }
-
-    /// Checks the continuation pool: kinds, spans, and action traces.
-    fn validate_continuations(&self, mode: usize) -> Result<(), StaticLexerError> {
-        let header = self.header();
-        let num_continuations = header.continuations_len as usize;
-        let pool = self.records::<LexerContinuation>(header.continuations, num_continuations);
-        for continuation in pool {
-            if continuation.kind != CONTINUATION_MOVED_CONFIGS
-                && continuation.kind != CONTINUATION_SOURCE_SET
-            {
-                return Err(StaticLexerError::Malformed {
-                    mode,
-                    what: "a continuation kind",
-                });
-            }
-            let ctxs_end = (continuation.ctxs_off as usize)
-                .checked_add(continuation.ctxs_len as usize)
-                .filter(|&end| end <= header.continuation_ctxs_len as usize);
-            if ctxs_end.is_none() {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a continuation context span",
-                    value: continuation.ctxs_off,
-                    count: header.continuation_ctxs_len as usize,
-                });
-            }
-            let configs_end = (continuation.configs_off as usize)
-                .checked_add(continuation.configs_len as usize)
-                .filter(|&end| end <= header.continuation_configs_len as usize);
-            if configs_end.is_none() {
-                return Err(StaticLexerError::InvalidReference {
-                    mode,
-                    what: "a continuation config span",
-                    value: continuation.configs_off,
-                    count: header.continuation_configs_len as usize,
-                });
-            }
-            let ctxs = &self.records::<ContinuationContext>(
-                header.continuation_ctxs,
-                header.continuation_ctxs_len as usize,
-            )[continuation.ctxs_off as usize..ctxs_end.unwrap()];
-            for (index, ctx) in ctxs.iter().enumerate() {
-                // Entry `i` has local id `i + 1`; parents refer to smaller ids.
-                if ctx.parent as usize > index {
-                    return Err(StaticLexerError::InvalidReference {
-                        mode,
-                        what: "a continuation context parent",
-                        value: ctx.parent,
-                        count: index + 1,
-                    });
-                }
-            }
-            let configs = &self.records::<ContinuationConfig>(
-                header.continuation_configs,
-                header.continuation_configs_len as usize,
-            )[continuation.configs_off as usize..configs_end.unwrap()];
-            for config in configs {
-                if config.ctx as usize > continuation.ctxs_len as usize {
-                    return Err(StaticLexerError::InvalidReference {
-                        mode,
-                        what: "a continuation config context",
-                        value: config.ctx,
-                        count: continuation.ctxs_len as usize + 1,
-                    });
-                }
-                let actions_end =
-                    (config.actions_off as usize).checked_add(config.actions_len as usize);
-                if actions_end.is_none_or(|end| end > header.continuation_actions_len as usize) {
-                    return Err(StaticLexerError::InvalidReference {
-                        mode,
-                        what: "a continuation config action span",
-                        value: config.actions_off,
-                        count: header.continuation_actions_len as usize,
-                    });
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 #[cfg(all(test, feature = "static-dfa-build", not(target_family = "wasm")))]
 mod tests {
     use std::path::{Path, PathBuf};
 
     use super::*;
     use crate::atn::atn_compact_deserializer::CompactATNDeserializer;
-    use crate::atn::lexer_action::{LEXER_ACTION_TYPE_CUSTOM, LEXER_ACTION_TYPE_INDEXED_CUSTOM};
+    use crate::atn::ATN;
     use crate::dfa::static_dfa_build::StaticLexerDfaBuilder;
 
     fn fixture(name: &str) -> PathBuf {
@@ -2476,7 +1928,8 @@ mod tests {
                 let build = builder.build(&atn);
                 let name = path.display();
                 let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
-                let decoded = StaticLexerTables::from_image(image)
+                // SAFETY: the builder produced the image.
+                let decoded = unsafe { StaticLexerTables::from_image(image) }
                     .unwrap_or_else(|e| panic!("{name}: the builder's image loads: {e}"));
                 assert_eq!(decoded.num_modes(), build.modes.len(), "{name}: mode count");
                 for m in 0..build.modes.len() {
@@ -2529,7 +1982,8 @@ mod tests {
         ];
         words.extend_from_slice(table.words());
         let image: &'static [u32] = Box::leak(words.into_boxed_slice());
-        let tables = StaticLexerTables::from_image(image).expect("the image loads");
+        // SAFETY: the image wraps the mode image that `finalize` wrote.
+        let tables = unsafe { StaticLexerTables::from_image(image) }.expect("the image loads");
         assert_eq!(tables.num_modes(), 1);
         let decoded = tables.mode(0).expect("mode 0");
         assert_eq!(decoded.num_states(), NUM_STATES);
@@ -2541,343 +1995,5 @@ mod tests {
                 Some(&Accel::positive(u128::from(state)))
             );
         }
-    }
-
-    /// The loader validates what the accessors assume: a table entry that
-    /// points outside its table is a load error, not a walker concern.
-    fn image_for(grammar: &str) -> Vec<u32> {
-        let atn = compile_tables(&fixture(grammar));
-        StaticLexerDfaBuilder::new().build(&atn).words
-    }
-
-    fn load(image: Vec<u32>) -> Result<StaticLexerTables, StaticLexerError> {
-        let image: &'static [u32] = Box::leak(image.into_boxed_slice());
-        StaticLexerTables::from_image(image)
-    }
-
-    /// Wraps one mode image in a one-mode container preamble.
-    fn wrap_mode_image(mode: &[u32]) -> Vec<u32> {
-        let mut image = vec![
-            STATIC_DFA_MAGIC,
-            STATIC_DFA_FORMAT_VERSION,
-            0,
-            1,
-            0,
-            mode.len() as u32,
-        ];
-        image.extend_from_slice(mode);
-        image[2] = image.len() as u32;
-        image
-    }
-
-    /// The sections of a one-state mode with `accel` as its only payload.
-    fn accel_mode(accel: Accel) -> Vec<u32> {
-        let table = ModeSections {
-            start_state: 0,
-            eof: vec![NO_EDGE],
-            low: vec![NO_EDGE; ASCII_ROW],
-            hi_rows: Vec::new(),
-            row_of: vec![0],
-            num_classes: 0,
-            class_starts: Vec::new(),
-            accept_type: vec![-1],
-            accept_actions: vec![ActionSpan::EMPTY],
-            actions: Vec::new(),
-            accel_tag: vec![1],
-            // `finalize` validates the image it freezes, so freeze a valid
-            // payload and overwrite its words with the one under test.
-            accel_data: vec![Accel::positive(1)],
-            eof_escape: vec![NO_CONTINUATION],
-            escape_off: vec![0; 2],
-            escape_ranges: Vec::new(),
-            continuations: Vec::new(),
-            continuation_ctxs: Vec::new(),
-            continuation_configs: Vec::new(),
-            continuation_actions: Vec::new(),
-        }
-        .finalize(0);
-        let mut words = table.words().to_vec();
-        let accel_data = words[18] as usize / 4;
-        words[accel_data..accel_data + ACCEL_WORDS].copy_from_slice(&accel.to_image_words());
-        words
-    }
-
-    /// The loader validates what the accessors assume: a table entry that
-    /// points outside its table is a load error, not a walker concern.
-    #[test]
-    fn out_of_range_entries_are_load_errors() {
-        let image = image_for("CSV.g4");
-
-        // The mode table sits right after the 4-word preamble.
-        let mode = 6 + image[4] as usize;
-        let num_states = image[mode + 1] as usize;
-        let low = image[mode + 6] as usize / 4;
-        let accept_bit = u32::from(ACCEPT_BIT);
-
-        // An edge target past the state count.
-        let mut words = image.clone();
-        words[mode + low + 1] = accept_bit | num_states as u32;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference { .. })
-        ));
-
-        // Upper bits in an edge word address a target past the state count.
-        let mut words = image.clone();
-        words[mode + low] = (words[mode + low] & 0xFFFF) | 0xBEEF_0000;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "an edge target",
-                ..
-            })
-        ));
-
-        // The same for the deduplicated hi rows.
-        let mut words = image.clone();
-        let hi_rows = image[mode + 12] as usize / 4;
-        words[mode + hi_rows] = (words[mode + hi_rows] & 0xFFFF) | 0xBEEF_0000;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "an edge target",
-                ..
-            })
-        ));
-
-        // An edge entry whose accept bit disagrees with the target.
-        let mut words = image.clone();
-        let low_words = (num_states * ASCII_ROW).div_ceil(2);
-        let index = (mode + low..mode + low + low_words)
-            .find(|&index| {
-                let entry = words[index] as u16;
-                entry != NO_EDGE && entry != ESCAPE && entry & ACCEPT_BIT != 0
-            })
-            .expect("CSV has accept edge entries");
-        words[index] ^= accept_bit;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "the accept bit of edge entry",
-                ..
-            })
-        ));
-
-        // A hi row index past the dense rows.
-        let mut words = image.clone();
-        let num_classes = image[mode + 2] as usize;
-        let num_hi_rows = image[mode + 3] as usize;
-        assert!(num_classes > 0 && num_hi_rows > 0, "CSV has hi rows");
-        let row_of = image[mode + 13] as usize / 4;
-        words[mode + row_of] = num_hi_rows as u32;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a hi row index",
-                ..
-            })
-        ));
-
-        // Class starts that do not begin at the first hi symbol.
-        let mut words = image.clone();
-        let class_starts = image[mode + 11] as usize / 4;
-        words[mode + class_starts] = 129;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::Malformed { .. })
-        ));
-
-        // An accept action span past the action table.
-        let mut words = image.clone();
-        let accept_actions = image[mode + 14] as usize / 4;
-        words[mode + accept_actions] = 0x7000_0000;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "an accept action span",
-                ..
-            })
-        ));
-
-        // A position-dependent action tag in the accept action table.
-        let actions = image[mode + 15] as usize / 4;
-        let actions_len = image[mode + 16] as usize;
-        assert!(actions_len > 0, "CSV has accept actions");
-        for tag in [
-            LEXER_ACTION_TYPE_CUSTOM as u32,
-            LEXER_ACTION_TYPE_INDEXED_CUSTOM as u32,
-        ] {
-            let mut words = image.clone();
-            words[mode + actions] = tag;
-            assert!(matches!(
-                load(words),
-                Err(StaticLexerError::Malformed {
-                    what: "an accept action",
-                    ..
-                })
-            ));
-        }
-
-        // An invalid `Accel` discriminant in `accel_data`.
-        let mut words = image.clone();
-        let accel_data = image[mode + 18] as usize / 4;
-        words[mode + accel_data] = 99;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::Malformed {
-                what: "an accel payload",
-                ..
-            })
-        ));
-
-        // A walker positive tag past the positive table.
-        let mut words = image.clone();
-        let walker_tag = image[mode + 7] as usize / 4;
-        let walker_positive_len = image[mode + 10] as usize;
-        assert!(walker_positive_len > 0, "CSV has walker positives");
-        words[mode + walker_tag] =
-            u32::from(WALKER_TERMINAL_POS_BIT) | (walker_positive_len as u32 + 1);
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a walker positive tag",
-                ..
-            })
-        ));
-
-        // A walker positive record whose target is not a state.
-        let mut words = image.clone();
-        let walker_positive = image[mode + 9] as usize / 4;
-        words[mode + walker_positive + 4] = num_states as u32;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a walker positive target state",
-                ..
-            })
-        ));
-    }
-
-    /// Every `accel_data` descriptor is validated, not only its tag.
-    #[test]
-    fn invalid_accel_payloads_are_load_errors() {
-        let counted = |opener: [u32; 3], closer: [u32; 3], n: u32| Accel::CountedExclusion {
-            opener,
-            closer,
-            n,
-        };
-        let cases = [
-            Accel::Exclude(0x80),
-            Accel::Exclude2(u32::from(b'"'), 0x80),
-            Accel::Exclude3(u32::from(b'"'), u32::from(b'\r'), 0x80),
-            counted([u32::from(b'{'), 0, 0], [u32::from(b'{'), 0, 0], 1),
-            counted([0x80, 0, 0], [u32::from(b'}'), 0, 0], 1),
-            counted([u32::from(b'{'), 0, 0], [0x80, 0, 0], 1),
-            counted([u32::from(b'{'), 0, 0], [u32::from(b'}'), 0, 0], 0),
-            counted([u32::from(b'{'), 0, 0], [u32::from(b'}'), 0, 0], 4),
-        ];
-        for accel in cases {
-            let description = format!("{accel:?}");
-            let image = wrap_mode_image(&accel_mode(accel));
-            assert!(
-                matches!(
-                    load(image),
-                    Err(StaticLexerError::Malformed {
-                        what: "an accel payload",
-                        ..
-                    })
-                ),
-                "{description} is rejected"
-            );
-        }
-
-        // A `Positive` payload has zero-filled reserved words.
-        let mut mode = accel_mode(Accel::positive(1));
-        let accel_data = mode[18] as usize / 4;
-        mode[accel_data + 5] = 1;
-        assert!(matches!(
-            load(wrap_mode_image(&mode)),
-            Err(StaticLexerError::Malformed {
-                what: "an accel payload",
-                ..
-            })
-        ));
-    }
-
-    /// The continuation pool validates kinds, spans, parents, and config
-    /// contexts.
-    #[test]
-    fn invalid_continuations_are_load_errors() {
-        let image = image_for("lexer/RecursiveRule.g4");
-        let mode = 6 + image[4] as usize;
-        let continuations = image[mode + 24] as usize / 4;
-        let continuations_len = image[mode + 25] as usize;
-        let continuation_ctxs = image[mode + 26] as usize / 4;
-        let continuation_configs = image[mode + 28] as usize / 4;
-        assert!(continuations_len > 0, "RecursiveRule has continuations");
-
-        // An unknown continuation kind.
-        let mut words = image.clone();
-        words[mode + continuations] = 99;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::Malformed {
-                what: "a continuation kind",
-                ..
-            })
-        ));
-
-        // A context span past the context table.
-        let mut words = image.clone();
-        words[mode + continuations + 1] = u32::MAX;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a continuation context span",
-                ..
-            })
-        ));
-
-        // A config span past the config table.
-        let mut words = image.clone();
-        words[mode + continuations + 3] = u32::MAX;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a continuation config span",
-                ..
-            })
-        ));
-
-        // A context whose parent is not a smaller local id.
-        let ctx_cont = (0..continuations_len)
-            .find(|&index| image[mode + continuations + index * 5 + 2] > 0)
-            .expect("RecursiveRule has a continuation with contexts");
-        let ctxs_off = image[mode + continuations + ctx_cont * 5 + 1] as usize;
-        let mut words = image.clone();
-        words[mode + continuation_ctxs + ctxs_off] = 1;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a continuation context parent",
-                ..
-            })
-        ));
-
-        // A config whose context is not a local id of its continuation.
-        let config_cont = (0..continuations_len)
-            .find(|&index| image[mode + continuations + index * 5 + 4] > 0)
-            .expect("RecursiveRule has a continuation with configs");
-        let configs_off = image[mode + continuations + config_cont * 5 + 3] as usize;
-        let ctxs_len = image[mode + continuations + config_cont * 5 + 2] as usize;
-        let mut words = image.clone();
-        words[mode + continuation_configs + configs_off * 6 + 2] = (ctxs_len + 1) as u32;
-        assert!(matches!(
-            load(words),
-            Err(StaticLexerError::InvalidReference {
-                what: "a continuation config context",
-                ..
-            })
-        ));
     }
 }

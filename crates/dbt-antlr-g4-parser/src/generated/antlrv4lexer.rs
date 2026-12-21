@@ -370,10 +370,13 @@ const _serializedATN: &[u8] = b"\
     \x16\x0e\x04\x20\x1e\"\xc0\x02\x0cD\x04\"\x12\x04\x04\x04\n\x04\x16\
     \x04\x14\x04\x0e\0\x01\x02\0\x04\x01\x07\x01\0\x03\x078\x05\x02\x017\
     \x02\x04\x03";
-static _STATIC_LEXER_TABLES: LazyLock<StaticLexerTables> =
-    LazyLock::new(|| StaticLexerTables::from_image(&_STATIC_LEXER_TABLE_WORDS).expect("invalid static lexer DFA table image; regenerate the lexer"));
+static _STATIC_LEXER_TABLES: LazyLock<StaticLexerTables> = LazyLock::new(|| {
+    // SAFETY: dbt-antlr-codegen generated `_STATIC_LEXER_TABLE_WORDS`.
+    unsafe { StaticLexerTables::from_image(&_STATIC_LEXER_TABLE_WORDS) }
+        .expect("invalid static lexer DFA table image; regenerate the lexer")
+});
 static _STATIC_LEXER_TABLE_WORDS: [u32; 14183] = [
-    1396983361, 2, 14183, 3, 0, 12030, 12030, 1728, 13758, 415, 12030, 157, 
+    1396983361, 3, 14183, 3, 0, 12030, 12030, 1728, 13758, 415, 12030, 157, 
     27, 8, 0, 128, 444, 40636, 40952, 42208, 6, 42328, 42436, 42868, 43496, 
     44752, 2, 44784, 45100, 14, 45548, 46176, 46808, 2, 46832, 2, 46872, 
     3, 46896, 51, 48120, 0, 4294967295, 4294967295, 4294967295, 4294967295, 

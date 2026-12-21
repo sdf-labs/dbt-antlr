@@ -101,7 +101,7 @@ struct ImageHeader {
     num_states: usize,
     num_classes: usize,
     num_hi_rows: usize,
-    start_state: u32,
+    start_entry: u32,
     eof: usize,
     low: usize,
     walker_tag: usize,
@@ -140,7 +140,7 @@ impl ImageHeader {
             num_states: word(1),
             num_classes: word(2),
             num_hi_rows: word(3),
-            start_state: image[4],
+            start_entry: image[4],
             eof: word(5),
             low: word(6),
             walker_tag: word(7),
@@ -321,6 +321,12 @@ fn decode_mode(image: &[u32], header: &ImageHeader) -> DecodedMode {
             record[0] as i32
         })
         .collect();
+    let start_state = header.start_entry & u32::from(STATE_MASK);
+    assert_eq!(
+        header.start_entry & u32::from(ACCEPT_BIT) != 0,
+        accept_type[start_state as usize] >= 0,
+        "the start entry carries the accept bit of the start state"
+    );
     let spans = section(image, header.accept_actions, n * 2, "accept_actions");
     for record in section(image, header.actions, header.actions_len * 4, "actions").chunks(4) {
         let ty = record[0] as i32;
@@ -535,7 +541,7 @@ fn decode_mode(image: &[u32], header: &ImageHeader) -> DecodedMode {
     DecodedMode {
         present: true,
         num_states: n,
-        start_state: header.start_state,
+        start_state,
         accept_type,
         eof,
         low: low_rows,
@@ -617,7 +623,8 @@ impl DecodedMode {
 /// table.
 fn check_invariants(build: &StaticLexerDfaBuildOutput, atn: &ATN) {
     let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
-    let loaded = StaticLexerTables::from_image(image).expect("builder image loads");
+    // SAFETY: the builder produced the image.
+    let loaded = unsafe { StaticLexerTables::from_image(image) }.expect("builder image loads");
     let modes = decode(image);
     assert_eq!(modes.len(), build.modes.len());
     for (index, (mode, info)) in modes.iter().zip(&build.modes).enumerate() {

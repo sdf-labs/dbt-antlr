@@ -165,8 +165,9 @@ fn compile_fixture(grammar: &Path) -> (StaticLexerDfaBuildOutput, Fixture) {
         .into_static();
     let build = StaticLexerDfaBuilder::new().build(atn);
     let image: &'static [u32] = Box::leak(build.words.clone().into_boxed_slice());
+    // SAFETY: the builder produced the image.
     let tables: &'static StaticLexerTables = Box::leak(Box::new(
-        StaticLexerTables::from_image(image).expect("tables load"),
+        unsafe { StaticLexerTables::from_image(image) }.expect("tables load"),
     ));
     let fixture = Fixture {
         atn_manager_truth: Box::leak(Box::new(LexerATNSimulatorManager::new(atn))),

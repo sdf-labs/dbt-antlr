@@ -1020,7 +1020,7 @@ where
         let token = self.input.la(1);
         let entry = table.start_entry(token);
         if entry >= TERMINAL_BIT && entry != NO_EDGE {
-            // SAFETY: the loader checked that edge targets are states.
+            // SAFETY: every edge target of the image is a state.
             let outcome = unsafe { table.outcome_unchecked(usize::from(entry & STATE_MASK)) };
             if outcome > 0 {
                 return Ok(outcome);
@@ -1076,7 +1076,7 @@ where
             }
             let target = usize::from(entry & STATE_MASK);
             if entry & TERMINAL_BIT != 0 {
-                // SAFETY: the loader checked that edge targets are states.
+                // SAFETY: every edge target of the image is a state.
                 let outcome = unsafe { table.outcome_unchecked(target) };
                 if outcome > 0 {
                     break Ok(outcome);

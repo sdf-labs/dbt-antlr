@@ -5768,7 +5768,8 @@ const _serializedATN: &[u8] = b"\
     \x06\n\x06\x08\x08\x08\x04\x18\x12\x08\x08\x0e\x08\n\x06\n\n\n\x06\
     \x04\x10\x16\x04\x0c\x08\x0c\x08\x08\x04\x0e\x0c\x08\x0c\x10\x0e\x08\
     \x08\x08\n\x08\x0e\x06\x10\x08\x04\x10\x16\x04\x12";static _STATIC_PARSER_TABLES: LazyLock<StaticParserTables> = LazyLock::new(|| {
-    StaticParserTables::from_image(&_STATIC_PARSER_TABLE_WORDS)
+    // SAFETY: dbt-antlr-codegen generated `_STATIC_PARSER_TABLE_WORDS`.
+    unsafe { StaticParserTables::from_image(&_STATIC_PARSER_TABLE_WORDS) }
         .expect("invalid static parser DFA table image; regenerate the parser")
 });
 static _STATIC_PARSER_TABLE_WORDS: [u32; 1211] = [

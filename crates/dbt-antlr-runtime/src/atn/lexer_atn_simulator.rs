@@ -120,7 +120,6 @@ impl<'sim> LexerATNSimulator<'sim> {
     /// Creates `LexerATNSimulator` instance which creates DFA over `atn`
     pub fn new(base: BaseATNSimulator<'sim, LexerATNConfigSet<'sim>>) -> LexerATNSimulator<'sim> {
         LexerATNSimulator {
-            // Note: already validated by the manager at construction:
             static_modes: base
                 .static_lexer_tables
                 .map_or(&[], StaticLexerTables::mode_slice),
@@ -136,14 +135,8 @@ impl<'sim> LexerATNSimulator<'sim> {
     /// through the table walker; modes without one (and every escape edge)
     /// keep using the lazy path.
     ///
-    /// Panics when the tables reference ATN states or lexer actions the ATN
-    /// of this simulator does not have: the tables and the ATN come from
-    /// the same generated lexer, so a mismatch is a build inconsistency.
-    /// Regenerate the lexer.
-    ///
     /// This is mostly for use by tests.
     pub fn set_static_tables(&mut self, tables: &'static StaticLexerTables) {
-        tables.validate_for_atn(self.atn());
         self.static_modes = tables.mode_slice();
     }
 
@@ -270,7 +263,7 @@ impl<'sim> LexerATNSimulator<'sim> {
             let mut pending_wtag: u16 = 0;
 
             // SAFETY (applies to every `unsafe` table access below): `s` is
-            // the mode's start state followed by validated edge targets, so it
+            // the mode's start state followed by edge targets of the image, so it
             // is always a valid state number; `wtag` is read from that state's
             // `walker_tag` entry, so it is a valid walker tag; `accept_state` is
             // a state reached the same way.
@@ -405,7 +398,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         let mut cursor = start_index as usize;
         let mut pending_wtag: u16 = 0;
         // SAFETY (applies to every `unsafe` table access below): `s` is the
-        // mode's start state followed by validated edge targets, so it is always
+        // mode's start state followed by edge targets of the image, so it is always
         // a valid state number; `wtag` is read from that state's `walker_tag`
         // entry, so it is a valid walker tag; `accept_state` is a state reached
         // the same way.
@@ -539,9 +532,9 @@ impl<'sim> LexerATNSimulator<'sim> {
         let mut symbol: i32;
         let mut entry: u16;
         // SAFETY (applies to every `unsafe` table access below): `s` and
-        // `accept_state` are the caller's valid states or validated edge
-        // targets, so they are always valid state numbers; `wtag` is read from
-        // such a state's `walker_tag` entry, so it is a valid walker tag.
+        // `accept_state` are the caller's valid states or the edge targets of
+        // the image, so they are always valid state numbers; `wtag` is read
+        // from such a state's `walker_tag` entry, so it is a valid walker tag.
         'accept: {
             loop {
                 let target: u16;
@@ -682,7 +675,7 @@ impl<'sim> LexerATNSimulator<'sim> {
         TF: TokenFactory<'input, 'arena> + 'arena,
     {
         // SAFETY (applies to every `unsafe` table access below): `s` is the
-        // mode's start state followed by validated edge targets, so it is always
+        // mode's start state followed by edge targets of the image, so it is always
         // a valid state number, and every tag read from such a state is a valid
         // accel tag.
         let mut s = table.start_state();
@@ -951,7 +944,7 @@ impl<'sim> LexerATNSimulator<'sim> {
                     bump,
                 );
             }
-            _ => unreachable!("continuation kinds are validated at load"),
+            _ => unreachable!("the image holds known continuation kinds"),
         }
 
         if reach.is_empty() {

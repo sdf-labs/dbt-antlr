@@ -230,9 +230,12 @@ impl<'c> ExplainSession<'c> {
             Box::leak(Box::default())
         } else {
             let words: &'static [u32] = Box::leak(words.into_boxed_slice());
-            Box::leak(Box::new(RuntimeTables::from_image(words).map_err(
-                |error| EmitError::Config(format!("invalid static parser DFA tables: {error}")),
-            )?))
+            // SAFETY: the static parser DFA pass of this compilation built the
+            // words.
+            let runtime = unsafe { RuntimeTables::from_image(words) }.map_err(|error| {
+                EmitError::Config(format!("invalid static parser DFA tables: {error}"))
+            })?;
+            Box::leak(Box::new(runtime))
         };
         let results = report
             .decisions
