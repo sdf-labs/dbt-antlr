@@ -197,11 +197,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "dbt-antlr-ffi-host"
+version = "0.20.0"
+dependencies = [
+ "dbt-antlr-codegen",
+ "dbt-antlr-runtime",
+]
+
+[[package]]
 name = "dbt-antlr-ffi-test-bundle"
 version = "0.20.0"
 dependencies = [
  "dbt-antlr-runtime",
  "insta",
+]
+
+[[package]]
+name = "dbt-antlr-ffi-test-bundle-v2"
+version = "0.20.0"
+dependencies = [
+ "dbt-antlr-codegen",
+ "dbt-antlr-runtime",
 ]
 
 [[package]]

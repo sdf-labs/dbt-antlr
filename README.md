@@ -9,18 +9,27 @@ for SQL-like languages.
   construction, and code generation. The emission layer (`src/emission/`) renders
   recognizers for the `dbt-antlr-runtime` runtime from minijinja templates
   (`templates/`); the `dbt-antlr-codegen` binary is the command line
-  (`-o`, `-lib`, `-visitor`, `-no-listener`, `--ffi`, ...).
+  (`-o`, `-lib`, `-visitor`, `-no-listener`, `--ffi`, `--ffi-client`,
+  `--ffi-client-only`, `--python`, ...).
 - `crates/dbt-antlr-g4-parser` — the `.g4` grammar front-end.
 - `crates/dbt-antlr-runtime` — our ANTLR4 runtime for Rust, plus the optional
   C ABI (`src/ffi/`, `include/antlr.h`, behind `features = ["ffi"]`) over
   parse trees and token lists for shared libraries and foreign-language
-  bindings.
+  bindings. The `ffi::client` module provides a safe zero-copy Rust client API,
+  and `features = ["ffi-dlopen"]` loads grammar bundle `cdylib`s at runtime
+  via `GrammarBundle::open` for dynamic or `--ffi-client` typed hosts.
 - `python/` — the `dbt_antlr` Python package: zero-copy CFFI bindings and typed
   parse trees over `dbt_antlr_runtime::ffi`.
 - `tests/runtime-testsuite` — harness and vendored post-rendered corpus of the
   ANTLR runtime conformance suite.
-- `tests/ffi-bundle` — a multi-grammar FFI bundle of test grammars, for the
-  Rust/C ABI tests and the Python tests.
+- `tests/ffi-bundle` — a multi-grammar FFI bundle (`rlib`, `staticlib`, and
+  `cdylib`) of test grammars for the Rust/C ABI tests, typed Rust client tests,
+  and Python tests.
+- `tests/ffi-bundle-v2` — a second `cdylib` bundle with evolved `Labels`
+  grammars for simultaneous `dlopen` isolation and schema-drift tests.
+- `tests/ffi-host` — a host-only test crate (`features = ["ffi-dlopen"]` and
+  `--ffi-client-only`, with no Cargo dependency on any bundle) that loads both
+  `cdylib` bundles at runtime.
 
 ## History and credits
 

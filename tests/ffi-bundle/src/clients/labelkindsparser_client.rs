@@ -1,6 +1,5 @@
 // Generated from LabelKinds.g4 by dbt-antlr 0.20
-//! Typed zero-copy FFI client views for the `LabelKinds` grammar.
-#![allow(clippy::all, dead_code, non_snake_case, non_upper_case_globals)]
+// Typed zero-copy FFI client views for the `LabelKinds` grammar.
 
 use std::ops::Deref;
 
@@ -23,37 +22,66 @@ use dbt_antlr_runtime::ffi::client::{
 };
 
 /// Default export name of this grammar in `export_grammars!`.
+#[allow(dead_code)]
 pub const BUNDLE_NAME: &str = "labelkinds";
 
+#[allow(dead_code)]
 pub const EOF: i32 = -1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__0: i32 = 1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__1: i32 = 2;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__2: i32 = 3;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__3: i32 = 4;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__4: i32 = 5;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__5: i32 = 6;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__6: i32 = 7;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__7: i32 = 8;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__8: i32 = 9;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__9: i32 = 10;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__10: i32 = 11;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__11: i32 = 12;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__12: i32 = 13;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__13: i32 = 14;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__14: i32 = 15;
+#[allow(dead_code, non_upper_case_globals)]
 pub const ID: i32 = 16;
+#[allow(dead_code, non_upper_case_globals)]
 pub const INT: i32 = 17;
+#[allow(dead_code, non_upper_case_globals)]
 pub const WS: i32 = 18;
 
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_file: u32 = 0;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_item: u32 = 1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_expr: u32 = 2;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_atom: u32 = 3;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_typeRef: u32 = 4;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_call: u32 = 5;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_property: u32 = 6;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_wildcards: u32 = 7;
 
+#[allow(dead_code)]
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
         __ExpectedRule {
@@ -295,11 +323,13 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
 };
 
 /// Typed FFI client for the `LabelKindsParser` parser.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LabelKindsParserClient {
     grammar: Grammar,
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl LabelKindsParserClient {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the grammar schema.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
@@ -769,6 +799,7 @@ impl LabelKindsParserClient {
 }
 
 /// Entry rule marker for `file`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileRule {}
 
@@ -778,6 +809,7 @@ impl __TypedRule for FileRule {
 }
 
 /// Entry rule marker for `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemRule {}
 
@@ -787,6 +819,7 @@ impl __TypedRule for ItemRule {
 }
 
 /// Entry rule marker for `expr`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExprRule {}
 
@@ -796,6 +829,7 @@ impl __TypedRule for ExprRule {
 }
 
 /// Entry rule marker for `atom`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AtomRule {}
 
@@ -805,6 +839,7 @@ impl __TypedRule for AtomRule {
 }
 
 /// Entry rule marker for `typeRef`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TypeRefRule {}
 
@@ -814,6 +849,7 @@ impl __TypedRule for TypeRefRule {
 }
 
 /// Entry rule marker for `property`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertyRule {}
 
@@ -823,6 +859,7 @@ impl __TypedRule for PropertyRule {
 }
 
 /// Entry rule marker for `wildcards`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WildcardsRule {}
 
@@ -832,6 +869,7 @@ impl __TypedRule for WildcardsRule {
 }
 
 /// Typed rule context for `file`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FileContext<'s>(Tree<'s>);
@@ -869,6 +907,7 @@ impl<'s> TryFrom<Tree<'s>> for FileContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> FileContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -910,6 +949,7 @@ impl<'s> FileContext<'s> {
 }
 
 /// Typed rule context for `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ItemContext<'s> {
     /// Alternative `# assign`.
@@ -987,6 +1027,7 @@ impl<'s> TryFrom<Tree<'s>> for ItemContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> ItemContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -996,6 +1037,7 @@ impl<'s> ItemContext<'s> {
 }
 
 /// Typed alternative context `# assign` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AssignContext<'s>(Tree<'s>);
@@ -1024,6 +1066,7 @@ impl<'s> TryFrom<Tree<'s>> for AssignContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> AssignContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1061,6 +1104,7 @@ impl<'s> AssignContext<'s> {
 }
 
 /// Typed alternative context `# declare` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeclareContext<'s>(Tree<'s>);
@@ -1089,6 +1133,7 @@ impl<'s> TryFrom<Tree<'s>> for DeclareContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> DeclareContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1135,6 +1180,7 @@ impl<'s> DeclareContext<'s> {
 }
 
 /// Typed alternative context `# signed` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct SignedContext<'s>(Tree<'s>);
@@ -1163,6 +1209,7 @@ impl<'s> TryFrom<Tree<'s>> for SignedContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> SignedContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1201,6 +1248,7 @@ impl<'s> SignedContext<'s> {
 }
 
 /// Typed alternative context `# negated` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NegatedContext<'s>(Tree<'s>);
@@ -1229,6 +1277,7 @@ impl<'s> TryFrom<Tree<'s>> for NegatedContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> NegatedContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1255,6 +1304,7 @@ impl<'s> NegatedContext<'s> {
 }
 
 /// Typed alternative context `# invoke` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct InvokeContext<'s>(Tree<'s>);
@@ -1283,6 +1333,7 @@ impl<'s> TryFrom<Tree<'s>> for InvokeContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> InvokeContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1311,6 +1362,7 @@ impl<'s> InvokeContext<'s> {
 }
 
 /// Typed alternative context `# optional` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct OptionalContext<'s>(Tree<'s>);
@@ -1339,6 +1391,7 @@ impl<'s> TryFrom<Tree<'s>> for OptionalContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> OptionalContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1374,6 +1427,7 @@ impl<'s> OptionalContext<'s> {
 }
 
 /// Typed alternative context `# marked` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct MarkedContext<'s>(Tree<'s>);
@@ -1402,6 +1456,7 @@ impl<'s> TryFrom<Tree<'s>> for MarkedContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> MarkedContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1423,6 +1478,7 @@ impl<'s> MarkedContext<'s> {
 }
 
 /// Typed alternative context `# wildcard` of rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WildcardContext<'s>(Tree<'s>);
@@ -1451,6 +1507,7 @@ impl<'s> TryFrom<Tree<'s>> for WildcardContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> WildcardContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1479,6 +1536,7 @@ impl<'s> WildcardContext<'s> {
 }
 
 /// Fallback error-recovered context for rule `item`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ItemErrorContext<'s>(Tree<'s>);
@@ -1507,6 +1565,7 @@ impl<'s> TryFrom<Tree<'s>> for ItemErrorContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> ItemErrorContext<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = RULE_item;
@@ -1519,6 +1578,7 @@ impl<'s> ItemErrorContext<'s> {
 }
 
 /// Typed rule context for `expr`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ExprContext<'s>(Tree<'s>);
@@ -1556,6 +1616,7 @@ impl<'s> TryFrom<Tree<'s>> for ExprContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> ExprContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -1616,6 +1677,7 @@ impl<'s> ExprContext<'s> {
 }
 
 /// Typed rule context for `atom`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AtomContext<'s>(Tree<'s>);
@@ -1653,6 +1715,7 @@ impl<'s> TryFrom<Tree<'s>> for AtomContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> AtomContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -1683,6 +1746,7 @@ impl<'s> AtomContext<'s> {
 }
 
 /// Typed rule context for `typeRef`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TypeRefContext<'s>(Tree<'s>);
@@ -1720,6 +1784,7 @@ impl<'s> TryFrom<Tree<'s>> for TypeRefContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> TypeRefContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -1734,6 +1799,7 @@ impl<'s> TypeRefContext<'s> {
 }
 
 /// Typed rule context for `call`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CallContext<'s>(Tree<'s>);
@@ -1771,6 +1837,7 @@ impl<'s> TryFrom<Tree<'s>> for CallContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> CallContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -1796,6 +1863,7 @@ impl<'s> CallContext<'s> {
 }
 
 /// Typed rule context for `property`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PropertyContext<'s>(Tree<'s>);
@@ -1833,6 +1901,7 @@ impl<'s> TryFrom<Tree<'s>> for PropertyContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> PropertyContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -1842,6 +1911,7 @@ impl<'s> PropertyContext<'s> {
 }
 
 /// Typed rule context for `wildcards`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct WildcardsContext<'s>(Tree<'s>);
@@ -1879,6 +1949,7 @@ impl<'s> TryFrom<Tree<'s>> for WildcardsContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> WildcardsContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]

@@ -1,0 +1,20 @@
+[package]
+name = "dbt-antlr-ffi-test-bundle-v2"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+description = "Second cdylib FFI test bundle with evolved Labels grammars for dlopen isolation tests"
+license = { workspace = true }
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dbt-antlr-runtime = { workspace = true, features = ["ffi"] }
+
+[build-dependencies]
+dbt-antlr-codegen = { path = "../../crates/dbt-antlr-codegen", default-features = false, features = ["generator"] }
+
+[lints]
+workspace = true

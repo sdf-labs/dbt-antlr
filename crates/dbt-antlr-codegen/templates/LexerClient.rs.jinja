@@ -9,29 +9,34 @@ name via `bind_as`).
 ======================================================================
 -#}
 // Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
-//! Typed FFI lexer constants and client for `{{ lexerName }}`.
-#![allow(clippy::all, dead_code, non_snake_case, non_upper_case_globals)]
+// Typed FFI lexer constants and client for `{{ lexerName }}`.
 
 use dbt_antlr_runtime::ffi::client::{
     BindError, ExpectedLexer, Grammar, GrammarBundle, LexSession, ParseError,
 };
 
 /// Default export name of this grammar in `export_grammars!`.
+#[allow(dead_code)]
 pub const BUNDLE_NAME: &str = {{ bundleName | rust_str }};
 
+#[allow(dead_code)]
 pub const EOF: i32 = -1;
 {% for token in tokens %}
+#[allow(dead_code, non_upper_case_globals)]
 pub const {{ token.rustName }}: i32 = {{ token.value }};
 {% endfor %}
 
 {% for channel in channels %}
+#[allow(dead_code, non_upper_case_globals)]
 pub const {{ channel.rustName }}: i32 = {{ channel.value }};
 {% endfor %}
 
 {% for mode in modes %}
+#[allow(dead_code, non_upper_case_globals)]
 pub const {{ mode.rustName }}: u32 = {{ mode.value }};
 {% endfor %}
 
+#[allow(dead_code)]
 const EXPECTED: ExpectedLexer<'static> = ExpectedLexer {
     symbolic_names: &[
 {% for name in symbolicNames %}
@@ -46,11 +51,13 @@ const EXPECTED: ExpectedLexer<'static> = ExpectedLexer {
 };
 
 /// Typed FFI client for the `{{ lexerName }}` lexer.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct {{ clientName }} {
     grammar: Grammar,
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl {{ clientName }} {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the lexer token tables.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {

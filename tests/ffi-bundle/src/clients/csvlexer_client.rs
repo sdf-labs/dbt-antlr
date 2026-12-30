@@ -1,27 +1,38 @@
 // Generated from CSV.g4 by dbt-antlr 0.20
-//! Typed FFI lexer constants and client for `CSVLexer`.
-#![allow(clippy::all, dead_code, non_snake_case, non_upper_case_globals)]
+// Typed FFI lexer constants and client for `CSVLexer`.
 
 use dbt_antlr_runtime::ffi::client::{
     BindError, ExpectedLexer, Grammar, GrammarBundle, LexSession, ParseError,
 };
 
 /// Default export name of this grammar in `export_grammars!`.
+#[allow(dead_code)]
 pub const BUNDLE_NAME: &str = "csv";
 
+#[allow(dead_code)]
 pub const EOF: i32 = -1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__0: i32 = 1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__1: i32 = 2;
+#[allow(dead_code, non_upper_case_globals)]
 pub const T__2: i32 = 3;
+#[allow(dead_code, non_upper_case_globals)]
 pub const WS: i32 = 4;
+#[allow(dead_code, non_upper_case_globals)]
 pub const TEXT: i32 = 5;
+#[allow(dead_code, non_upper_case_globals)]
 pub const STRING: i32 = 6;
 
+#[allow(dead_code, non_upper_case_globals)]
 pub const DEFAULT_TOKEN_CHANNEL: i32 = 0;
+#[allow(dead_code, non_upper_case_globals)]
 pub const HIDDEN: i32 = 1;
 
+#[allow(dead_code, non_upper_case_globals)]
 pub const DEFAULT_MODE: u32 = 0;
 
+#[allow(dead_code)]
 const EXPECTED: ExpectedLexer<'static> = ExpectedLexer {
     symbolic_names: &[
         None,
@@ -41,11 +52,13 @@ const EXPECTED: ExpectedLexer<'static> = ExpectedLexer {
 };
 
 /// Typed FFI client for the `CSVLexer` lexer.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CSVLexerClient {
     grammar: Grammar,
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl CSVLexerClient {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the lexer token tables.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {

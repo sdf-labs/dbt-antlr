@@ -1,6 +1,5 @@
 // Generated from KeywordsParser.g4 by dbt-antlr 0.20
-//! Typed zero-copy FFI client views for the `KeywordsParser` grammar.
-#![allow(clippy::all, dead_code, non_snake_case, non_upper_case_globals)]
+// Typed zero-copy FFI client views for the `KeywordsParser` grammar.
 
 use std::ops::Deref;
 
@@ -18,30 +17,52 @@ use dbt_antlr_runtime::ffi::client::{
 };
 
 /// Default export name of this grammar in `export_grammars!`.
+#[allow(dead_code)]
 pub const BUNDLE_NAME: &str = "keywords";
 
+#[allow(dead_code)]
 pub const EOF: i32 = -1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const CLASS: i32 = 1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const LAMBDA: i32 = 2;
+#[allow(dead_code, non_upper_case_globals)]
 pub const BOOM: i32 = 3;
+#[allow(dead_code, non_upper_case_globals)]
 pub const ID: i32 = 4;
+#[allow(dead_code, non_upper_case_globals)]
 pub const WS: i32 = 5;
+#[allow(dead_code, non_upper_case_globals)]
 pub const COMMENT: i32 = 6;
+#[allow(dead_code, non_upper_case_globals)]
 pub const DIRECTIVE: i32 = 7;
+#[allow(dead_code, non_upper_case_globals)]
 pub const CRASH: i32 = 8;
+#[allow(dead_code, non_upper_case_globals)]
 pub const OPEN: i32 = 9;
+#[allow(dead_code, non_upper_case_globals)]
 pub const CLOSE: i32 = 10;
+#[allow(dead_code, non_upper_case_globals)]
 pub const ESCAPE: i32 = 11;
+#[allow(dead_code, non_upper_case_globals)]
 pub const TEXT: i32 = 12;
+#[allow(dead_code, non_upper_case_globals)]
 pub const END: i32 = 13;
 
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_from: u32 = 0;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_statement: u32 = 1;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_class: u32 = 2;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_lambda: u32 = 3;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_nested: u32 = 4;
+#[allow(dead_code, non_upper_case_globals)]
 pub const RULE_boom: u32 = 5;
 
+#[allow(dead_code)]
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
         __ExpectedRule {
@@ -116,11 +137,13 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
 };
 
 /// Typed FFI client for the `KeywordsParser` parser.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct KeywordsParserClient {
     grammar: Grammar,
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl KeywordsParserClient {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the grammar schema.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
@@ -462,6 +485,7 @@ impl KeywordsParserClient {
 }
 
 /// Entry rule marker for `from`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FromRule {}
 
@@ -471,6 +495,7 @@ impl __TypedRule for FromRule {
 }
 
 /// Entry rule marker for `statement`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatementRule {}
 
@@ -480,6 +505,7 @@ impl __TypedRule for StatementRule {
 }
 
 /// Entry rule marker for `class`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClassRule {}
 
@@ -489,6 +515,7 @@ impl __TypedRule for ClassRule {
 }
 
 /// Entry rule marker for `lambda`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LambdaRule {}
 
@@ -498,6 +525,7 @@ impl __TypedRule for LambdaRule {
 }
 
 /// Entry rule marker for `boom`.
+#[allow(dead_code, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoomRule {}
 
@@ -507,6 +535,7 @@ impl __TypedRule for BoomRule {
 }
 
 /// Typed rule context for `from`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FromContext<'s>(Tree<'s>);
@@ -544,6 +573,7 @@ impl<'s> TryFrom<Tree<'s>> for FromContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> FromContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -573,6 +603,7 @@ impl<'s> FromContext<'s> {
 }
 
 /// Typed rule context for `statement`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct StatementContext<'s>(Tree<'s>);
@@ -610,6 +641,7 @@ impl<'s> TryFrom<Tree<'s>> for StatementContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> StatementContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -635,6 +667,7 @@ impl<'s> StatementContext<'s> {
 }
 
 /// Typed rule context for `class`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ClassContext<'s>(Tree<'s>);
@@ -672,6 +705,7 @@ impl<'s> TryFrom<Tree<'s>> for ClassContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> ClassContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -699,6 +733,7 @@ impl<'s> ClassContext<'s> {
 }
 
 /// Typed rule context for `lambda`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LambdaContext<'s>(Tree<'s>);
@@ -736,6 +771,7 @@ impl<'s> TryFrom<Tree<'s>> for LambdaContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> LambdaContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -755,6 +791,7 @@ impl<'s> LambdaContext<'s> {
 }
 
 /// Typed rule context for `nested`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct NestedContext<'s>(Tree<'s>);
@@ -792,6 +829,7 @@ impl<'s> TryFrom<Tree<'s>> for NestedContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> NestedContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -806,6 +844,7 @@ impl<'s> NestedContext<'s> {
 }
 
 /// Typed rule context for `boom`.
+#[allow(dead_code, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BoomContext<'s>(Tree<'s>);
@@ -843,6 +882,7 @@ impl<'s> TryFrom<Tree<'s>> for BoomContext<'s> {
     }
 }
 
+#[allow(clippy::all, dead_code, non_snake_case)]
 impl<'s> BoomContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]

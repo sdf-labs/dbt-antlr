@@ -9,8 +9,9 @@ publish = false
 
 [lib]
 # The C smoke test and the Python tests (python/tests) link the static library,
-# and the Rust integration tests (tests/) use the rlib.
-crate-type = ["rlib", "staticlib"]
+# the Rust integration tests (tests/) use the rlib, and tests/ffi-host opens
+# the cdylib via dlopen.
+crate-type = ["rlib", "staticlib", "cdylib"]
 
 [features]
 arena-allocation-limit = ["dbt-antlr-runtime/arena-allocation-limit"]
