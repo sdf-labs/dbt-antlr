@@ -11,17 +11,20 @@
 
 mod bundle;
 mod error;
+mod expected;
 mod grammar;
 mod labels;
 mod session;
 mod token;
 mod tree;
+mod typed;
 
 pub use bundle::GrammarBundle;
 pub use error::{
     BoxedLoaderError, ErrorOrigin, GrammarError, GrammarInfoError, LoadError, ParseError,
     SyntaxDiagnostic,
 };
+pub use expected::{BindError, ExpectedGrammar, ExpectedLabel, ExpectedLexer, ExpectedRule};
 pub use grammar::{Grammar, LabelInfo, LabelKind, LabelTableInfo, RuleInfo};
 pub use labels::{LabelRules, LabelRulesIter, LabelTokens, LabelTokensIter, LabelValue};
 pub use session::{LexSession, ParseSession};
@@ -29,6 +32,9 @@ pub use token::{Token, TokenList, TokenListIter};
 pub use tree::{
     Children, ErrorNode, FromRuleTree, LabelsIter, NodeKind, NodeView, RuleChildrenIter, RuleNode,
     TerminalNode, TokensByTypeIter, Tree,
+};
+pub use typed::{
+    check_alt_tree, check_rule_tree, NodeConversionError, TypedNode, TypedParseSession, TypedRule,
 };
 
 #[cfg(test)]

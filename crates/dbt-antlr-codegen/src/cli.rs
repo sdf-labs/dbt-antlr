@@ -10,6 +10,12 @@
 //!   -no-listener      do not generate listener (+base listener)
 //!   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
 //!                     grammar bundle
+//!   --ffi-client      also generate typed Rust FFI client modules
+//!                     (<parser>_client.rs and <lexer>_client.rs; implies --ffi)
+//!   --ffi-client-out <dir>  output directory of the Rust FFI client modules
+//!                     (implies --ffi-client; default: the -o directory)
+//!   --ffi-client-only generate only <parser>_client.rs and <lexer>_client.rs
+//!                     (skips recognizers, listeners, visitors, and _ffi.rs)
 //!   --python          also generate Python bindings: <parser>_ffi.rs for a
 //!                     grammar bundle, and typed <name>_parser.py and
 //!                     <name>_lexer.py for dbt_antlr
@@ -67,6 +73,12 @@ usage: dbt-antlr-codegen [OPTIONS] <grammar.g4>
   -no-listener      do not generate listener (+base listener)
   --ffi             also generate <parser>_ffi.rs for a dbt_antlr_runtime::ffi
                     grammar bundle
+  --ffi-client      also generate typed Rust FFI client modules
+                    (<parser>_client.rs and <lexer>_client.rs; implies --ffi)
+  --ffi-client-out <dir>  output directory of the Rust FFI client modules
+                    (implies --ffi-client; default: the -o directory)
+  --ffi-client-only generate only <parser>_client.rs and <lexer>_client.rs
+                    (skips recognizers, listeners, visitors, and _ffi.rs)
   --python          also generate Python bindings: <parser>_ffi.rs for a
                     grammar bundle, and typed <name>_parser.py and
                     <name>_lexer.py for dbt_antlr
@@ -123,6 +135,9 @@ struct CliArgs {
     gen_listener: bool,
     gen_visitor: bool,
     ffi: bool,
+    ffi_client: bool,
+    ffi_client_only: bool,
+    ffi_client_out: Option<PathBuf>,
     python: bool,
     python_out: Option<PathBuf>,
     static_lexer_dfa: bool,
@@ -164,6 +179,9 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
     let mut gen_listener = true;
     let mut gen_visitor = false;
     let mut ffi = false;
+    let mut ffi_client = false;
+    let mut ffi_client_only = false;
+    let mut ffi_client_out = None;
     let mut python = false;
     let mut python_out = None;
     let mut static_lexer_dfa = false;
@@ -201,6 +219,12 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
             "-listener" => gen_listener = true,
             "-no-listener" => gen_listener = false,
             "--ffi" => ffi = true,
+            "--ffi-client" => ffi_client = true,
+            "--ffi-client-only" => ffi_client_only = true,
+            "--ffi-client-out" => {
+                ffi_client = true;
+                ffi_client_out = Some(PathBuf::from(value_after(arg, args, &mut index)?));
+            }
             "--python" => python = true,
             "--python-out" => {
                 python = true;
@@ -290,6 +314,45 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
     let Some(grammar) = grammar else {
         miette::bail!("missing grammar file\n{USAGE}");
     };
+    validate_explain_args(&explain, explain_delimiter.as_deref(), &start_rule, &lexer)?;
+    Ok(Command::Run(Box::new(CliArgs {
+        grammar,
+        out_dir,
+        lib_dirs,
+        gen_listener,
+        gen_visitor,
+        ffi,
+        ffi_client,
+        ffi_client_only,
+        ffi_client_out,
+        python,
+        python_out,
+        static_lexer_dfa,
+        static_parser_dfa,
+        static_dfa_only,
+        dump_dfas,
+        profile_decisions,
+        entry_rules,
+        prune_unreachable,
+        inline_trivial,
+        optimize_ladders,
+        report_only,
+        explain,
+        explain_delimiter,
+        start_rule,
+        lexer,
+        strict,
+        quiet,
+        verbose,
+    })))
+}
+
+fn validate_explain_args(
+    explain: &[ExplainInput],
+    explain_delimiter: Option<&str>,
+    start_rule: &Option<String>,
+    lexer: &Option<PathBuf>,
+) -> miette::Result<()> {
     if explain.is_empty() && (start_rule.is_some() || lexer.is_some()) {
         miette::bail!(
             "--start-rule and --lexer need --explain, --explain-file, or --explain-batch\n{USAGE}"
@@ -298,7 +361,7 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
     let has_batch = explain
         .iter()
         .any(|input| matches!(input, ExplainInput::Batch(_)));
-    if let Some(delimiter) = &explain_delimiter {
+    if let Some(delimiter) = explain_delimiter {
         if !has_batch {
             miette::bail!("--explain-delimiter needs --explain-batch\n{USAGE}");
         }
@@ -322,33 +385,7 @@ fn parse_args(args: &[String], stderr: &mut impl Write) -> miette::Result<Comman
             "expected at most one --explain-file or --explain-batch reading from stdin (-)\n{USAGE}"
         );
     }
-    Ok(Command::Run(Box::new(CliArgs {
-        grammar,
-        out_dir,
-        lib_dirs,
-        gen_listener,
-        gen_visitor,
-        ffi,
-        python,
-        python_out,
-        static_lexer_dfa,
-        static_parser_dfa,
-        static_dfa_only,
-        dump_dfas,
-        profile_decisions,
-        entry_rules,
-        prune_unreachable,
-        inline_trivial,
-        optimize_ladders,
-        report_only,
-        explain,
-        explain_delimiter,
-        start_rule,
-        lexer,
-        strict,
-        quiet,
-        verbose,
-    })))
+    Ok(())
 }
 
 fn value_after(option: &str, args: &[String], index: &mut usize) -> miette::Result<String> {
@@ -393,6 +430,8 @@ pub fn run(
         .listener(cli.gen_listener)
         .visitor(cli.gen_visitor)
         .ffi(cli.ffi)
+        .ffi_client(cli.ffi_client)
+        .ffi_client_only(cli.ffi_client_only)
         .python(cli.python)
         .cargo_directives(false)
         .static_lexer_dfa(cli.static_lexer_dfa)
@@ -409,6 +448,9 @@ pub fn run(
     }
     if let Some(dir) = &cli.python_out {
         config.python_out_dir(dir);
+    }
+    if let Some(dir) = &cli.ffi_client_out {
+        config.ffi_client_out_dir(dir);
     }
     for dir in &cli.lib_dirs {
         config.lib_dir(dir);
@@ -814,6 +856,27 @@ mod tests {
         assert!(cli.python);
         assert_eq!(cli.python_out, Some(std::path::PathBuf::from("py")));
         assert!(parse(&["T.g4", "--python-out"]).is_err());
+    }
+
+    #[test]
+    fn ffi_client_flags_parse() {
+        let cli = parse(&["T.g4"]).expect("minimal command line parses");
+        assert!(!cli.ffi_client);
+        assert!(!cli.ffi_client_only);
+        assert_eq!(cli.ffi_client_out, None);
+        let cli = parse(&["--ffi-client", "T.g4"]).expect("flag parses");
+        assert!(cli.ffi_client);
+        assert!(!cli.ffi_client_only);
+        assert_eq!(cli.ffi_client_out, None);
+        let cli = parse(&["--ffi-client-out", "rs", "T.g4"]).expect("flag parses");
+        assert!(cli.ffi_client);
+        assert!(!cli.ffi_client_only);
+        assert_eq!(cli.ffi_client_out, Some(std::path::PathBuf::from("rs")));
+        let cli = parse(&["--ffi-client-only", "T.g4"]).expect("flag parses");
+        assert!(!cli.ffi_client);
+        assert!(cli.ffi_client_only);
+        assert_eq!(cli.ffi_client_out, None);
+        assert!(parse(&["T.g4", "--ffi-client-out"]).is_err());
     }
 
     #[test]

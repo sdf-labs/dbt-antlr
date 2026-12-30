@@ -47,6 +47,12 @@ const PYTHON_TEMPLATE: &str = include_str!("../../templates/Parser.py.jinja");
 /// The template of the `<name>_lexer.py` token-list module.
 const PYTHON_LEXER_TEMPLATE: &str = include_str!("../../templates/Lexer.py.jinja");
 
+/// The template of the `<parser>_client.rs` typed Rust FFI client module.
+const RUST_PARSER_CLIENT_TEMPLATE: &str = include_str!("../../templates/ParserClient.rs.jinja");
+
+/// The template of the `<lexer>_client.rs` typed Rust FFI lexer client module.
+const RUST_LEXER_CLIENT_TEMPLATE: &str = include_str!("../../templates/LexerClient.rs.jinja");
+
 /// Line width that the generated code wraps at.
 const LINE_WIDTH: usize = 72;
 
@@ -114,6 +120,34 @@ pub fn render_ffi_template(ctx: &Value) -> Result<String, Error> {
     env.add_filter("rust_str", rust_str_filter);
     env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
     env.template_from_str(FFI_TEMPLATE)?.render(ctx)
+}
+
+/// Renders `templates/ParserClient.rs.jinja` (`<parser>_client.rs`) with `ctx`.
+///
+/// # Errors
+///
+/// Returns an error when the template cannot be parsed or rendered.
+pub fn render_rust_parser_client_template(ctx: &Value) -> Result<String, Error> {
+    render_rust_aux(RUST_PARSER_CLIENT_TEMPLATE, ctx)
+}
+
+/// Renders `templates/LexerClient.rs.jinja` (`<lexer>_client.rs`) with `ctx`.
+///
+/// # Errors
+///
+/// Returns an error when the template cannot be parsed or rendered.
+pub fn render_rust_lexer_client_template(ctx: &Value) -> Result<String, Error> {
+    render_rust_aux(RUST_LEXER_CLIENT_TEMPLATE, ctx)
+}
+
+fn render_rust_aux(template: &str, ctx: &Value) -> Result<String, Error> {
+    let mut env = Environment::new();
+    env.set_trim_blocks(true);
+    env.set_lstrip_blocks(true);
+    env.set_keep_trailing_newline(true);
+    env.add_filter("rust_str", rust_str_filter);
+    env.add_global("CODEGEN_VERSION", CODEGEN_VERSION);
+    env.template_from_str(template)?.render(ctx)
 }
 
 /// A Rust string literal with the value of `value`.

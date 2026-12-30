@@ -1,0 +1,143 @@
+---
+source: crates/dbt-antlr-codegen/tests/rust_client_codegen.rs
+expression: "unstamped(file(&lexer.ffi_client_files, \"keywordslexer_client.rs\"),\n\"KeywordsLexer.g4\")"
+---
+//! Typed FFI lexer constants and client for `KeywordsLexer`.
+#![allow(clippy::all, dead_code, non_snake_case, non_upper_case_globals)]
+
+use dbt_antlr_runtime::ffi::client::{
+    BindError, ExpectedLexer, Grammar, GrammarBundle, LexSession, ParseError,
+};
+
+/// Default export name of this grammar in `export_grammars!`.
+pub const BUNDLE_NAME: &str = "keywords";
+
+pub const EOF: i32 = -1;
+pub const CLASS: i32 = 1;
+pub const LAMBDA: i32 = 2;
+pub const BOOM: i32 = 3;
+pub const ID: i32 = 4;
+pub const WS: i32 = 5;
+pub const COMMENT: i32 = 6;
+pub const DIRECTIVE: i32 = 7;
+pub const CRASH: i32 = 8;
+pub const OPEN: i32 = 9;
+pub const CLOSE: i32 = 10;
+pub const ESCAPE: i32 = 11;
+pub const TEXT: i32 = 12;
+pub const END: i32 = 13;
+
+pub const DEFAULT_TOKEN_CHANNEL: i32 = 0;
+pub const HIDDEN: i32 = 1;
+pub const DIRECTIVES: i32 = 2;
+
+pub const DEFAULT_MODE: u32 = 0;
+pub const QUOTED: u32 = 1;
+
+const EXPECTED: ExpectedLexer<'static> = ExpectedLexer {
+    symbolic_names: &[
+        None,
+        Some("CLASS"),
+        Some("LAMBDA"),
+        Some("BOOM"),
+        Some("ID"),
+        Some("WS"),
+        Some("COMMENT"),
+        Some("DIRECTIVE"),
+        Some("CRASH"),
+        Some("OPEN"),
+        Some("CLOSE"),
+        Some("ESCAPE"),
+        Some("TEXT"),
+        Some("END"),
+    ],
+    literal_names: &[
+        None,
+        Some("'class'"),
+        Some("'lambda'"),
+        Some("'boom'"),
+        None,
+        None,
+        None,
+        None,
+        Some("'!'"),
+        None,
+        None,
+        None,
+        None,
+        Some("'end'"),
+    ],
+};
+
+/// Typed FFI client for the `KeywordsLexer` lexer.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct KeywordsLexerClient {
+    grammar: Grammar,
+}
+
+impl KeywordsLexerClient {
+    /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the lexer token tables.
+    pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
+        Self::bind_as(bundle, BUNDLE_NAME)
+    }
+
+    /// Binds to `grammar_name` in `bundle` and validates the lexer token tables.
+    pub fn bind_as(bundle: &GrammarBundle, grammar_name: &str) -> Result<Self, BindError> {
+        let grammar = bundle.grammar(grammar_name)?;
+        grammar.validate_expected_lexer(&EXPECTED)?;
+        Ok(Self { grammar })
+    }
+
+    /// Returns the bound [`Grammar`].
+    #[inline]
+    pub fn grammar(&self) -> &Grammar {
+        &self.grammar
+    }
+
+    /// Lexes `input` from [`DEFAULT_MODE`] in strict mode.
+    pub fn lex<'i>(&self, input: &'i str) -> Result<LexSession<'i>, ParseError> {
+        self.grammar.lex(input)
+    }
+
+    /// Lexes `input` from lexer mode `mode` in strict mode.
+    pub fn lex_mode<'i>(&self, mode: u32, input: &'i str) -> Result<LexSession<'i>, ParseError> {
+        self.grammar.lex_mode(mode, input)
+    }
+
+    /// Lexes `input` from lexer mode `mode` in recovery mode.
+    pub fn lex_recovering<'i>(
+        &self,
+        mode: u32,
+        input: &'i str,
+    ) -> Result<LexSession<'i>, ParseError> {
+        self.grammar.lex_recovering(mode, input)
+    }
+
+    /// Lexes UTF-8 `input` bytes from lexer mode `mode` in strict mode.
+    pub fn lex_bytes<'i>(&self, mode: u32, input: &'i [u8]) -> Result<LexSession<'i>, ParseError> {
+        self.grammar.lex_bytes(mode, input)
+    }
+
+    /// Lexes UTF-8 `input` bytes from lexer mode `mode` in recovery mode.
+    pub fn lex_recovering_bytes<'i>(
+        &self,
+        mode: u32,
+        input: &'i [u8],
+    ) -> Result<LexSession<'i>, ParseError> {
+        self.grammar.lex_recovering_bytes(mode, input)
+    }
+
+    /// Lexes owned UTF-8 `input` bytes from lexer mode `mode` in strict mode.
+    pub fn lex_owned(&self, mode: u32, input: Vec<u8>) -> Result<LexSession<'static>, ParseError> {
+        self.grammar.lex_owned(mode, input)
+    }
+
+    /// Lexes owned UTF-8 `input` bytes from lexer mode `mode` in recovery mode.
+    pub fn lex_recovering_owned(
+        &self,
+        mode: u32,
+        input: Vec<u8>,
+    ) -> Result<LexSession<'static>, ParseError> {
+        self.grammar.lex_recovering_owned(mode, input)
+    }
+}

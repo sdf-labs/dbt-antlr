@@ -15,10 +15,12 @@ use crate::ffi::overlay::{
 };
 
 use super::error::SyntaxDiagnostic;
+use super::expected::{BindError, ExpectedGrammar};
 use super::grammar::{LabelInfo, LabelKind, LabelTableInfo, RuleInfo};
 use super::labels::{LabelRules, LabelTokens, LabelValue};
 use super::session::SessionCore;
 use super::token::Token;
+use super::typed::TypedNode;
 
 /// Constructs a view from a rule node whose grammar and rule index have already
 /// been checked.
@@ -725,6 +727,93 @@ impl<'s> Tree<'s> {
         let raw = unsafe { (*list_ptr).as_slice() };
         // SAFETY: `T = Tree<'s>` accepts any rule node, and `info.raw.target_offset`
         // came from the validated descriptor of this label.
+        unsafe { LabelRules::new_unchecked(self.session, raw, info.raw.target_offset) }
+    }
+
+    pub(crate) fn validate_expected(
+        &self,
+        expected: &ExpectedGrammar<'_>,
+    ) -> Result<(), BindError> {
+        self.session.grammar.validate_expected(expected)
+    }
+
+    /// Returns a typed iterator over direct child rule nodes with rule index
+    /// `T::RULE_INDEX`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must make sure that this node's grammar passed
+    /// [`Grammar::validate_expected`](super::Grammar::validate_expected) for
+    /// the client of `T`.
+    #[inline]
+    pub unsafe fn children_by_rule_typed<T: TypedNode<'s>>(&self) -> RuleChildrenIter<'s, T> {
+        let Some(tag) = T::RULE_INDEX
+            .checked_add(u32::from(ANTLR_NODE_TAG_FIRST_RULE))
+            .and_then(|v| u16::try_from(v).ok())
+        else {
+            return RuleChildrenIter::empty(self.session);
+        };
+        // SAFETY: The caller verified the grammar for `T`, and `tag` matches `T::RULE_INDEX`.
+        unsafe { RuleChildrenIter::new_unchecked(self.session, self.raw_children(), tag) }
+    }
+
+    /// Returns the `i`-th direct child rule node with rule index
+    /// `T::RULE_INDEX`, or `None`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must make sure that this node's grammar passed
+    /// [`Grammar::validate_expected`](super::Grammar::validate_expected) for
+    /// the client of `T`.
+    #[inline]
+    pub unsafe fn child_by_rule_typed<T: TypedNode<'s>>(&self, i: usize) -> Option<T> {
+        // SAFETY: Forwarded from the caller's contract.
+        unsafe { self.children_by_rule_typed::<T>() }.nth(i)
+    }
+
+    /// Reads the single rule label at `index` as typed node `T`, or `None`.
+    ///
+    /// # Safety
+    ///
+    /// The caller must make sure that this node's grammar passed
+    /// [`Grammar::validate_expected`](super::Grammar::validate_expected) for
+    /// the client of `T` and that label `index` targets `T::RULE_INDEX`.
+    #[inline]
+    pub unsafe fn label_rule_typed<T: TypedNode<'s>>(&self, index: usize) -> Option<T> {
+        let info = self.label_table()?.get(index)?;
+        if info.kind() != LabelKind::Rule {
+            return None;
+        }
+        debug_assert_eq!(info.target_rule(), Some(T::RULE_INDEX));
+        let tree = self.read_label_rule(info)?;
+        // SAFETY: The caller verified the grammar and label target for `T`.
+        Some(unsafe { T::from_rule_tree_unchecked(tree) })
+    }
+
+    /// Reads the rule list label at `index` as a typed [`LabelRules`] view.
+    ///
+    /// # Safety
+    ///
+    /// The caller must make sure that this node's grammar passed
+    /// [`Grammar::validate_expected`](super::Grammar::validate_expected) for
+    /// the client of `T` and that label `index` targets `T::RULE_INDEX`.
+    #[inline]
+    pub unsafe fn label_rule_list_typed<T: TypedNode<'s>>(
+        &self,
+        index: usize,
+    ) -> LabelRules<'s, T> {
+        let Some(info) = self.label_table().and_then(|t| t.get(index)) else {
+            return LabelRules::empty(self.session);
+        };
+        if info.kind() != LabelKind::RuleList {
+            return LabelRules::empty(self.session);
+        }
+        debug_assert_eq!(info.target_rule(), Some(T::RULE_INDEX));
+        // SAFETY: `info` came from `self.label_table()` and has kind `RuleList`.
+        let list_ptr = unsafe { AntlrTreeNode::label_list(self.ptr.as_ptr(), &info.raw) };
+        // SAFETY: `list_ptr` points to a live `AntlrListLabel` in `self.session`.
+        let raw = unsafe { (*list_ptr).as_slice() };
+        // SAFETY: The caller verified the grammar and label target for `T`.
         unsafe { LabelRules::new_unchecked(self.session, raw, info.raw.target_offset) }
     }
 }
