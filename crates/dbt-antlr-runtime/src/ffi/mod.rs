@@ -93,6 +93,8 @@ compile_error!("the `ffi` feature of `dbt-antlr-runtime` only supports 64-bit ta
 mod abi;
 mod grammar;
 mod lex;
+/// cbindgen:ignore
+mod loader;
 mod overlay;
 mod registry;
 mod session;
@@ -107,10 +109,11 @@ pub use abi::{
 };
 pub use grammar::{
     names, AntlrGrammarInfo, AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, Grammar,
-    LexFn, LexOutput, ParseFn, ParseOutput, StringTreeFn, ANTLR_LABEL_NO_RULE, ANTLR_LABEL_RULE,
-    ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
+    GrammarInfoError, LexFn, LexOutput, ParseFn, ParseOutput, StringTreeFn, ANTLR_LABEL_NO_RULE,
+    ANTLR_LABEL_RULE, ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
 };
 pub use lex::lex_all;
+pub use loader::{BundleApi, LoadError};
 pub use overlay::{
     AntlrChildrenStore, AntlrLeafBody, AntlrListLabel, AntlrListLabelStore, AntlrNodeBody,
     AntlrNodeChildren, AntlrRuleBody, AntlrToken, AntlrTreeNode, ANTLR_ABI_VERSION,

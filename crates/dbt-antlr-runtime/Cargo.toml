@@ -26,6 +26,7 @@ deep-recursion = ["dep:stacker"]
 atn-dump = []
 static-dfa-build = []
 ffi = []
+ffi-dlopen = ["ffi", "dep:libloading"]
 # Runtime perf counters: only useful for profiling, don't enable in production
 # builds:
 perf-counters = []
@@ -41,6 +42,9 @@ bumpalo = { version = "3.20.2", features = [
 ] }
 memchr = { workspace = true }
 stacker = { version = "0.1.23", optional = true }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+libloading = { version = "0.8", optional = true }
 
 [dev-dependencies]
 serial_test = "3.4.0"
