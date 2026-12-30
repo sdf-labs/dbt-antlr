@@ -380,8 +380,7 @@ fn status_to_error(
 /// owns the input buffer.
 ///
 /// [`Tree`] and [`Token`](super::Token) views borrow `&self` and read directly
-/// from arena memory without copying. Dropping this session frees the native
-/// arena.
+/// from arena memory. `Drop` frees the native arena.
 pub struct ParseSession<'i> {
     // Field order matters: `core` drops first (calling `antlr_session_free` and
     // freeing owned input bytes), and `grammar` drops last (keeping the bundle
@@ -440,8 +439,7 @@ impl fmt::Debug for ParseSession<'_> {
 /// the input buffer.
 ///
 /// [`TokenList`] and [`Token`](super::Token) views borrow `&self` and read
-/// directly from arena memory without copying. Dropping this session frees the
-/// native arena.
+/// directly from arena memory. `Drop` frees the native arena.
 pub struct LexSession<'i> {
     // Field order matters: `core` drops first (calling `antlr_session_free` and
     // freeing owned input bytes), and `grammar` drops last (keeping the bundle
@@ -469,13 +467,13 @@ impl<'i> LexSession<'i> {
         self.core.input_str()
     }
 
-    /// Returns the syntax errors reported during lexing, in report order.
+    /// Returns the syntax errors reported during the lex, in report order.
     #[inline]
     pub fn syntax_errors(&self) -> &[SyntaxDiagnostic] {
         &self.core.syntax_errors
     }
 
-    /// Returns `true` when lexing reported at least one syntax error.
+    /// Returns `true` when the lex reported at least one syntax error.
     #[inline]
     pub fn has_errors(&self) -> bool {
         !self.core.syntax_errors.is_empty()

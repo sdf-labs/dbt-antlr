@@ -543,8 +543,8 @@ impl<'s> Tree<'s> {
         self.session.span_between(start, stop)
     }
 
-    /// Returns the input slice covered by this node without copying (including
-    /// hidden tokens such as whitespace), or `""` when [`Self::byte_span`] is
+    /// Returns the borrowed input slice covered by this node (with hidden
+    /// tokens such as whitespace). Returns `""` when [`Self::byte_span`] is
     /// `None`.
     #[inline]
     pub fn source_text(&self) -> &'s str {

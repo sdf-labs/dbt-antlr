@@ -45,7 +45,7 @@ impl fmt::Display for BoxedLoaderError {
 
 impl Error for BoxedLoaderError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(&*self.0)
+        self.0.source()
     }
 }
 
@@ -481,7 +481,31 @@ mod tests {
         assert!(boxed.to_string().contains("missing .so"));
         let source = boxed.source().expect("Open has source");
         assert!(source.to_string().contains("missing .so"));
-        assert!(source.source().is_some());
+        assert!(source.source().is_none());
+
+        #[derive(Debug)]
+        struct WrappedErr(std::io::Error);
+        impl fmt::Display for WrappedErr {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("wrapper")
+            }
+        }
+        impl Error for WrappedErr {
+            fn source(&self) -> Option<&(dyn Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let inner_err = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "root cause");
+        let nested_boxed: LoadError = LoadError::Open {
+            source: WrappedErr(inner_err),
+        }
+        .into_boxed();
+        let outer = nested_boxed.source().expect("Open has source");
+        assert_eq!(outer.to_string(), "wrapper");
+        let nested = outer
+            .source()
+            .expect("BoxedLoaderError forwards inner source");
+        assert!(nested.to_string().contains("root cause"));
 
         let linked_err: LoadError<Infallible> = LoadError::AbiMismatch {
             expected: ANTLR_ABI_VERSION,

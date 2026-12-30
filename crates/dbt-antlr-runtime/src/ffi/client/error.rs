@@ -54,9 +54,14 @@ impl SyntaxDiagnostic {
     /// when the diagnostic has no token span.
     pub fn byte_span(&self) -> Option<Range<usize>> {
         let start = self.start_byte?;
-        let stop = self.stop_byte?;
-        let end = stop.checked_add(1)?.max(start);
-        Some(start..end)
+        match self.stop_byte {
+            Some(stop) => {
+                let end = stop.checked_add(1)?.max(start);
+                Some(start..end)
+            }
+            None if self.origin == ErrorOrigin::Parser && start == 0 => Some(0..0),
+            None => None,
+        }
     }
 }
 

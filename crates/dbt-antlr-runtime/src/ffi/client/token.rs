@@ -89,17 +89,17 @@ impl<'s> Token<'s> {
         self.session.span_between(raw, raw)
     }
 
-    /// Returns the text of this token without allocating.
+    /// Returns the text of this token as a borrowed string slice.
     ///
     /// Slices the session input directly for normal tokens of the primary
-    /// source. Otherwise borrows the UTF-8 slice returned by
+    /// source. Otherwise borrows the UTF-8 slice from
     /// `antlr_token_text_fallback` (for example `<EOF>`, replaced text, or
     /// `<missing ')'>`).
     pub fn text(&self) -> &'s str {
         let raw = self.raw();
         if raw.source == self.session.primary_source && raw.token_type() != ANTLR_TOKEN_EOF {
             let input = self.session.input_str();
-            if raw.start >= 0 && raw.stop >= raw.start {
+            if raw.start >= 0 && raw.stop >= raw.start && (raw.stop as usize) < input.len() {
                 let begin = raw.start as usize;
                 let end = self.session.end_offset(raw.stop);
                 if begin <= end && end <= input.len() && input.is_char_boundary(begin) {
@@ -238,7 +238,7 @@ impl<'s> TokenList<'s> {
         }
     }
 
-    /// Returns the syntax errors reported during lexing, in report order.
+    /// Returns the syntax errors reported during the lex, in report order.
     #[inline]
     pub fn syntax_errors(&self) -> &'s [SyntaxDiagnostic] {
         &self.session.syntax_errors

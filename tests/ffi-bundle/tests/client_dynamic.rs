@@ -20,8 +20,7 @@ use dbt_antlr_runtime::ffi::{
     ANTLR_TOKEN_HIDDEN_CHANNEL, BundleApi,
 };
 
-// Serializes the global `set_arena_allocation_limit` test against sibling parse
-// tests when running in a single process (such as `cargo test` or Miri).
+// Serializes `set_arena_allocation_limit` against sibling parse tests in one process.
 static ARENA_LIMIT_LOCK: RwLock<()> = RwLock::new(());
 
 fn parse_lock() -> RwLockReadGuard<'static, ()> {
@@ -65,10 +64,6 @@ fn collect_tokens<'s>(tree: Tree<'s>) -> Vec<dbt_antlr_runtime::ffi::client::Tok
         .map(|leaf| leaf.symbol().expect("leaf must have a token"))
         .collect()
 }
-
-// ---------------------------------------------------------------------------
-// Tree navigation, spans, and text (test_tree.py)
-// ---------------------------------------------------------------------------
 
 #[test]
 fn rule_nodes_and_leaves() {
@@ -372,10 +367,6 @@ fn eof_leaf() {
     assert_eq!(root.source_text(), "class a");
 }
 
-// ---------------------------------------------------------------------------
-// Tokens, UTF-8 byte spans, and locations (test_tokens.py)
-// ---------------------------------------------------------------------------
-
 #[test]
 fn token_fields_and_debug() {
     let _guard = parse_lock();
@@ -409,7 +400,6 @@ fn multibyte_input_borrowed_bytes_and_owned() {
     let _guard = parse_lock();
     let csv = grammar("csv");
     let rule_csv = csv.rule_index("csvFile").unwrap();
-    // "é" has 2 UTF-8 bytes, "€" has 3, and "𝄞" has 4.
     let text = "é,€𝄞\n\"ü\",b\n";
 
     let sessions = [
@@ -533,10 +523,6 @@ fn tokens_with_eof_type_have_eof_text() {
     assert_eq!(end.source_text(), "end");
     assert_eq!(root.get_text(), "classa<EOF>");
 }
-
-// ---------------------------------------------------------------------------
-// Lex sessions, modes, channels, and lexer errors (test_lex.py)
-// ---------------------------------------------------------------------------
 
 #[test]
 fn lex_all_channels_and_token_list_api() {
@@ -792,10 +778,6 @@ fn lexer_errors_strict_recovering_and_panic() {
     assert_eq!(keywords.lex("class").unwrap().tokens().len(), 2);
 }
 
-// ---------------------------------------------------------------------------
-// Syntax errors, recovery, panics, grammar errors, arena limit (test_errors.py)
-// ---------------------------------------------------------------------------
-
 const MISSING_PAREN: &str = "{ ( a + 1 }";
 
 #[test]
@@ -862,6 +844,34 @@ fn syntax_errors_strict_and_recovery() {
         .expect("clean recovering parse");
     assert!(!clean.has_errors());
     assert!(clean.syntax_errors().is_empty());
+
+    let empty_err = labels
+        .parse_by_name("s", "")
+        .expect_err("empty input should fail to parse s");
+    let empty_diag = &empty_err.syntax_errors()[0];
+    assert_eq!(empty_diag.origin, ErrorOrigin::Parser);
+    assert_eq!(
+        (
+            empty_diag.start_byte,
+            empty_diag.stop_byte,
+            empty_diag.byte_span()
+        ),
+        (Some(0), None, Some(0..0))
+    );
+
+    let eof_err = labels
+        .parse_by_name("s", "{")
+        .expect_err("unclosed brace should fail at EOF");
+    let eof_diag = &eof_err.syntax_errors()[0];
+    assert_eq!(eof_diag.origin, ErrorOrigin::Parser);
+    assert_eq!(
+        (
+            eof_diag.start_byte,
+            eof_diag.stop_byte,
+            eof_diag.byte_span()
+        ),
+        (Some(1), Some(0), Some(1..1))
+    );
 }
 
 #[test]
@@ -956,6 +966,9 @@ fn grammar_metadata_caching_and_abi_mismatch() {
     assert_eq!(g1.bundle(), &bundle);
     assert_eq!(g1.name(), "csv");
     assert_eq!(g1.id(), 0);
+    assert_eq!(g1.declared_name(), "CSV");
+    let kw = bundle.grammar("keywords").expect("keywords grammar");
+    assert_eq!(kw.declared_name(), "KeywordsParser");
 
     let rule_names: Vec<&str> = g1.rules().iter().map(|r| r.name()).collect();
     assert_eq!(rule_names, ["csvFile", "hdr", "row", "field"]);
@@ -1023,10 +1036,6 @@ fn arena_allocation_limit() {
         .expect("parse after clearing limit should succeed");
     assert_eq!(session.root().len(), 100);
 }
-
-// ---------------------------------------------------------------------------
-// Dynamic element labels (test_labels.py)
-// ---------------------------------------------------------------------------
 
 const ALL_ALTERNATIVES: &str = "\
 a = 1 * 2 + 3;\n\
@@ -1096,7 +1105,6 @@ fn dynamic_element_labels_all_four_kinds() {
         wildcard,
     ] = items.try_into().unwrap();
 
-    // assign: key=ID value=expr
     let LabelValue::Token(Some(key)) = assign.label("key").unwrap() else {
         panic!("expected key token");
     };
@@ -1108,7 +1116,6 @@ fn dynamic_element_labels_all_four_kinds() {
     assert_eq!(value.parent(), Some(assign));
     assert_eq!(assign.label_rule(1), Some(value));
 
-    // declare: names+=ID (spilled list of 5) + type=typeRef
     let LabelValue::TokenList(names) = declare.label("names").unwrap() else {
         panic!("expected names token list");
     };
@@ -1128,7 +1135,6 @@ fn dynamic_element_labels_all_four_kinds() {
     };
     assert_eq!(type_ref.source_text(), "u");
 
-    // signed: sign=('+'|'-') signs+=('+'|'-') start=atom
     let LabelValue::Token(Some(sign)) = signed.label("sign").unwrap() else {
         panic!("expected sign");
     };
@@ -1148,7 +1154,6 @@ fn dynamic_element_labels_all_four_kinds() {
     };
     assert_eq!(inner.source_text(), "4");
 
-    // negated: not=ID rest+=ID
     let LabelValue::Token(Some(not_tok)) = negated.label("not").unwrap() else {
         panic!("expected not token");
     };
@@ -1161,7 +1166,6 @@ fn dynamic_element_labels_all_four_kinds() {
         ["y", "z", "w", "v"]
     );
 
-    // invoke: callee=call
     let LabelValue::Rule(Some(callee)) = invoke.label("callee").unwrap() else {
         panic!("expected callee");
     };
@@ -1170,7 +1174,6 @@ fn dynamic_element_labels_all_four_kinds() {
     };
     assert_eq!(callee_name.text(), "f");
 
-    // optional: empty vs present
     assert_eq!(empty_opt.label("first"), Some(LabelValue::Token(None)));
     assert_eq!(empty_opt.label("second"), Some(LabelValue::Token(None)));
     let LabelValue::Token(Some(first)) = present_opt.label("first").unwrap() else {
@@ -1181,7 +1184,6 @@ fn dynamic_element_labels_all_four_kinds() {
     };
     assert_eq!((first.text(), second.text()), ("g", "5"));
 
-    // marked: marks+='?'
     let LabelValue::TokenList(marks) = marked.label("marks").unwrap() else {
         panic!("expected marks");
     };
@@ -1190,7 +1192,6 @@ fn dynamic_element_labels_all_four_kinds() {
         ["?", "?", "?", "?"]
     );
 
-    // wildcard: wild=wildcards (head=. tail+=.)
     let LabelValue::Rule(Some(wild)) = wildcard.label("wild").unwrap() else {
         panic!("expected wild");
     };
@@ -1206,7 +1207,6 @@ fn dynamic_element_labels_all_four_kinds() {
         [";", "7"]
     );
 
-    // Verify `labels()` iterator yields all entries in table order.
     let assign_label_names: Vec<&str> = assign.labels().map(|(info, _)| info.name()).collect();
     assert_eq!(assign_label_names, ["key", "value"]);
     let rev_names: Vec<&str> = assign.labels().rev().map(|(info, _)| info.name()).collect();
@@ -1218,7 +1218,6 @@ fn dynamic_labels_left_recursion_alt_labels_recovery_and_mismatches() {
     let _guard = parse_lock();
     let lk = grammar("labelkinds");
 
-    // Left-recursive rule `expr`
     let session = lk
         .parse_by_name("expr", "1 * 2 + 3")
         .expect("valid expr parse");
@@ -1241,7 +1240,6 @@ fn dynamic_labels_left_recursion_alt_labels_recovery_and_mismatches() {
     };
     assert!(mult_ops.is_empty());
 
-    // Labeled alternatives (`labels` grammar)
     let labels = grammar("labels");
     let labels_session = labels
         .parse_by_name("e", "1 + a * (2)")
@@ -1263,7 +1261,6 @@ fn dynamic_labels_left_recursion_alt_labels_recovery_and_mismatches() {
     };
     assert_eq!(x.source_text(), "2");
 
-    // Error recovery: broken item uses fallback `rule_label_table` (empty)
     let rec_session = lk
         .parse_recovering_by_name("file", "= 1; call ;")
         .expect("recovering parse");
@@ -1282,7 +1279,6 @@ fn dynamic_labels_left_recursion_alt_labels_recovery_and_mismatches() {
     assert_eq!(missing_name.text(), "<missing ID>");
     assert_eq!(missing_name.token_index(), -1);
 
-    // Mismatched index/kind and leaf nodes safely return None / empty lists
     assert_eq!(file.label_token(0), None); // index 0 is RuleList, not Token
     assert_eq!(file.label_token(99), None);
     assert!(file.label_token_list(0).is_empty());
@@ -1297,11 +1293,6 @@ fn dynamic_labels_left_recursion_alt_labels_recovery_and_mismatches() {
     assert_eq!(leaf.label_rule(0), None);
     assert!(leaf.label_rule_list(0).is_empty());
 }
-
-// ---------------------------------------------------------------------------
-// Lifecycle, keepalive drop order, owned-input provenance, and threads
-// (test_lifecycle.py + Miri soundness checks)
-// ---------------------------------------------------------------------------
 
 #[test]
 fn keepalive_stays_alive_until_last_session_drops_across_threads() {
@@ -1330,7 +1321,6 @@ fn keepalive_stays_alive_until_last_session_drops_across_threads() {
         .lex_owned(ANTLR_LEXER_DEFAULT_MODE, b"x, y\n".to_vec())
         .expect("owned lex");
 
-    // Drop the bundle and grammar handles; sessions must keep the library alive.
     drop(csv);
     drop(bundle);
     assert!(
@@ -1338,7 +1328,6 @@ fn keepalive_stays_alive_until_last_session_drops_across_threads() {
         "keepalive must stay alive while sessions exist"
     );
 
-    // Move both sessions to another thread, read them, and drop them there.
     let (tree_text, token_texts) = thread::spawn(move || {
         let root = parse_session.root();
         let tree_text = (
@@ -1446,7 +1435,6 @@ fn owned_input_empty_and_moved_provenance() {
     let _guard = parse_lock();
     let keywords = grammar("keywords");
 
-    // Empty owned input (exercises Box<[u8]> of len 0 through Box::into_raw / from_raw).
     let empty_lex = keywords
         .lex_owned(ANTLR_LEXER_DEFAULT_MODE, Vec::new())
         .expect("empty owned lex");
@@ -1455,7 +1443,6 @@ fn owned_input_empty_and_moved_provenance() {
     assert_eq!(moved_empty.tokens().at(0).text(), "<EOF>");
     assert_eq!(moved_empty.tokens().at(0).byte_span(), Some(0..0));
 
-    // Non-empty owned input moved multiple times by value before reading.
     let csv = grammar("csv");
     let rule_csv = csv.rule_index("csvFile").unwrap();
     let owned_parse = csv

@@ -276,6 +276,7 @@ impl Eq for RuleInfo {}
 pub(crate) struct GrammarInner {
     pub(crate) id: i32,
     pub(crate) name: Box<str>,
+    pub(crate) declared_name: &'static str,
     pub(crate) rules: Box<[RuleInfo]>,
     pub(crate) rule_indices: FxHashMap<&'static str, u32>,
     pub(crate) literal_names: Box<[Option<&'static str>]>,
@@ -299,6 +300,8 @@ impl GrammarInner {
         // SAFETY: The caller validated `info`, and its static memory outlives
         // `GrammarInner` because `BundleInner` drops its cache before `_keepalive`.
         let info_ref: &'static AntlrGrammarInfo = unsafe { &*info };
+        // SAFETY: `AntlrGrammarInfo::validate` checked `info_ref.name` as non-null UTF-8.
+        let declared_name = unsafe { read_required_str(info_ref.name) };
         // SAFETY: `AntlrGrammarInfo::validate` checked every table pointer and length.
         let raw_rules = unsafe { info_ref.rules_slice() };
         let mut rules = Vec::with_capacity(raw_rules.len());
@@ -345,6 +348,7 @@ impl GrammarInner {
         Self {
             id,
             name: export_name.into(),
+            declared_name,
             rules: rules.into_boxed_slice(),
             rule_indices,
             literal_names,
@@ -436,8 +440,8 @@ unsafe fn read_optional_str(value: AntlrStr) -> Option<&'static str> {
 
 /// A validated grammar exported by a [`GrammarBundle`].
 ///
-/// Cloning a `Grammar` is cheap (two `Arc` increments). Every `Grammar` keeps
-/// its parent [`GrammarBundle`] loaded until dropped.
+/// `Clone` increments two `Arc` counts and does not copy metadata. Every
+/// `Grammar` keeps its parent [`GrammarBundle`] loaded until it drops.
 #[derive(Clone)]
 pub struct Grammar {
     // Field order matters: `inner` drops before `bundle`, so no references into
@@ -451,6 +455,13 @@ impl Grammar {
     #[inline]
     pub fn name(&self) -> &str {
         &self.inner.name
+    }
+
+    /// Returns the declared recognizer name from `AntlrGrammarInfo::name` (for
+    /// example `"CSV"` or `"KeywordsParser"`).
+    #[inline]
+    pub fn declared_name(&self) -> &str {
+        self.inner.declared_name
     }
 
     /// Returns the numeric grammar ID in the parent bundle.
@@ -535,6 +546,7 @@ impl fmt::Debug for Grammar {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Grammar")
             .field("name", &self.name())
+            .field("declared_name", &self.declared_name())
             .field("id", &self.id())
             .field("rule_count", &self.rules().len())
             .finish()

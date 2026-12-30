@@ -1,13 +1,13 @@
 //! Safe, zero-copy Rust client API over the `dbt_antlr_runtime::ffi` C ABI.
 //!
-//! A [`GrammarBundle`] loads a native grammar bundle (statically linked,
-//! dynamically loaded via `ffi-dlopen`, or supplied via [`BundleApi`](crate::ffi::BundleApi)),
-//! validates each requested [`Grammar`] descriptor once, and exposes safe
-//! [`ParseSession`] and [`LexSession`] handles.
+//! A [`GrammarBundle`] loads a native grammar bundle from linked symbols, a
+//! shared library (`ffi-dlopen`), or a [`BundleApi`](crate::ffi::BundleApi).
+//! Each requested [`Grammar`] descriptor is validated once and cached for
+//! [`ParseSession`] and [`LexSession`] calls.
 //!
 //! All [`Tree`], [`Token`], [`TokenList`], and element-label views borrow
-//! directly from the active session arena with zero copies and zero per-node
-//! atomic operations.
+//! directly from the active session arena with no copies and no per-node atomic
+//! operations.
 
 mod bundle;
 mod error;
@@ -166,10 +166,13 @@ mod tests {
         input: *const c_char,
         input_len: usize,
         is_lex: bool,
+        stop_past_end: bool,
     ) -> *mut AntlrSession {
         let primary = Box::into_raw(Box::new(0u8));
         let primary_ptr: *const c_void = primary.cast();
-        let stop = if input_len == 0 {
+        let stop = if stop_past_end {
+            input_len as i32
+        } else if input_len == 0 {
             -1
         } else {
             (input_len - 1) as i32
@@ -320,16 +323,16 @@ mod tests {
         input: *const c_char,
         input_len: usize,
     ) -> *mut AntlrSession {
-        unsafe { build_synthetic(input, input_len, false) }
+        unsafe { build_synthetic(input, input_len, false, false) }
     }
 
     unsafe extern "C" fn fake_lex(
         _grammar_id: i32,
-        _mode: u32,
+        mode: u32,
         input: *const c_char,
         input_len: usize,
     ) -> *mut AntlrSession {
-        unsafe { build_synthetic(input, input_len, true) }
+        unsafe { build_synthetic(input, input_len, true, mode == 1) }
     }
 
     unsafe extern "C" fn fake_session_info(
@@ -394,12 +397,18 @@ mod tests {
     }
 
     unsafe extern "C" fn fake_token_text_fallback(
-        _token: *const AntlrToken,
+        token: *const AntlrToken,
         out_len: *mut usize,
     ) -> *const c_char {
         static EOF_TEXT: &str = "<EOF>";
-        unsafe { *out_len = EOF_TEXT.len() };
-        EOF_TEXT.as_ptr().cast::<c_char>()
+        static FALLBACK_TEXT: &str = "<FALLBACK>";
+        let text = if unsafe { (*token).token_type() } == ANTLR_TOKEN_EOF {
+            EOF_TEXT
+        } else {
+            FALLBACK_TEXT
+        };
+        unsafe { *out_len = text.len() };
+        text.as_ptr().cast::<c_char>()
     }
 
     unsafe extern "C" fn fake_set_limit(_limit: usize) -> bool {
@@ -439,6 +448,11 @@ mod tests {
         .unwrap();
         let g = bundle.grammar("synth").unwrap();
         assert_eq!(g.name(), "synth");
+        assert_eq!(g.declared_name(), "SynthParser");
+        let past_end = g.lex_mode(1, "héllo").unwrap();
+        assert_eq!(past_end.tokens().at(0).text(), "<FALLBACK>");
+        assert_eq!(past_end.tokens().at(1).text(), "<EOF>");
+        drop(past_end);
         assert_eq!(g.token_name(1), Some("WORD"));
 
         let parse_owned = g.parse_owned(0, "héllo".to_owned().into_bytes()).unwrap();

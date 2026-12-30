@@ -26,18 +26,18 @@ pub(crate) struct BundleInner {
 
 /// A loaded native grammar bundle with its C ABI function table.
 ///
-/// Cloning a `GrammarBundle` is cheap (one `Arc` increment). Every [`Grammar`],
+/// `Clone` increments one `Arc` count. Every [`Grammar`],
 /// [`ParseSession`](super::ParseSession), and [`LexSession`](super::LexSession)
-/// retains a handle to the bundle so a dynamically loaded library stays in
-/// memory until every derived object drops.
+/// retains a handle to the bundle, so that a dynamically loaded library stays
+/// in memory until every derived object drops.
 #[derive(Clone)]
 pub struct GrammarBundle {
     inner: Arc<BundleInner>,
 }
 
 impl GrammarBundle {
-    /// Opens a shared library at `path`, checks its ABI version, and binds all
-    /// `antlr_*` C ABI symbols.
+    /// Opens a shared library at `path`, makes sure that its ABI version equals
+    /// [`ANTLR_ABI_VERSION`], and binds all `antlr_*` C ABI symbols.
     ///
     /// # Safety
     ///
@@ -79,9 +79,9 @@ impl GrammarBundle {
     ///
     /// # Safety
     ///
-    /// All function pointers in `api` must remain valid for the entire lifetime
-    /// of this [`GrammarBundle`] and any [`Grammar`] or session created from it,
-    /// and must obey the C ABI contract of `dbt_antlr_runtime::ffi`.
+    /// All function pointers in `api` must remain valid for the full lifetime
+    /// of this [`GrammarBundle`] and all derived objects. Each function must
+    /// obey the C ABI contract of `dbt_antlr_runtime::ffi`.
     pub unsafe fn from_api(api: BundleApi) -> Result<Self, LoadError<Infallible>> {
         check_api_version(&api)?;
         Ok(Self::new_unchecked(api, None))
