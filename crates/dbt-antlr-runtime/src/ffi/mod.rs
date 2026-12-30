@@ -91,6 +91,8 @@
 compile_error!("the `ffi` feature of `dbt-antlr-runtime` only supports 64-bit targets");
 
 mod abi;
+/// cbindgen:ignore
+pub mod client;
 mod grammar;
 mod lex;
 /// cbindgen:ignore
