@@ -1,4 +1,5 @@
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{OnceLock, RwLock};
@@ -29,12 +30,22 @@ fn built_bundles() -> &'static BuiltBundles {
             .and_then(Path::parent)
             .expect("tests/ffi-host sits two levels below workspace root");
 
-        let base_target_dir = env::var_os("CARGO_TARGET_DIR")
-            .map_or_else(|| workspace_root.join("target"), PathBuf::from);
+        let base_target_dir = match env::var_os("CARGO_TARGET_DIR") {
+            Some(dir) => {
+                let path = PathBuf::from(dir);
+                if path.is_absolute() {
+                    path
+                } else {
+                    workspace_root.join(path)
+                }
+            }
+            None => workspace_root.join("target"),
+        };
         let bundle_target_dir = base_target_dir.join("ffi-host-bundles");
 
         let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let output = Command::new(cargo)
+            .current_dir(workspace_root)
             .arg("build")
             .arg("--manifest-path")
             .arg(workspace_root.join("Cargo.toml"))
@@ -60,10 +71,28 @@ fn built_bundles() -> &'static BuiltBundles {
         let profile_dir = bundle_target_dir.join("debug");
         let prefix = env::consts::DLL_PREFIX;
         let suffix = env::consts::DLL_SUFFIX;
-        let v1 = profile_dir.join(format!("{prefix}dbt_antlr_ffi_test_bundle{suffix}"));
-        let v2 = profile_dir.join(format!("{prefix}dbt_antlr_ffi_test_bundle_v2{suffix}"));
-        assert!(v1.is_file(), "expected v1 cdylib at {}", v1.display());
-        assert!(v2.is_file(), "expected v2 cdylib at {}", v2.display());
+        let v1_name = format!("{prefix}dbt_antlr_ffi_test_bundle{suffix}");
+        let v2_name = format!("{prefix}dbt_antlr_ffi_test_bundle_v2{suffix}");
+        let built_v1 = profile_dir.join(&v1_name);
+        let built_v2 = profile_dir.join(&v2_name);
+        assert!(
+            built_v1.is_file(),
+            "expected v1 cdylib at {}",
+            built_v1.display()
+        );
+        assert!(
+            built_v2.is_file(),
+            "expected v2 cdylib at {}",
+            built_v2.display()
+        );
+
+        let proc_dir =
+            env::temp_dir().join(format!("dbt-antlr-ffi-host-proc-{}", std::process::id()));
+        fs::create_dir_all(&proc_dir).expect("create per-process cdylib copy directory");
+        let v1 = proc_dir.join(&v1_name);
+        let v2 = proc_dir.join(&v2_name);
+        fs::copy(&built_v1, &v1).expect("copy v1 cdylib to per-process directory");
+        fs::copy(&built_v2, &v2).expect("copy v2 cdylib to per-process directory");
 
         BuiltBundles { v1, v2 }
     })

@@ -156,18 +156,18 @@ use dbt_antlr_runtime::ffi::client::{
 };
 
 /// Default export name of this grammar in `export_grammars!`.
-#[allow(dead_code)]
+#[allow(dead_code, missing_docs)]
 pub const BUNDLE_NAME: &str = {{ bundleName | rust_str }};
 
-#[allow(dead_code)]
+#[allow(dead_code, missing_docs)]
 pub const EOF: i32 = -1;
 {% for token in tokens %}
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const {{ token.rustName }}: i32 = {{ token.value }};
 {% endfor %}
 
 {% for rule in rules %}
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const {{ rule.ruleConstName }}: u32 = {{ rule.index }};
 {% endfor %}
 
@@ -206,13 +206,13 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
 };
 
 /// Typed FFI client for the `{{ parserName }}` parser.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct {{ clientName }} {
     grammar: Grammar,
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl {{ clientName }} {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the grammar schema.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
@@ -301,7 +301,7 @@ impl {{ clientName }} {
 {% for rule in rules if rule.entry %}
 
 /// Entry rule marker for `{{ rule.name }}`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum {{ rule.ruleMarkerName }} {}
 
@@ -314,7 +314,7 @@ impl __TypedRule for {{ rule.ruleMarkerName }} {
 {% if rule.alts | length == 0 %}
 
 /// Typed rule context for `{{ rule.name }}`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct {{ rule.ctxName }}<'s>(Tree<'s>);
@@ -352,7 +352,7 @@ impl<'s> TryFrom<Tree<'s>> for {{ rule.ctxName }}<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> {{ rule.ctxName }}<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -369,7 +369,7 @@ impl<'s> {{ rule.ctxName }}<'s> {
 {% else %}
 
 /// Typed rule context for `{{ rule.name }}`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum {{ rule.ctxName }}<'s> {
 {% for alt in rule.alts %}
@@ -425,7 +425,7 @@ impl<'s> TryFrom<Tree<'s>> for {{ rule.ctxName }}<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> {{ rule.ctxName }}<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -442,7 +442,7 @@ impl<'s> {{ rule.ctxName }}<'s> {
 {% for alt in rule.alts %}
 
 /// Typed alternative context `# {{ alt.label }}` of rule `{{ rule.name }}`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct {{ alt.ctxName }}<'s>(Tree<'s>);
@@ -471,7 +471,7 @@ impl<'s> TryFrom<Tree<'s>> for {{ alt.ctxName }}<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> {{ alt.ctxName }}<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};
@@ -494,7 +494,7 @@ impl<'s> {{ alt.ctxName }}<'s> {
 {% endfor %}
 
 /// Fallback error-recovered context for rule `{{ rule.name }}`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct {{ rule.errorCtxName }}<'s>(Tree<'s>);
@@ -523,7 +523,7 @@ impl<'s> TryFrom<Tree<'s>> for {{ rule.errorCtxName }}<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> {{ rule.errorCtxName }}<'s> {
     /// The zero-based rule index of this context in its grammar.
     pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};

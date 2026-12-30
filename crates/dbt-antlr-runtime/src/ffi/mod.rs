@@ -95,13 +95,14 @@
 //!
 //! The [`client`] module supports two host styles:
 //!
-//! - **Dynamic host**: Call [`client::GrammarBundle::grammar`] and walk trees
-//!   through [`client::Tree::classify`], [`client::Tree::children`], and
-//!   [`client::Tree::labels`]. One compiled host can open multiple `cdylib`
-//!   bundles at the same time without symbol collisions or grammar codegen.
-//! - **Typed host**: Generate thin client modules with
+//! - **Dynamic host**: A dynamic host calls [`client::GrammarBundle::grammar`]
+//!   and walks trees through [`client::Tree::classify`],
+//!   [`client::Tree::children`], and [`client::Tree::labels`]. One compiled
+//!   host can open multiple `cdylib` bundles at the same time without symbol
+//!   collisions or grammar codegen.
+//! - **Typed host**: A typed host uses thin client modules generated with
 //!   `dbt-antlr-codegen --ffi-client-only` (`Config::ffi_client_only(true)`).
-//!   Bind a generated `<Parser>Client` or `<Lexer>Client` to a
+//!   It binds a `<Parser>Client` or `<Lexer>Client` to a
 //!   [`client::GrammarBundle`] with `bind` or `bind_as`. These methods compare
 //!   the loaded grammar schema against the generated expectations and return
 //!   [`client::BindError`] on drift.
@@ -109,7 +110,9 @@
 //! Each [`client::ParseSession`] and [`client::LexSession`] keeps the loaded
 //! bundle alive through an `Arc` keepalive until the last session drops.
 //!
-//! ```ignore
+//! ```no_run
+//! # #[cfg(all(feature = "ffi-dlopen", not(target_family = "wasm")))]
+//! # fn demo() -> Result<(), Box<dyn std::error::Error>> {
 //! use dbt_antlr_runtime::ffi::client::GrammarBundle;
 //!
 //! // SAFETY: The library is a trusted bundle built with `export_grammars!`.
@@ -117,6 +120,8 @@
 //! let grammar = bundle.grammar("csv")?;
 //! let session = grammar.parse_by_name("csvFile", "a,b\n1,2\n")?;
 //! assert_eq!(session.root().rule_name(), Some("csvFile"));
+//! # Ok(())
+//! # }
 //! ```
 
 #[cfg(not(target_pointer_width = "64"))]

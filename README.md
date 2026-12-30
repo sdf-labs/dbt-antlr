@@ -15,9 +15,9 @@ for SQL-like languages.
 - `crates/dbt-antlr-runtime` — our ANTLR4 runtime for Rust, plus the optional
   C ABI (`src/ffi/`, `include/antlr.h`, behind `features = ["ffi"]`) over
   parse trees and token lists for shared libraries and foreign-language
-  bindings. The `ffi::client` module provides a safe zero-copy Rust client API,
-  and `features = ["ffi-dlopen"]` loads grammar bundle `cdylib`s at runtime
-  via `GrammarBundle::open` for dynamic or `--ffi-client` typed hosts.
+  bindings. The `ffi::client` module provides a safe zero-copy Rust client API.
+  The `ffi-dlopen` feature loads grammar bundle `cdylib`s at runtime via
+  `GrammarBundle::open` for dynamic or `--ffi-client` typed hosts.
 - `python/` — the `dbt_antlr` Python package: zero-copy CFFI bindings and typed
   parse trees over `dbt_antlr_runtime::ffi`.
 - `tests/runtime-testsuite` — harness and vendored post-rendered corpus of the

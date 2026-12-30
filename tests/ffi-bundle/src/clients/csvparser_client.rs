@@ -16,31 +16,31 @@ use dbt_antlr_runtime::ffi::client::{
 };
 
 /// Default export name of this grammar in `export_grammars!`.
-#[allow(dead_code)]
+#[allow(dead_code, missing_docs)]
 pub const BUNDLE_NAME: &str = "csv";
 
-#[allow(dead_code)]
+#[allow(dead_code, missing_docs)]
 pub const EOF: i32 = -1;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const T__0: i32 = 1;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const T__1: i32 = 2;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const T__2: i32 = 3;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const WS: i32 = 4;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const TEXT: i32 = 5;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const STRING: i32 = 6;
 
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const RULE_csvFile: u32 = 0;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const RULE_hdr: u32 = 1;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const RULE_row: u32 = 2;
-#[allow(dead_code, non_upper_case_globals)]
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
 pub const RULE_field: u32 = 3;
 
 #[allow(dead_code)]
@@ -89,13 +89,13 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
 };
 
 /// Typed FFI client for the `CSVParser` parser.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CSVParserClient {
     grammar: Grammar,
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl CSVParserClient {
     /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the grammar schema.
     pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
@@ -373,7 +373,7 @@ impl CSVParserClient {
 }
 
 /// Entry rule marker for `csvFile`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CsvFileRule {}
 
@@ -383,7 +383,7 @@ impl __TypedRule for CsvFileRule {
 }
 
 /// Entry rule marker for `hdr`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HdrRule {}
 
@@ -393,7 +393,7 @@ impl __TypedRule for HdrRule {
 }
 
 /// Entry rule marker for `row`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowRule {}
 
@@ -403,7 +403,7 @@ impl __TypedRule for RowRule {
 }
 
 /// Entry rule marker for `field`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldRule {}
 
@@ -413,7 +413,7 @@ impl __TypedRule for FieldRule {
 }
 
 /// Typed rule context for `csvFile`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CsvFileContext<'s>(Tree<'s>);
@@ -451,7 +451,7 @@ impl<'s> TryFrom<Tree<'s>> for CsvFileContext<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> CsvFileContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -482,7 +482,7 @@ impl<'s> CsvFileContext<'s> {
 }
 
 /// Typed rule context for `hdr`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct HdrContext<'s>(Tree<'s>);
@@ -520,7 +520,7 @@ impl<'s> TryFrom<Tree<'s>> for HdrContext<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> HdrContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -536,7 +536,7 @@ impl<'s> HdrContext<'s> {
 }
 
 /// Typed rule context for `row`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RowContext<'s>(Tree<'s>);
@@ -574,7 +574,7 @@ impl<'s> TryFrom<Tree<'s>> for RowContext<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> RowContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
@@ -600,7 +600,7 @@ impl<'s> RowContext<'s> {
 }
 
 /// Typed rule context for `field`.
-#[allow(dead_code, non_camel_case_types)]
+#[allow(dead_code, missing_docs, non_camel_case_types)]
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FieldContext<'s>(Tree<'s>);
@@ -638,7 +638,7 @@ impl<'s> TryFrom<Tree<'s>> for FieldContext<'s> {
     }
 }
 
-#[allow(clippy::all, dead_code, non_snake_case)]
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
 impl<'s> FieldContext<'s> {
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
