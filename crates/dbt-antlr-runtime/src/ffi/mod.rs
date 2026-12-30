@@ -113,7 +113,7 @@ pub use grammar::{
     ANTLR_LABEL_RULE, ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
 };
 pub use lex::lex_all;
-pub use loader::{BundleApi, LoadError};
+pub use loader::{BoxedLoaderError, BundleApi, LoadError};
 pub use overlay::{
     AntlrChildrenStore, AntlrLeafBody, AntlrListLabel, AntlrListLabelStore, AntlrNodeBody,
     AntlrNodeChildren, AntlrRuleBody, AntlrToken, AntlrTreeNode, ANTLR_ABI_VERSION,

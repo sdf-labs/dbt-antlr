@@ -121,13 +121,14 @@ impl AntlrNodeChildren {
             return &[];
         }
         let ptr = if self.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline slots.
-            unsafe { self.storage.inline_slots.as_ptr() }
+            debug_assert!((self.len as usize) <= ANTLR_CHILDREN_INLINE_SLOTS);
+            (&raw const self.storage.inline_slots).cast::<*const AntlrTreeNode>()
         } else {
+            debug_assert!(self.len <= self.cap);
             // SAFETY: `cap != 0` selects the spilled array.
             unsafe { self.storage.spilled }
         };
-        // SAFETY: The caller guarantees `len` readable child pointers.
+        // SAFETY: The caller guarantees that `ptr` has `len` readable child pointers.
         unsafe { std::slice::from_raw_parts(ptr, self.len as usize) }
     }
 }
@@ -168,19 +169,31 @@ impl AntlrListLabel {
     /// `self.storage.spilled` must point to at least `self.len` readable
     /// pointers.
     #[inline]
-    pub unsafe fn list_values_slice(&self) -> &[*const c_void] {
+    pub unsafe fn as_slice(&self) -> &[*const c_void] {
         if self.len == 0 {
             return &[];
         }
         let ptr = if self.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline slots.
-            unsafe { self.storage.inline_slots.as_ptr() }
+            debug_assert!((self.len as usize) <= ANTLR_CHILDREN_INLINE_SLOTS);
+            (&raw const self.storage.inline_slots).cast::<*const c_void>()
         } else {
+            debug_assert!(self.len <= self.cap);
             // SAFETY: `cap != 0` selects the spilled array.
             unsafe { self.storage.spilled }
         };
-        // SAFETY: The caller guarantees `len` readable pointers.
+        // SAFETY: The caller guarantees that `ptr` has `len` readable pointers.
         unsafe { std::slice::from_raw_parts(ptr, self.len as usize) }
+    }
+
+    /// Alias for [`Self::as_slice`].
+    ///
+    /// # Safety
+    ///
+    /// See [`Self::as_slice`].
+    #[inline]
+    pub unsafe fn list_values_slice(&self) -> &[*const c_void] {
+        // SAFETY: The caller upholds the preconditions of `as_slice`.
+        unsafe { self.as_slice() }
     }
 }
 
@@ -258,7 +271,7 @@ pub struct AntlrTreeNode {
 }
 
 impl AntlrTreeNode {
-    /// Reads `label_tag` from `node` without dereferencing the full struct.
+    /// Reads `label_tag` from the node header.
     ///
     /// # Safety
     ///
@@ -269,7 +282,7 @@ impl AntlrTreeNode {
         unsafe { (&raw const (*node).label_tag).read() }
     }
 
-    /// Reads `node_tag` from `node` without dereferencing the full struct.
+    /// Reads `node_tag` from the node header.
     ///
     /// # Safety
     ///
@@ -280,7 +293,7 @@ impl AntlrTreeNode {
         unsafe { (&raw const (*node).node_tag).read() }
     }
 
-    /// Reads `invoking_state` from `node` without dereferencing the full struct.
+    /// Reads `invoking_state` from the node header.
     ///
     /// # Safety
     ///
@@ -572,10 +585,10 @@ mod tests {
 
     #[test]
     fn children_and_list_label_slices_handle_empty_inline_and_spilled() {
-        let p1 = 0x10usize as *const AntlrTreeNode;
-        let p2 = 0x20usize as *const AntlrTreeNode;
-        let p3 = 0x30usize as *const AntlrTreeNode;
-        let p4 = 0x40usize as *const AntlrTreeNode;
+        let p1: *const AntlrTreeNode = ptr::without_provenance(0x10);
+        let p2: *const AntlrTreeNode = ptr::without_provenance(0x20);
+        let p3: *const AntlrTreeNode = ptr::without_provenance(0x30);
+        let p4: *const AntlrTreeNode = ptr::without_provenance(0x40);
 
         let empty_spilled = AntlrNodeChildren {
             len: 0,
@@ -605,10 +618,10 @@ mod tests {
         };
         assert_eq!(unsafe { spilled.as_slice() }, &spilled_buf);
 
-        let v1 = 0x100usize as *const c_void;
-        let v2 = 0x200usize as *const c_void;
-        let v3 = 0x300usize as *const c_void;
-        let v4 = 0x400usize as *const c_void;
+        let v1: *const c_void = ptr::without_provenance(0x100);
+        let v2: *const c_void = ptr::without_provenance(0x200);
+        let v3: *const c_void = ptr::without_provenance(0x300);
+        let v4: *const c_void = ptr::without_provenance(0x400);
 
         let empty_list = AntlrListLabel {
             len: 0,
@@ -639,6 +652,31 @@ mod tests {
         assert_eq!(
             unsafe { spilled_list.list_values_slice() },
             &spilled_list_buf
+        );
+    }
+
+    #[test]
+    fn overlay_slices_read_partially_initialized_arena_list() {
+        let arena = crate::Arena::new();
+        let value = 42u64;
+        let mut list = crate::ArenaList::new();
+        list.push(&value, &arena);
+
+        let expected: *const c_void = ptr::from_ref(&value).cast();
+
+        // SAFETY: `AntlrListLabel` matches the layout of `ArenaList<&T>`.
+        // Inline slots 1..3 remain `MaybeUninit::uninit()`.
+        let label_overlay = unsafe { &*ptr::from_ref(&list).cast::<AntlrListLabel>() };
+        assert_eq!(label_overlay.len, 1);
+        assert_eq!(label_overlay.cap, 0);
+        assert_eq!(unsafe { label_overlay.as_slice() }, &[expected]);
+        assert_eq!(unsafe { label_overlay.list_values_slice() }, &[expected]);
+
+        // SAFETY: `AntlrNodeChildren` matches the layout of `ArenaList<&T>`.
+        let children_overlay = unsafe { &*ptr::from_ref(&list).cast::<AntlrNodeChildren>() };
+        assert_eq!(
+            unsafe { children_overlay.as_slice() },
+            &[expected.cast::<AntlrTreeNode>()]
         );
     }
 }

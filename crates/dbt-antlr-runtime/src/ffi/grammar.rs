@@ -489,8 +489,8 @@ pub enum GrammarInfoError {
         /// The field that holds the invalid UTF-8 bytes.
         field: &'static str,
     },
-    /// A rule has `alt_label_count == u32::MAX`, so `alt_label_count + 1`
-    /// overflows `u32`.
+    /// A rule has `alt_label_count > u16::MAX`, which does not fit in
+    /// `AntlrTreeNode::label_tag`.
     AltLabelCountOverflow {
         /// The rule index.
         rule_index: u32,
@@ -549,7 +549,7 @@ impl fmt::Display for GrammarInfoError {
             }
             Self::AltLabelCountOverflow { rule_index } => write!(
                 f,
-                "rule {rule_index} has alt_label_count == u32::MAX"
+                "rule {rule_index} has alt_label_count greater than u16::MAX"
             ),
             Self::InvalidLabelKind {
                 rule_index,
@@ -709,12 +709,13 @@ unsafe fn validate_rule(
     rule_index: u32,
     rule_count: u32,
 ) -> Result<(), GrammarInfoError> {
-    // SAFETY: Caller of `AntlrGrammarInfo::validate` guarantees readable static tables.
+    // SAFETY: The caller of `AntlrGrammarInfo::validate` guarantees readable static tables.
     unsafe {
         validate_str("AntlrRuleInfo::name", rule.name, true)?;
-        let Some(table_count) = rule.alt_label_count.checked_add(1) else {
+        if rule.alt_label_count > u32::from(u16::MAX) {
             return Err(GrammarInfoError::AltLabelCountOverflow { rule_index });
-        };
+        }
+        let table_count = rule.alt_label_count as usize + 1;
         let alt_labels = validate_slice(
             "AntlrRuleInfo::alt_labels",
             rule.alt_labels,
@@ -726,7 +727,7 @@ unsafe fn validate_rule(
         let label_tables = validate_slice(
             "AntlrRuleInfo::label_tables",
             rule.label_tables,
-            table_count as usize,
+            table_count,
         )?;
         for (table_idx, table) in label_tables.iter().enumerate() {
             let labels = validate_slice(
@@ -755,7 +756,7 @@ unsafe fn validate_label(
     label_index: u32,
     rule_count: u32,
 ) -> Result<(), GrammarInfoError> {
-    // SAFETY: Caller of `AntlrGrammarInfo::validate` guarantees readable string bytes.
+    // SAFETY: The caller of `AntlrGrammarInfo::validate` guarantees readable string bytes.
     unsafe {
         validate_str("AntlrLabelInfo::name", label.name, true)?;
     }
@@ -1146,6 +1147,18 @@ mod tests {
         };
         assert_eq!(
             validate_single_rule(&overflow_rule),
+            Err(GrammarInfoError::AltLabelCountOverflow { rule_index: 0 })
+        );
+
+        let u16_overflow_rule = AntlrRuleInfo {
+            name: AntlrStr::new("r"),
+            alt_labels: ptr::null(),
+            alt_label_count: u32::from(u16::MAX) + 1,
+            is_entry: true,
+            label_tables: ptr::null(),
+        };
+        assert_eq!(
+            validate_single_rule(&u16_overflow_rule),
             Err(GrammarInfoError::AltLabelCountOverflow { rule_index: 0 })
         );
 

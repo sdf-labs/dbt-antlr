@@ -1,5 +1,6 @@
 //! Dynamic and linked vtable loader for the `dbt_antlr_runtime::ffi` C ABI.
 
+use std::convert::Infallible;
 use std::error::Error;
 use std::ffi::{c_void, CStr};
 use std::fmt;
@@ -15,15 +16,48 @@ use super::abi::{
 };
 use super::overlay::ANTLR_ABI_VERSION;
 
-/// An error returned while opening a bundle or resolving its C ABI symbols.
-#[derive(Debug, PartialEq, Eq)]
-pub enum LoadError<E = Box<dyn Error + Send + Sync>> {
-    /// Opening the shared library failed.
+/// A type-erased error from a dynamic library or symbol loader.
+pub struct BoxedLoaderError(Box<dyn Error + Send + Sync + 'static>);
+
+impl BoxedLoaderError {
+    /// Wraps `error` in a [`BoxedLoaderError`].
+    pub fn new(error: impl Error + Send + Sync + 'static) -> Self {
+        Self(Box::new(error))
+    }
+
+    /// Returns a reference to the wrapped error.
+    pub fn inner(&self) -> &(dyn Error + Send + Sync + 'static) {
+        &*self.0
+    }
+}
+
+impl fmt::Debug for BoxedLoaderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl fmt::Display for BoxedLoaderError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
+impl Error for BoxedLoaderError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&*self.0)
+    }
+}
+
+/// An error that occurs when a client loads a bundle or its C ABI symbols.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoadError<E = BoxedLoaderError> {
+    /// The dynamic loader failed to open the shared library.
     Open {
         /// The error from the dynamic loader.
         source: E,
     },
-    /// Resolving a required C ABI symbol failed.
+    /// The symbol loader failed to resolve a required C ABI symbol.
     Symbol {
         /// The name of the C ABI symbol.
         symbol: &'static str,
@@ -56,6 +90,13 @@ impl<E> LoadError<E> {
             Self::NullSymbol { symbol } => LoadError::NullSymbol { symbol },
             Self::AbiMismatch { expected, actual } => LoadError::AbiMismatch { expected, actual },
         }
+    }
+}
+
+impl<E: Error + Send + Sync + 'static> LoadError<E> {
+    /// Erases the underlying loader error into a [`BoxedLoaderError`].
+    pub fn into_boxed(self) -> LoadError<BoxedLoaderError> {
+        self.map_source(BoxedLoaderError::new)
     }
 }
 
@@ -116,28 +157,28 @@ pub struct BundleApi {
 }
 
 impl BundleApi {
-    /// Resolves all C ABI entry points through `load` and verifies the ABI
-    /// version handshake.
+    /// Resolves all C ABI entry points through `load` and makes sure that the
+    /// ABI version matches.
     ///
-    /// This function resolves `antlr_abi_version` first and compares its return
-    /// value with [`ANTLR_ABI_VERSION`] before resolving any other symbol.
+    /// This function resolves `antlr_abi_version` first. It compares the return
+    /// value with [`ANTLR_ABI_VERSION`] before it resolves any other symbol.
     ///
     /// # Errors
     ///
-    /// Returns [`LoadError::Symbol`] if `load` fails, [`LoadError::NullSymbol`]
-    /// if `load` returns NULL, or [`LoadError::AbiMismatch`] if
-    /// `antlr_abi_version` returns a value other than [`ANTLR_ABI_VERSION`].
+    /// Returns [`LoadError::Symbol`] when `load` fails. Returns
+    /// [`LoadError::NullSymbol`] when `load` returns NULL. Returns
+    /// [`LoadError::AbiMismatch`] when `antlr_abi_version` does not return
+    /// [`ANTLR_ABI_VERSION`].
     ///
     /// # Safety
     ///
-    /// For each symbol name that `load` receives, every non-null pointer that
-    /// `load` returns must point to a valid C ABI function with the matching
-    /// signature from `include/antlr.h`, and those functions must remain valid
-    /// for as long as the returned [`BundleApi`] is used.
+    /// Every non-null pointer that `load` returns must point to a valid C ABI
+    /// function with the matching signature from `include/antlr.h`. Those
+    /// functions must stay valid while the returned [`BundleApi`] is in use.
     pub unsafe fn from_loader<E>(
         mut load: impl FnMut(&CStr) -> Result<*const c_void, E>,
     ) -> Result<Self, LoadError<E>> {
-        // SAFETY: Caller guarantees `load` returns a valid `AbiVersionFn`.
+        // SAFETY: The caller guarantees that `load` returns a valid `AbiVersionFn`.
         let abi_version: AbiVersionFn = unsafe { load_fn(&mut load, c"antlr_abi_version")? };
         // SAFETY: `abi_version` is a valid `extern "C" fn() -> u32`.
         let actual = unsafe { abi_version() };
@@ -147,7 +188,7 @@ impl BundleApi {
                 actual,
             });
         }
-        // SAFETY: Caller guarantees `load` returns valid pointers for each symbol.
+        // SAFETY: The caller guarantees that `load` returns valid pointers for each symbol.
         unsafe {
             Ok(Self {
                 abi_version,
@@ -169,21 +210,21 @@ impl BundleApi {
         }
     }
 
-    /// Binds the statically linked C ABI entry points and verifies the ABI
-    /// version handshake.
+    /// Binds the statically linked C ABI entry points and makes sure that the
+    /// ABI version matches.
     ///
     /// # Errors
     ///
-    /// Returns [`LoadError::AbiMismatch`] if `antlr_abi_version` returns a
-    /// value other than [`ANTLR_ABI_VERSION`].
+    /// Returns [`LoadError::AbiMismatch`] when `antlr_abi_version` does not
+    /// return [`ANTLR_ABI_VERSION`].
     ///
     /// # Safety
     ///
     /// The binary must link a grammar bundle that exports the `antlr_*` C ABI
     /// symbols.
     #[inline]
-    pub unsafe fn from_linked() -> Result<Self, LoadError> {
-        // SAFETY: Caller guarantees the linked binary exports `antlr_abi_version`.
+    pub unsafe fn from_linked() -> Result<Self, LoadError<Infallible>> {
+        // SAFETY: The caller guarantees that the linked binary exports `antlr_abi_version`.
         let actual = unsafe { antlr_abi_version() };
         if actual != ANTLR_ABI_VERSION {
             return Err(LoadError::AbiMismatch {
@@ -211,22 +252,22 @@ impl BundleApi {
     ///
     /// # Errors
     ///
-    /// Returns [`LoadError::Symbol`] if a symbol cannot be resolved,
-    /// [`LoadError::NullSymbol`] if a symbol resolves to NULL, or
-    /// [`LoadError::AbiMismatch`] if `antlr_abi_version` does not equal
+    /// Returns [`LoadError::Symbol`] when a symbol is missing. Returns
+    /// [`LoadError::NullSymbol`] when a symbol resolves to NULL. Returns
+    /// [`LoadError::AbiMismatch`] when `antlr_abi_version` does not equal
     /// [`ANTLR_ABI_VERSION`].
     ///
     /// # Safety
     ///
-    /// `library` must be a `dbt_antlr_runtime::ffi` bundle compiled with
-    /// compatible C ABI symbols, and `library` must stay loaded for as long as
-    /// the returned [`BundleApi`] is used.
+    /// `library` must be a `dbt_antlr_runtime::ffi` bundle with compatible C
+    /// ABI symbols. `library` must stay loaded while the returned [`BundleApi`]
+    /// is in use.
     #[cfg(all(feature = "ffi-dlopen", not(target_family = "wasm")))]
     pub unsafe fn from_library(
         library: &libloading::Library,
     ) -> Result<Self, LoadError<libloading::Error>> {
-        // SAFETY: Caller guarantees `library` exports valid `antlr_*` symbols
-        // and outlives the returned `BundleApi`.
+        // SAFETY: The caller guarantees that `library` exports valid `antlr_*`
+        // symbols and outlives the returned `BundleApi`.
         unsafe {
             Self::from_loader(|name| {
                 let symbol: libloading::Symbol<'_, *const c_void> =
@@ -250,7 +291,7 @@ unsafe fn load_fn<F, E>(
         assert!(size_of::<F>() == size_of::<*const c_void>());
         assert!(align_of::<F>() == align_of::<*const c_void>());
     }
-    // SAFETY: Caller guarantees `ptr` is a non-null function pointer of type `F`.
+    // SAFETY: The caller guarantees that `ptr` is a non-null function pointer of type `F`.
     Ok(unsafe { std::mem::transmute_copy(&ptr) })
 }
 
@@ -422,5 +463,32 @@ mod tests {
                 source: "missing".to_owned(),
             }
         );
+    }
+
+    #[test]
+    fn load_error_implements_std_error_and_boxes_sources() {
+        fn assert_std_error<T: Error + Send + Sync + 'static>() {}
+
+        assert_std_error::<BoxedLoaderError>();
+        assert_std_error::<LoadError>();
+        assert_std_error::<LoadError<Infallible>>();
+        #[cfg(all(feature = "ffi-dlopen", not(target_family = "wasm")))]
+        assert_std_error::<LoadError<libloading::Error>>();
+
+        let io_err = std::io::Error::new(std::io::ErrorKind::NotFound, "missing .so");
+        let typed: LoadError<std::io::Error> = LoadError::Open { source: io_err };
+        let boxed: LoadError = typed.into_boxed();
+        assert!(boxed.to_string().contains("missing .so"));
+        let source = boxed.source().expect("Open has source");
+        assert!(source.to_string().contains("missing .so"));
+        assert!(source.source().is_some());
+
+        let linked_err: LoadError<Infallible> = LoadError::AbiMismatch {
+            expected: ANTLR_ABI_VERSION,
+            actual: 0,
+        };
+        let copied = linked_err;
+        assert_eq!(copied, linked_err);
+        assert!(copied.source().is_none());
     }
 }
