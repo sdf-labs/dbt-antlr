@@ -13,22 +13,25 @@ use dbt_antlr_runtime::ffi::client::{
     GrammarError, LabelKind, NodeConversionError, NodeKind, ParseError, TypedNode as _,
 };
 
-#[path = "../src/clients/csvlexer_client.rs"]
-mod csv_lexer;
-#[path = "../src/clients/csvparser_client.rs"]
-mod csv_parser;
-#[path = "../src/clients/keywordslexer_client.rs"]
-mod keywords_lexer;
-#[path = "../src/clients/keywordsparser_client.rs"]
-mod keywords_parser;
-#[path = "../src/clients/labelkindslexer_client.rs"]
-mod labelkinds_lexer;
-#[path = "../src/clients/labelkindsparser_client.rs"]
-mod labelkinds_parser;
-#[path = "../src/clients/labelslexer_client.rs"]
-mod labels_lexer;
-#[path = "../src/clients/labelsparser_client.rs"]
-mod labels_parser;
+#[rustfmt::skip]
+#[path = "../src/clients"]
+mod clients {
+    pub mod csvlexer_client;
+    pub mod csvparser_client;
+    pub mod keywordslexer_client;
+    pub mod keywordsparser_client;
+    pub mod labelkindslexer_client;
+    pub mod labelkindsparser_client;
+    pub mod labelslexer_client;
+    pub mod labelsparser_client;
+}
+
+use clients::{
+    csvlexer_client as csv_lexer, csvparser_client as csv_parser,
+    keywordslexer_client as keywords_lexer, keywordsparser_client as keywords_parser,
+    labelkindslexer_client as labelkinds_lexer, labelkindsparser_client as labelkinds_parser,
+    labelslexer_client as labels_lexer, labelsparser_client as labels_parser,
+};
 
 fn bundle() -> GrammarBundle {
     // SAFETY: `dbt-antlr-ffi-test-bundle` exports the linked `antlr_*` symbols.
@@ -110,6 +113,15 @@ fn typed_csv_contexts_accessors_and_sessions() {
     .join()
     .expect("thread succeeded");
     assert_eq!(moved_text, ("3".to_owned(), "x,y\n3,4\n".to_owned()));
+
+    let owned_from_box_str = client
+        .csvFile_owned(Box::<str>::from("m,n\n5,6\n"))
+        .expect("owned parse accepts Box<str> via Into<Box<[u8]>>");
+    assert_eq!(owned_from_box_str.root().row_iter().count(), 1);
+    let owned_from_slice = client
+        .csvFile_owned(b"m,n\n5,6\n".as_slice())
+        .expect("owned parse accepts &[u8] via Into<Box<[u8]>>");
+    assert_eq!(owned_from_slice.root().row_iter().count(), 1);
 
     let lex_client = csv_lexer::CSVLexerClient::bind(&b).expect("csv lexer binds");
     let lex_session = lex_client.lex("a,b\n").expect("csv lex");
@@ -466,6 +478,12 @@ fn try_from_tree_validates_kind_grammar_rule_and_alternative() {
     let e_tree = labels_session.root().as_tree();
     let add = labels_parser::AddContext::try_from(e_tree).expect("AddContext matches");
     assert_eq!(add.as_tree(), e_tree);
+    assert_eq!(labels_parser::AddContext::RULE_INDEX, labels_parser::RULE_e);
+    assert_eq!(labels_parser::AddContext::ALT_INDEX, 0);
+    assert_eq!(
+        labels_parser::EErrorContext::RULE_INDEX,
+        labels_parser::RULE_e
+    );
     let wrong_alt = labels_parser::MultContext::try_from(e_tree).expect_err("Mult != Add");
     assert_eq!(
         wrong_alt,
@@ -743,6 +761,30 @@ fn bind_error_detects_vocabulary_drift() {
         .expect_err("lexer literal prefix mismatch");
     assert!(matches!(
         lex_lit_err,
+        BindError::LiteralNamesMismatch { .. }
+    ));
+
+    let empty_literals_lex = ExpectedLexer {
+        symbolic_names: csv.symbolic_names(),
+        literal_names: &[],
+    };
+    let empty_lit_err = csv.validate_expected_lexer(&empty_literals_lex).expect_err(
+        "empty expected literal_names must fail when bundle has literals in 0..vocab_len",
+    );
+    assert!(matches!(
+        empty_lit_err,
+        BindError::LiteralNamesMismatch { .. }
+    ));
+
+    let trailing_slot_lit = ExpectedLexer {
+        symbolic_names: &[None, None, None, None, Some("WS")],
+        literal_names: &[None, Some("','"), Some("'\\r'"), Some("'\\n'"), Some("' '")],
+    };
+    let trailing_slot_err = csv
+        .validate_expected_lexer(&trailing_slot_lit)
+        .expect_err("trailing None-trimmed literal slot mismatch must fail");
+    assert!(matches!(
+        trailing_slot_err,
         BindError::LiteralNamesMismatch { .. }
     ));
 }

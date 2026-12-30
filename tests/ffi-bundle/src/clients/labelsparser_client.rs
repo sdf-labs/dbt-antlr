@@ -5,9 +5,18 @@
 use std::ops::Deref;
 
 use dbt_antlr_runtime::ffi::client::{
-    BindError, ExpectedGrammar, ExpectedLabel, ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
-    LabelKind, NodeConversionError, ParseError, RuleChildrenIter, Token, Tree, TypedNode,
-    TypedParseSession, TypedRule, check_alt_tree, check_rule_tree,
+    BindError, ExpectedGrammar,
+    ExpectedLabel,
+    ExpectedRule as __ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
+    LabelKind,
+    NodeConversionError,
+    ParseError,
+    RuleChildrenIter,
+    Token,
+    Tree, TypedNode,
+    TypedParseSession, TypedRule as __TypedRule,
+    check_alt_tree,
+    check_rule_tree,
 };
 
 /// Default export name of this grammar in `export_grammars!`.
@@ -32,17 +41,19 @@ pub const RULE_blk: u32 = 2;
 
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
-        ExpectedRule {
+        __ExpectedRule {
             name: "s",
             is_entry: true,
             alt_labels: &[],
-            label_tables: &[&[ExpectedLabel {
-                name: "q",
-                kind: LabelKind::Rule,
-                target_rule: Some(1),
-            }]],
+            label_tables: &[&[
+                ExpectedLabel {
+                    name: "q",
+                    kind: LabelKind::Rule,
+                    target_rule: Some(1),
+                },
+            ]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "e",
             is_entry: true,
             alt_labels: &["add", "parens", "mult", "dec", "anID", "anInt", "inc"],
@@ -59,11 +70,13 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
                         target_rule: Some(1),
                     },
                 ],
-                &[ExpectedLabel {
-                    name: "x",
-                    kind: LabelKind::Rule,
-                    target_rule: Some(1),
-                }],
+                &[
+                    ExpectedLabel {
+                        name: "x",
+                        kind: LabelKind::Rule,
+                        target_rule: Some(1),
+                    },
+                ],
                 &[
                     ExpectedLabel {
                         name: "a",
@@ -81,22 +94,26 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
                         target_rule: Some(1),
                     },
                 ],
-                &[ExpectedLabel {
-                    name: "x",
-                    kind: LabelKind::Rule,
-                    target_rule: Some(1),
-                }],
+                &[
+                    ExpectedLabel {
+                        name: "x",
+                        kind: LabelKind::Rule,
+                        target_rule: Some(1),
+                    },
+                ],
                 &[],
                 &[],
-                &[ExpectedLabel {
-                    name: "x",
-                    kind: LabelKind::Rule,
-                    target_rule: Some(1),
-                }],
+                &[
+                    ExpectedLabel {
+                        name: "x",
+                        kind: LabelKind::Rule,
+                        target_rule: Some(1),
+                    },
+                ],
                 &[],
             ],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "blk",
             is_entry: true,
             alt_labels: &[],
@@ -156,7 +173,10 @@ impl LabelsParserClient {
     }
 
     /// Parses `input` from rule `s` in strict mode.
-    pub fn s<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, SRule>, ParseError> {
+    pub fn s<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, SRule>, ParseError> {
         let session = self.grammar.parse(RULE_s, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -173,7 +193,10 @@ impl LabelsParserClient {
     }
 
     /// Parses UTF-8 `input` bytes from rule `s` in strict mode.
-    pub fn s_bytes<'i>(&self, input: &'i [u8]) -> Result<TypedParseSession<'i, SRule>, ParseError> {
+    pub fn s_bytes<'i>(
+        &self,
+        input: &'i [u8],
+    ) -> Result<TypedParseSession<'i, SRule>, ParseError> {
         let session = self.grammar.parse_bytes(RULE_s, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -184,13 +207,18 @@ impl LabelsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, SRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_s, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_s, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses owned UTF-8 `input` bytes from rule `s` in strict mode.
-    pub fn s_owned(&self, input: Vec<u8>) -> Result<TypedParseSession<'static, SRule>, ParseError> {
+    pub fn s_owned(
+        &self,
+        input: impl Into<Box<[u8]>>,
+    ) -> Result<TypedParseSession<'static, SRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_s, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -199,15 +227,20 @@ impl LabelsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `s` in recovery mode.
     pub fn s_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, SRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_s, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_s, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses `input` from rule `e` in strict mode.
-    pub fn e<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, ERule>, ParseError> {
+    pub fn e<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, ERule>, ParseError> {
         let session = self.grammar.parse(RULE_e, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -224,7 +257,10 @@ impl LabelsParserClient {
     }
 
     /// Parses UTF-8 `input` bytes from rule `e` in strict mode.
-    pub fn e_bytes<'i>(&self, input: &'i [u8]) -> Result<TypedParseSession<'i, ERule>, ParseError> {
+    pub fn e_bytes<'i>(
+        &self,
+        input: &'i [u8],
+    ) -> Result<TypedParseSession<'i, ERule>, ParseError> {
         let session = self.grammar.parse_bytes(RULE_e, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -235,13 +271,18 @@ impl LabelsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, ERule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_e, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_e, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses owned UTF-8 `input` bytes from rule `e` in strict mode.
-    pub fn e_owned(&self, input: Vec<u8>) -> Result<TypedParseSession<'static, ERule>, ParseError> {
+    pub fn e_owned(
+        &self,
+        input: impl Into<Box<[u8]>>,
+    ) -> Result<TypedParseSession<'static, ERule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_e, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -250,15 +291,20 @@ impl LabelsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `e` in recovery mode.
     pub fn e_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, ERule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_e, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_e, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses `input` from rule `blk` in strict mode.
-    pub fn blk<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, BlkRule>, ParseError> {
+    pub fn blk<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, BlkRule>, ParseError> {
         let session = self.grammar.parse(RULE_blk, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -289,7 +335,9 @@ impl LabelsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, BlkRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_blk, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_blk, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -297,7 +345,7 @@ impl LabelsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `blk` in strict mode.
     pub fn blk_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, BlkRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_blk, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -307,9 +355,11 @@ impl LabelsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `blk` in recovery mode.
     pub fn blk_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, BlkRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_blk, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_blk, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -317,27 +367,27 @@ impl LabelsParserClient {
 
 /// Entry rule marker for `s`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SRule;
+pub enum SRule {}
 
-impl TypedRule for SRule {
+impl __TypedRule for SRule {
     type Node<'s> = SContext<'s>;
     const RULE_INDEX: u32 = RULE_s;
 }
 
 /// Entry rule marker for `e`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ERule;
+pub enum ERule {}
 
-impl TypedRule for ERule {
+impl __TypedRule for ERule {
     type Node<'s> = EContext<'s>;
     const RULE_INDEX: u32 = RULE_e;
 }
 
 /// Entry rule marker for `blk`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BlkRule;
+pub enum BlkRule {}
 
-impl TypedRule for BlkRule {
+impl __TypedRule for BlkRule {
     type Node<'s> = BlkContext<'s>;
     const RULE_INDEX: u32 = RULE_blk;
 }
@@ -386,6 +436,7 @@ impl<'s> SContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -396,6 +447,7 @@ impl<'s> SContext<'s> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
         unsafe { self.0.child_by_rule_typed::<BlkContext<'s>>(0) }
     }
+
     /// Element label `q`.
     #[inline]
     pub fn q(&self) -> Option<EContext<'s>> {
@@ -500,22 +552,6 @@ impl<'s> Deref for AddContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for AddContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for AddContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<AddContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: AddContext<'s>) -> Self {
@@ -532,11 +568,18 @@ impl<'s> TryFrom<Tree<'s>> for AddContext<'s> {
 }
 
 impl<'s> AddContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 0;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self, i: usize) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -552,6 +595,7 @@ impl<'s> AddContext<'s> {
     pub fn e_all(&self) -> Vec<EContext<'s>> {
         self.e_iter().collect()
     }
+
     /// Element label `a`.
     #[inline]
     pub fn a(&self) -> Option<EContext<'s>> {
@@ -580,22 +624,6 @@ impl<'s> Deref for ParensContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for ParensContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for ParensContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<ParensContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: ParensContext<'s>) -> Self {
@@ -612,16 +640,24 @@ impl<'s> TryFrom<Tree<'s>> for ParensContext<'s> {
 }
 
 impl<'s> ParensContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 1;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
         unsafe { self.0.child_by_rule_typed::<EContext<'s>>(0) }
     }
+
     /// Element label `x`.
     #[inline]
     pub fn x(&self) -> Option<EContext<'s>> {
@@ -644,22 +680,6 @@ impl<'s> Deref for MultContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for MultContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for MultContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<MultContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: MultContext<'s>) -> Self {
@@ -676,11 +696,18 @@ impl<'s> TryFrom<Tree<'s>> for MultContext<'s> {
 }
 
 impl<'s> MultContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 2;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self, i: usize) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -696,6 +723,7 @@ impl<'s> MultContext<'s> {
     pub fn e_all(&self) -> Vec<EContext<'s>> {
         self.e_iter().collect()
     }
+
     /// Element label `a`.
     #[inline]
     pub fn a(&self) -> Option<EContext<'s>> {
@@ -729,22 +757,6 @@ impl<'s> Deref for DecContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for DecContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for DecContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<DecContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: DecContext<'s>) -> Self {
@@ -761,16 +773,24 @@ impl<'s> TryFrom<Tree<'s>> for DecContext<'s> {
 }
 
 impl<'s> DecContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 3;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
         unsafe { self.0.child_by_rule_typed::<EContext<'s>>(0) }
     }
+
     /// Element label `x`.
     #[inline]
     pub fn x(&self) -> Option<EContext<'s>> {
@@ -793,22 +813,6 @@ impl<'s> Deref for AnIDContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for AnIDContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for AnIDContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<AnIDContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: AnIDContext<'s>) -> Self {
@@ -825,11 +829,18 @@ impl<'s> TryFrom<Tree<'s>> for AnIDContext<'s> {
 }
 
 impl<'s> AnIDContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 4;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn ID(&self) -> Option<Token<'s>> {
         self.0.token_by_type(9, 0)
@@ -850,22 +861,6 @@ impl<'s> Deref for AnIntContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for AnIntContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for AnIntContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<AnIntContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: AnIntContext<'s>) -> Self {
@@ -882,11 +877,18 @@ impl<'s> TryFrom<Tree<'s>> for AnIntContext<'s> {
 }
 
 impl<'s> AnIntContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 5;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn INT(&self) -> Option<Token<'s>> {
         self.0.token_by_type(10, 0)
@@ -907,22 +909,6 @@ impl<'s> Deref for IncContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for IncContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for IncContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<IncContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: IncContext<'s>) -> Self {
@@ -939,16 +925,24 @@ impl<'s> TryFrom<Tree<'s>> for IncContext<'s> {
 }
 
 impl<'s> IncContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = 6;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn e(&self) -> Option<EContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
         unsafe { self.0.child_by_rule_typed::<EContext<'s>>(0) }
     }
+
     /// Element label `x`.
     #[inline]
     pub fn x(&self) -> Option<EContext<'s>> {
@@ -971,22 +965,6 @@ impl<'s> Deref for EErrorContext<'s> {
     }
 }
 
-impl<'s> FromRuleTree<'s> for EErrorContext<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for EErrorContext<'s> {
-    const RULE_INDEX: u32 = RULE_e;
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
-    }
-}
-
 impl<'s> From<EErrorContext<'s>> for EContext<'s> {
     #[inline]
     fn from(ctx: EErrorContext<'s>) -> Self {
@@ -1003,6 +981,9 @@ impl<'s> TryFrom<Tree<'s>> for EErrorContext<'s> {
 }
 
 impl<'s> EErrorContext<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = RULE_e;
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
@@ -1054,6 +1035,7 @@ impl<'s> BlkContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn s(&self) -> Option<SContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.

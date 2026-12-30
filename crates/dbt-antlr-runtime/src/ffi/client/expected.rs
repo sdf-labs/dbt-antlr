@@ -338,9 +338,16 @@ impl GrammarInner {
     ) -> Result<(), BindError> {
         let grammar_name = self.name.as_ref();
 
-        if self.symbolic_names.len() < expected.symbolic_names.len()
-            || &self.symbolic_names[..expected.symbolic_names.len()] != expected.symbolic_names
-        {
+        let vocab_len = expected
+            .symbolic_names
+            .len()
+            .max(expected.literal_names.len());
+        let actual_vocab_len = self.symbolic_names.len().max(self.literal_names.len());
+
+        if (0..vocab_len).any(|i| {
+            self.symbolic_names.get(i).copied().flatten()
+                != expected.symbolic_names.get(i).copied().flatten()
+        }) {
             return Err(BindError::SymbolicNamesMismatch {
                 grammar: grammar_name.to_owned(),
                 expected: expected
@@ -356,8 +363,10 @@ impl GrammarInner {
             });
         }
 
-        if self.literal_names.len() < expected.literal_names.len()
-            || &self.literal_names[..expected.literal_names.len()] != expected.literal_names
+        if (0..vocab_len).any(|i| {
+            self.literal_names.get(i).copied().flatten()
+                != expected.literal_names.get(i).copied().flatten()
+        }) || actual_vocab_len < vocab_len
         {
             return Err(BindError::LiteralNamesMismatch {
                 grammar: grammar_name.to_owned(),
@@ -381,15 +390,15 @@ impl GrammarInner {
 impl Grammar {
     /// Makes sure that this grammar matches the parser schema in `expected`.
     ///
-    /// Checks rule names, entry flags, alternative labels, element-label
+    /// Compares rule names, entry flags, alternative labels, element-label
     /// tables, symbolic token names, and literal token names for exact
     /// equality.
     pub fn validate_expected(&self, expected: &ExpectedGrammar<'_>) -> Result<(), BindError> {
         self.inner.validate_expected(expected)
     }
 
-    /// Makes sure that this grammar starts with the lexer token tables in
-    /// `expected`.
+    /// Makes sure that this grammar matches the lexer token tables in
+    /// `expected` across the full lexer token range.
     pub fn validate_expected_lexer(&self, expected: &ExpectedLexer<'_>) -> Result<(), BindError> {
         self.inner.validate_expected_lexer(expected)
     }

@@ -306,3 +306,30 @@ fn config_writes_ffi_client_out_dir_and_client_only() {
     assert!(!only_dir.join("csvparser.rs").exists());
     assert!(!only_dir.join("csvparser_ffi.rs").exists());
 }
+
+#[test]
+fn expected_and_typed_rules_and_trait_member_escapes_avoid_collisions() {
+    let scratch = ScratchGrammar::new(
+        "expected-typed-rules",
+        "Tricky.g4",
+        "grammar Tricky;\n\
+         expected : typed clone=ID into=ID try_from=ID ;\n\
+         typed : ExpectedRule ;\n\
+         ExpectedRule : 'x' ;\n\
+         ID : [a-z]+ ;\n\
+         WS : ' ' -> skip ;\n",
+    );
+    let output = emit(&scratch.path, false, true).expect("emission succeeds");
+    let parser = file(&output.ffi_client_files, "trickyparser_client.rs");
+    assert!(parser.contains("ExpectedRule as __ExpectedRule"));
+    assert!(parser.contains("TypedRule as __TypedRule"));
+    assert!(parser.contains("pub enum ExpectedRule {}"));
+    assert!(parser.contains("pub enum TypedRule {}"));
+    assert!(parser.contains("impl __TypedRule for ExpectedRule"));
+    assert!(parser.contains("impl __TypedRule for TypedRule"));
+    assert!(parser.contains("pub const ExpectedRule: i32 = 1;"));
+    assert!(parser.contains("pub fn clone_(&self)"));
+    assert!(parser.contains("pub fn into_(&self)"));
+    assert!(parser.contains("pub fn try_from_(&self)"));
+    assert!(!parser.contains("    }}"));
+}

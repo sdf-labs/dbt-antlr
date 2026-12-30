@@ -123,7 +123,7 @@ use dbt_antlr_runtime::ffi::client::{
 {% if hasLabels %}
     ExpectedLabel,
 {% endif %}
-    ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
+    ExpectedRule as __ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
 {% if hasLabels %}
     LabelKind,
 {% endif %}
@@ -148,7 +148,7 @@ use dbt_antlr_runtime::ffi::client::{
 {% endif %}
     Tree, TypedNode,
 {% if hasEntryRules %}
-    TypedParseSession, TypedRule,
+    TypedParseSession, TypedRule as __TypedRule,
 {% endif %}
 {% if hasAlts %}
     check_alt_tree,
@@ -171,7 +171,7 @@ pub const {{ rule.ruleConstName }}: u32 = {{ rule.index }};
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
 {% for rule in rules %}
-        ExpectedRule {
+        __ExpectedRule {
             name: {{ rule.name | rust_str }},
             is_entry: {{ "true" if rule.entry else "false" }},
 {% if rule.alts | length == 0 %}
@@ -272,7 +272,7 @@ impl {{ clientName }} {
     /// Parses owned UTF-8 `input` bytes from rule `{{ rule.name }}` in strict mode.
     pub fn {{ rule.entryMethodStem }}_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, {{ rule.ruleMarkerName }}>, ParseError> {
         let session = self.grammar.parse_owned({{ rule.ruleConstName }}, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -282,7 +282,7 @@ impl {{ clientName }} {
     /// Parses owned UTF-8 `input` bytes from rule `{{ rule.name }}` in recovery mode.
     pub fn {{ rule.entryMethodStem }}_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, {{ rule.ruleMarkerName }}>, ParseError> {
         let session = self
             .grammar
@@ -296,9 +296,9 @@ impl {{ clientName }} {
 
 /// Entry rule marker for `{{ rule.name }}`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct {{ rule.ruleMarkerName }};
+pub enum {{ rule.ruleMarkerName }} {}
 
-impl TypedRule for {{ rule.ruleMarkerName }} {
+impl __TypedRule for {{ rule.ruleMarkerName }} {
     type Node<'s> = {{ rule.ctxName }}<'s>;
     const RULE_INDEX: u32 = {{ rule.ruleConstName }};
 }
@@ -350,12 +350,12 @@ impl<'s> {{ rule.ctxName }}<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
-{%- if rule.getters | length > 0 %}
+{% if rule.getters | length > 0 %}
 {{ render_getters(rule.getters, "self.0") }}
-{%- endif %}
-{%- if rule.labels | length > 0 %}
+{% endif %}
+{% if rule.labels | length > 0 %}
 {{ render_labels(rule.labels, "self.0") }}
-{%- endif %}
+{% endif %}
 }
 {% else %}
 
@@ -421,12 +421,12 @@ impl<'s> {{ rule.ctxName }}<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         *self
     }
-{%- if rule.getters | length > 0 %}
+{% if rule.getters | length > 0 %}
 {{ render_getters(rule.getters, "self.as_tree()") }}
-{%- endif %}
-{%- if rule.labels | length > 0 %}
+{% endif %}
+{% if rule.labels | length > 0 %}
 {{ render_labels(rule.labels, "self.as_tree()") }}
-{%- endif %}
+{% endif %}
 }
 {% for alt in rule.alts %}
 
@@ -441,22 +441,6 @@ impl<'s> Deref for {{ alt.ctxName }}<'s> {
     #[inline]
     fn deref(&self) -> &Tree<'s> {
         &self.0
-    }
-}
-
-impl<'s> FromRuleTree<'s> for {{ alt.ctxName }}<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for {{ alt.ctxName }}<'s> {
-    const RULE_INDEX: u32 = {{ rule.ruleConstName }};
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
     }
 }
 
@@ -476,17 +460,23 @@ impl<'s> TryFrom<Tree<'s>> for {{ alt.ctxName }}<'s> {
 }
 
 impl<'s> {{ alt.ctxName }}<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = {{ alt.index }};
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
-{%- if alt.getters | length > 0 %}
+{% if alt.getters | length > 0 %}
 {{ render_getters(alt.getters, "self.0") }}
-{%- endif %}
-{%- if alt.labels | length > 0 %}
+{% endif %}
+{% if alt.labels | length > 0 %}
 {{ render_labels(alt.labels, "self.0") }}
-{%- endif %}
+{% endif %}
 }
 {% endfor %}
 
@@ -501,22 +491,6 @@ impl<'s> Deref for {{ rule.errorCtxName }}<'s> {
     #[inline]
     fn deref(&self) -> &Tree<'s> {
         &self.0
-    }
-}
-
-impl<'s> FromRuleTree<'s> for {{ rule.errorCtxName }}<'s> {
-    #[inline]
-    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
-        Self(tree)
-    }
-}
-
-impl<'s> TypedNode<'s> for {{ rule.errorCtxName }}<'s> {
-    const RULE_INDEX: u32 = {{ rule.ruleConstName }};
-
-    #[inline]
-    fn as_tree(self) -> Tree<'s> {
-        self.0
     }
 }
 
@@ -536,17 +510,20 @@ impl<'s> TryFrom<Tree<'s>> for {{ rule.errorCtxName }}<'s> {
 }
 
 impl<'s> {{ rule.errorCtxName }}<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
     /// Returns the underlying untyped [`Tree`] view.
     #[inline]
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
-{%- if rule.getters | length > 0 %}
+{% if rule.getters | length > 0 %}
 {{ render_getters(rule.getters, "self.0") }}
-{%- endif %}
-{%- if rule.labels | length > 0 %}
+{% endif %}
+{% if rule.labels | length > 0 %}
 {{ render_labels(rule.labels, "self.0") }}
-{%- endif %}
+{% endif %}
 }
 {% endif %}
 {% endfor %}

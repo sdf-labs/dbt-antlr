@@ -179,8 +179,8 @@ impl Config {
     }
 
     /// Generates only `<parser>_client.rs` and `<lexer>_client.rs`
-    /// (`--ffi-client-only`), skipping recognizers, listeners, visitors, and
-    /// `<parser>_ffi.rs`. Default: `false`.
+    /// (`--ffi-client-only`). Does not emit recognizers, listeners, visitors,
+    /// or `<parser>_ffi.rs`. Default: `false`.
     pub const fn ffi_client_only(&mut self, enabled: bool) -> &mut Self {
         self.ffi_client_only = enabled;
         self

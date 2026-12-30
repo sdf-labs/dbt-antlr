@@ -5,9 +5,16 @@
 use std::ops::Deref;
 
 use dbt_antlr_runtime::ffi::client::{
-    BindError, ExpectedGrammar, ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
-    NodeConversionError, ParseError, RuleChildrenIter, Token, TokensByTypeIter, Tree, TypedNode,
-    TypedParseSession, TypedRule, check_rule_tree,
+    BindError, ExpectedGrammar,
+    ExpectedRule as __ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
+    NodeConversionError,
+    ParseError,
+    RuleChildrenIter,
+    Token,
+    TokensByTypeIter,
+    Tree, TypedNode,
+    TypedParseSession, TypedRule as __TypedRule,
+    check_rule_tree,
 };
 
 /// Default export name of this grammar in `export_grammars!`.
@@ -37,37 +44,37 @@ pub const RULE_boom: u32 = 5;
 
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
-        ExpectedRule {
+        __ExpectedRule {
             name: "from",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "statement",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "class",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "lambda",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "nested",
             is_entry: false,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "boom",
             is_entry: true,
             alt_labels: &[],
@@ -134,7 +141,10 @@ impl KeywordsParserClient {
     }
 
     /// Parses `input` from rule `from` in strict mode.
-    pub fn from<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, FromRule>, ParseError> {
+    pub fn from<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, FromRule>, ParseError> {
         let session = self.grammar.parse(RULE_from, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -165,7 +175,9 @@ impl KeywordsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, FromRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_from, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_from, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -173,7 +185,7 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `from` in strict mode.
     pub fn from_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, FromRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_from, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -183,9 +195,11 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `from` in recovery mode.
     pub fn from_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, FromRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_from, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_from, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -225,7 +239,9 @@ impl KeywordsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, StatementRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_statement, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_statement, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -233,7 +249,7 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `statement` in strict mode.
     pub fn statement_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, StatementRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_statement, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -243,9 +259,11 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `statement` in recovery mode.
     pub fn statement_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, StatementRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_statement, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_statement, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -285,7 +303,9 @@ impl KeywordsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, ClassRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_class, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_class, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -293,7 +313,7 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `class` in strict mode.
     pub fn class_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, ClassRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_class, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -303,9 +323,11 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `class` in recovery mode.
     pub fn class_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, ClassRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_class, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_class, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -345,7 +367,9 @@ impl KeywordsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, LambdaRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_lambda, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_lambda, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -353,7 +377,7 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `lambda` in strict mode.
     pub fn lambda_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, LambdaRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_lambda, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -363,15 +387,20 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `lambda` in recovery mode.
     pub fn lambda_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, LambdaRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_lambda, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_lambda, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses `input` from rule `boom` in strict mode.
-    pub fn boom<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, BoomRule>, ParseError> {
+    pub fn boom<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, BoomRule>, ParseError> {
         let session = self.grammar.parse(RULE_boom, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -402,7 +431,9 @@ impl KeywordsParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, BoomRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_boom, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_boom, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -410,7 +441,7 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `boom` in strict mode.
     pub fn boom_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, BoomRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_boom, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -420,9 +451,11 @@ impl KeywordsParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `boom` in recovery mode.
     pub fn boom_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, BoomRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_boom, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_boom, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -430,45 +463,45 @@ impl KeywordsParserClient {
 
 /// Entry rule marker for `from`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FromRule;
+pub enum FromRule {}
 
-impl TypedRule for FromRule {
+impl __TypedRule for FromRule {
     type Node<'s> = FromContext<'s>;
     const RULE_INDEX: u32 = RULE_from;
 }
 
 /// Entry rule marker for `statement`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StatementRule;
+pub enum StatementRule {}
 
-impl TypedRule for StatementRule {
+impl __TypedRule for StatementRule {
     type Node<'s> = StatementContext<'s>;
     const RULE_INDEX: u32 = RULE_statement;
 }
 
 /// Entry rule marker for `class`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClassRule;
+pub enum ClassRule {}
 
-impl TypedRule for ClassRule {
+impl __TypedRule for ClassRule {
     type Node<'s> = ClassContext<'s>;
     const RULE_INDEX: u32 = RULE_class;
 }
 
 /// Entry rule marker for `lambda`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LambdaRule;
+pub enum LambdaRule {}
 
-impl TypedRule for LambdaRule {
+impl __TypedRule for LambdaRule {
     type Node<'s> = LambdaContext<'s>;
     const RULE_INDEX: u32 = RULE_lambda;
 }
 
 /// Entry rule marker for `boom`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BoomRule;
+pub enum BoomRule {}
 
-impl TypedRule for BoomRule {
+impl __TypedRule for BoomRule {
     type Node<'s> = BoomContext<'s>;
     const RULE_INDEX: u32 = RULE_boom;
 }
@@ -517,6 +550,7 @@ impl<'s> FromContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn EOF(&self) -> Option<Token<'s>> {
         self.0.token_by_type(-1, 0)
@@ -582,6 +616,7 @@ impl<'s> StatementContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn class(&self) -> Option<ClassContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -643,6 +678,7 @@ impl<'s> ClassContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn CLASS(&self) -> Option<Token<'s>> {
         self.0.token_by_type(1, 0)
@@ -706,6 +742,7 @@ impl<'s> LambdaContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn LAMBDA(&self) -> Option<Token<'s>> {
         self.0.token_by_type(2, 0)
@@ -761,6 +798,7 @@ impl<'s> NestedContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn ID(&self) -> Option<Token<'s>> {
         self.0.token_by_type(4, 0)
@@ -811,6 +849,7 @@ impl<'s> BoomContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn BOOM(&self) -> Option<Token<'s>> {
         self.0.token_by_type(3, 0)

@@ -256,8 +256,8 @@ impl EmitOptions {
     }
 
     /// Selects only the typed `<parser>_client.rs` and `<lexer>_client.rs`
-    /// modules, skipping recognizer, listener, visitor, and `<parser>_ffi.rs`
-    /// files. Default: `false`.
+    /// modules. Does not emit recognizer, listener, visitor, or
+    /// `<parser>_ffi.rs` files. Default: `false`.
     ///
     /// The modules are in [`EmittedOutput::ffi_client_files`].
     pub const fn ffi_client_only(&mut self, enabled: bool) -> &mut Self {
@@ -282,9 +282,10 @@ impl Default for EmitOptions {
 /// # Errors
 ///
 /// See [`emit_lexer_files`]. Also returns [`EmitError::Unsupported`] when
-/// [`EmitOptions::ffi`] or [`EmitOptions::python`] is set and a parser grammar
-/// has no `tokenVocab` option, or when a generated Python module would define
-/// an identifier twice.
+/// [`EmitOptions::ffi`], [`EmitOptions::ffi_client`], or
+/// [`EmitOptions::python`] is set and a parser grammar has no `tokenVocab`
+/// option, or when a generated Python or Rust FFI client module would define an
+/// identifier twice (including under [`EmitOptions::ffi_client_only`]).
 pub fn emit_files_with_options(
     grammar_path: &Path,
     library_dirs: &[PathBuf],

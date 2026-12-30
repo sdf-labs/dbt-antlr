@@ -46,7 +46,9 @@ const TREE_MEMBER_NAMES: &[&str] = &[
     "children_by_rule_name",
     "children_by_rule_typed",
     "classify",
+    "clone",
     "get_text",
+    "into",
     "invoking_state",
     "is_empty",
     "is_error",
@@ -75,6 +77,7 @@ const TREE_MEMBER_NAMES: &[&str] = &[
     "to_string_tree",
     "token_by_type",
     "tokens_by_type",
+    "try_from",
 ];
 
 /// Reserved methods on `<ParserName>Client`.
@@ -149,7 +152,7 @@ fn check_unique_names(
 }
 
 /// Converts the ANTLR context getter declarations of one context struct into
-/// typed Rust getters, checking for intra-context method collisions.
+/// typed Rust getters. Rejects intra-context method collisions.
 fn build_getters(
     parser_name: &str,
     ctx: &StructDeclModel,
@@ -254,7 +257,7 @@ fn build_getters(
 }
 
 /// Converts the element labels of one context struct into typed Rust label
-/// methods, checking for collisions against getters and other labels.
+/// methods. Rejects collisions against getters and other labels.
 fn build_labels(
     parser_name: &str,
     ctx: &StructDeclModel,
@@ -620,6 +623,9 @@ mod tests {
         assert_eq!(rust_member_identifier("kind"), "kind_");
         assert_eq!(rust_member_identifier("children"), "children_");
         assert_eq!(rust_member_identifier("as_tree"), "as_tree_");
+        assert_eq!(rust_member_identifier("clone"), "clone_");
+        assert_eq!(rust_member_identifier("into"), "into_");
+        assert_eq!(rust_member_identifier("try_from"), "try_from_");
         assert_eq!(rust_member_identifier("type"), "type_");
         assert_eq!(rust_member_identifier("csvFile"), "csvFile");
         assert_eq!(rust_client_method_identifier("bind"), "bind_");

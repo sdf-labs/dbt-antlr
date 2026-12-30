@@ -5,9 +5,15 @@
 use std::ops::Deref;
 
 use dbt_antlr_runtime::ffi::client::{
-    BindError, ExpectedGrammar, ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
-    NodeConversionError, ParseError, RuleChildrenIter, Token, Tree, TypedNode, TypedParseSession,
-    TypedRule, check_rule_tree,
+    BindError, ExpectedGrammar,
+    ExpectedRule as __ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
+    NodeConversionError,
+    ParseError,
+    RuleChildrenIter,
+    Token,
+    Tree, TypedNode,
+    TypedParseSession, TypedRule as __TypedRule,
+    check_rule_tree,
 };
 
 /// Default export name of this grammar in `export_grammars!`.
@@ -28,25 +34,25 @@ pub const RULE_field: u32 = 3;
 
 const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
     rules: &[
-        ExpectedRule {
+        __ExpectedRule {
             name: "csvFile",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "hdr",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "row",
             is_entry: true,
             alt_labels: &[],
             label_tables: &[&[]],
         },
-        ExpectedRule {
+        __ExpectedRule {
             name: "field",
             is_entry: true,
             alt_labels: &[],
@@ -62,7 +68,12 @@ const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
         Some("TEXT"),
         Some("STRING"),
     ],
-    literal_names: &[None, Some("','"), Some("'\\r'"), Some("'\\n'")],
+    literal_names: &[
+        None,
+        Some("','"),
+        Some("'\\r'"),
+        Some("'\\n'"),
+    ],
 };
 
 /// Typed FFI client for the `CSVParser` parser.
@@ -125,7 +136,9 @@ impl CSVParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, CsvFileRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_csvFile, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_csvFile, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -133,7 +146,7 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `csvFile` in strict mode.
     pub fn csvFile_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, CsvFileRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_csvFile, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -143,15 +156,20 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `csvFile` in recovery mode.
     pub fn csvFile_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, CsvFileRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_csvFile, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_csvFile, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses `input` from rule `hdr` in strict mode.
-    pub fn hdr<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, HdrRule>, ParseError> {
+    pub fn hdr<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, HdrRule>, ParseError> {
         let session = self.grammar.parse(RULE_hdr, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -182,7 +200,9 @@ impl CSVParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, HdrRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_hdr, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_hdr, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -190,7 +210,7 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `hdr` in strict mode.
     pub fn hdr_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, HdrRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_hdr, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -200,15 +220,20 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `hdr` in recovery mode.
     pub fn hdr_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, HdrRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_hdr, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_hdr, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
 
     /// Parses `input` from rule `row` in strict mode.
-    pub fn row<'i>(&self, input: &'i str) -> Result<TypedParseSession<'i, RowRule>, ParseError> {
+    pub fn row<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, RowRule>, ParseError> {
         let session = self.grammar.parse(RULE_row, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
@@ -239,7 +264,9 @@ impl CSVParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, RowRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_row, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_row, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -247,7 +274,7 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `row` in strict mode.
     pub fn row_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, RowRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_row, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -257,9 +284,11 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `row` in recovery mode.
     pub fn row_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, RowRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_row, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_row, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -299,7 +328,9 @@ impl CSVParserClient {
         &self,
         input: &'i [u8],
     ) -> Result<TypedParseSession<'i, FieldRule>, ParseError> {
-        let session = self.grammar.parse_recovering_bytes(RULE_field, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_bytes(RULE_field, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -307,7 +338,7 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `field` in strict mode.
     pub fn field_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, FieldRule>, ParseError> {
         let session = self.grammar.parse_owned(RULE_field, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
@@ -317,9 +348,11 @@ impl CSVParserClient {
     /// Parses owned UTF-8 `input` bytes from rule `field` in recovery mode.
     pub fn field_recovering_owned(
         &self,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<TypedParseSession<'static, FieldRule>, ParseError> {
-        let session = self.grammar.parse_recovering_owned(RULE_field, input)?;
+        let session = self
+            .grammar
+            .parse_recovering_owned(RULE_field, input)?;
         // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
         Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
     }
@@ -327,36 +360,36 @@ impl CSVParserClient {
 
 /// Entry rule marker for `csvFile`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct CsvFileRule;
+pub enum CsvFileRule {}
 
-impl TypedRule for CsvFileRule {
+impl __TypedRule for CsvFileRule {
     type Node<'s> = CsvFileContext<'s>;
     const RULE_INDEX: u32 = RULE_csvFile;
 }
 
 /// Entry rule marker for `hdr`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HdrRule;
+pub enum HdrRule {}
 
-impl TypedRule for HdrRule {
+impl __TypedRule for HdrRule {
     type Node<'s> = HdrContext<'s>;
     const RULE_INDEX: u32 = RULE_hdr;
 }
 
 /// Entry rule marker for `row`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct RowRule;
+pub enum RowRule {}
 
-impl TypedRule for RowRule {
+impl __TypedRule for RowRule {
     type Node<'s> = RowContext<'s>;
     const RULE_INDEX: u32 = RULE_row;
 }
 
 /// Entry rule marker for `field`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FieldRule;
+pub enum FieldRule {}
 
-impl TypedRule for FieldRule {
+impl __TypedRule for FieldRule {
     type Node<'s> = FieldContext<'s>;
     const RULE_INDEX: u32 = RULE_field;
 }
@@ -405,6 +438,7 @@ impl<'s> CsvFileContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn hdr(&self) -> Option<HdrContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -471,6 +505,7 @@ impl<'s> HdrContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn row(&self) -> Option<RowContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -522,6 +557,7 @@ impl<'s> RowContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn field(&self, i: usize) -> Option<FieldContext<'s>> {
         // SAFETY: This context was created from a grammar validated against `EXPECTED`.
@@ -583,6 +619,7 @@ impl<'s> FieldContext<'s> {
     pub fn as_tree(self) -> Tree<'s> {
         self.0
     }
+
     #[inline]
     pub fn TEXT(&self) -> Option<Token<'s>> {
         self.0.token_by_type(5, 0)

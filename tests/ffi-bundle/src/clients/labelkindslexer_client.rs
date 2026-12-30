@@ -135,7 +135,11 @@ impl LabelKindsLexerClient {
     }
 
     /// Lexes owned UTF-8 `input` bytes from lexer mode `mode` in strict mode.
-    pub fn lex_owned(&self, mode: u32, input: Vec<u8>) -> Result<LexSession<'static>, ParseError> {
+    pub fn lex_owned(
+        &self,
+        mode: u32,
+        input: impl Into<Box<[u8]>>,
+    ) -> Result<LexSession<'static>, ParseError> {
         self.grammar.lex_owned(mode, input)
     }
 
@@ -143,7 +147,7 @@ impl LabelKindsLexerClient {
     pub fn lex_recovering_owned(
         &self,
         mode: u32,
-        input: Vec<u8>,
+        input: impl Into<Box<[u8]>>,
     ) -> Result<LexSession<'static>, ParseError> {
         self.grammar.lex_recovering_owned(mode, input)
     }
