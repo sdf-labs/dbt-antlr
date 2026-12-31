@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use super::super::model::{GrammarKind, RecognizerModel};
 use super::SERIALIZED_VERSION;
-use super::runtime_build::usize_to_i32;
+use super::build::usize_to_i32;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::atn::atn_state::{ATNState, ATNStateType, LoopEndState, RuleStartState};
 use dbt_antlr_runtime::atn::lexer_action::LexerAction;

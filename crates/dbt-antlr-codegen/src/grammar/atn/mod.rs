@@ -11,8 +11,6 @@ mod interval_set;
 mod lexer;
 mod optimize;
 mod parser;
-mod runtime_build;
-mod state_kind;
 
 pub(crate) use analysis::{DecisionLookahead, left_corner_rules};
 pub(crate) use compact::encode_compact_atn;

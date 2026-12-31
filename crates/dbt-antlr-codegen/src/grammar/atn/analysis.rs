@@ -15,7 +15,7 @@ use dbt_antlr_runtime::atn::transition::{
     AtomTransition, RangeTransition, RuleTransition, Transition, TransitionType,
 };
 
-use super::runtime_build::usize_to_i32;
+use super::build::usize_to_i32;
 
 const EOF_TOKEN_TYPE: i32 = -1;
 const MIN_USER_TOKEN_TYPE: i32 = 1;

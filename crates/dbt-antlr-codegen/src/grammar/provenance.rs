@@ -30,7 +30,6 @@ pub(crate) enum SyntheticReason {
     BlockBoundary,
     LoopBoundary,
     EntryEof,
-    RuleFollow,
     LexerModeStart,
 }
 
@@ -173,10 +172,6 @@ impl ProvenanceIndex {
 
     pub(crate) fn origins(&self, id: ModelNodeId) -> &[Origin] {
         self.model_origins.get(&id).map_or(&[], Vec::as_slice)
-    }
-
-    pub(crate) fn state_origins(&self, id: BuildStateId) -> &[Origin] {
-        self.state_origins.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn transition_origins(&self, id: BuildTransitionId) -> &[Origin] {

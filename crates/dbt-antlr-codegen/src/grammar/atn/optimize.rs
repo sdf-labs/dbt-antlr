@@ -6,7 +6,7 @@ use super::super::diagnostic::Diagnostic;
 use super::super::model::{BuildStateId, BuildTransitionId};
 use super::super::provenance::{Origin, ProvenanceIndex};
 use super::build::{BuildGraph, BuildTransitionKind};
-use super::state_kind::AtnStateKind;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
 
 pub(crate) fn collapse_lexer_sets(
     graph: &mut BuildGraph,
@@ -58,7 +58,7 @@ fn collapsible_set_alternative(
         return None;
     };
     let transition = graph.transition(*match_transition);
-    if graph.state(transition.target).kind != AtnStateKind::BlockEnd {
+    if graph.state(transition.target).kind != ATNStateType::BlockEnd {
         return None;
     }
     let ranges = match &transition.kind {
@@ -209,7 +209,7 @@ fn visit(graph: &mut BuildGraph, state: BuildStateId, visited: &mut BTreeSet<Bui
 
 fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
     let source = graph.state(state);
-    if source.kind != AtnStateKind::Basic || source.transitions.len() != 1 {
+    if source.kind != ATNStateType::Basic || source.transitions.len() != 1 {
         return;
     }
     let transition_id = source.transitions[0];
@@ -219,7 +219,7 @@ fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
         _ => transition.target,
     };
     let candidate_state = graph.state(candidate);
-    if candidate_state.kind != AtnStateKind::Basic || candidate_state.transitions.len() != 1 {
+    if candidate_state.kind != ATNStateType::Basic || candidate_state.transitions.len() != 1 {
         return;
     }
     let epsilon = graph.transition(candidate_state.transitions[0]);
@@ -228,7 +228,7 @@ fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
     }
     if !matches!(
         graph.state(epsilon.target).kind,
-        AtnStateKind::BlockEnd | AtnStateKind::PlusLoopBack | AtnStateKind::StarLoopBack
+        ATNStateType::BlockEnd | ATNStateType::PlusLoopBack | ATNStateType::StarLoopback
     ) {
         return;
     }

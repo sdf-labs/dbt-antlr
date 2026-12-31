@@ -12,20 +12,20 @@ use super::super::diagnostic::{CompilationError, Diagnostic, Severity};
 use super::super::escape_sequence::{EscapeSequenceResult, parse_escape};
 use super::super::frontend::SourceSpan;
 use super::super::model::{
-    Alternative, Authored, Block, BuildStateId, Element, ElementKind, FinalizedStateId,
-    FinalizedTransitionId, ModelNodeId, Quantifier, ResolvedLexerCommand, Rule, RuleId,
-    SemanticGrammar, SetElement, Terminal,
+    Alternative, Authored, Block, BuildStateId, Element, ElementKind, ModelNodeId, Quantifier,
+    ResolvedLexerCommand, Rule, RuleId, SemanticGrammar, SetElement, Terminal,
 };
 use super::super::provenance::{Origin, ProvenanceIndex, SyntheticReason};
 use super::super::unicode::{property_ranges, simple_lowercase, simple_uppercase};
 use super::analysis::{
     LookAnalyzer, left_recursive_components, nullable_rule_indices, recursion_diagnostics,
 };
-use super::build::{BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtnGraph};
+use super::build::{
+    BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtn, usize_to_i32,
+};
 use super::optimize::{collapse_lexer_sets, remove_tail_epsilons};
-use super::runtime_build::{self, add_rule_return_edges, usize_to_i32};
-use super::state_kind::AtnStateKind;
 use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
 use dbt_antlr_runtime::atn::atn_type::ATNType;
 use dbt_antlr_runtime::atn::lexer_action::LexerAction;
 
@@ -66,21 +66,29 @@ pub(crate) fn compile_lexer(
     let mut diagnostics = std::mem::take(&mut factory.diagnostics);
     let mode_starts = std::mem::take(&mut factory.mode_starts);
     let lexer_actions = std::mem::take(&mut factory.lexer_actions);
-    let graph = factory.graph.finalize();
-    let atn = build_atn(
-        &grammar,
-        &graph,
-        &mode_starts,
-        lexer_actions,
-        &mut provenance,
-    );
-    let analysis = analyze_lexer(
-        &grammar,
-        &atn,
-        &graph.state_map,
-        closure_sites,
-        &mut diagnostics,
-    )?;
+    let FinalizedAtn {
+        mut atn, state_map, ..
+    } = factory.graph.finalize(ATNType::Lexer, &mut provenance);
+    atn.rule_to_token_type = grammar
+        .unit
+        .rules
+        .iter()
+        .map(|rule| {
+            grammar
+                .recognizer
+                .vocabulary
+                .by_name
+                .get(&rule.name)
+                .copied()
+                .unwrap_or(0)
+        })
+        .collect();
+    for mode in mode_starts {
+        atn.mode_to_start_state
+            .push(atn.make_state_ref(usize_to_i32(state_map[&mode])));
+    }
+    atn.lexer_actions = lexer_actions;
+    let analysis = analyze_lexer(&grammar, &atn, &state_map, closure_sites, &mut diagnostics)?;
     let atn = atn.into_static();
 
     Ok(CompiledLexer {
@@ -189,7 +197,7 @@ impl<'a> LexerFactory<'a> {
                 ModelNodeId::Mode(mode.id)
             };
             let start = self.graph.add_synthetic_state(
-                AtnStateKind::TokenStart,
+                ATNStateType::TokenStart,
                 None,
                 SyntheticReason::LexerModeStart,
                 owner,
@@ -204,15 +212,15 @@ impl<'a> LexerFactory<'a> {
         for (rule_index, rule) in self.grammar.unit.rules.iter().enumerate() {
             let owner = ModelNodeId::Rule(rule.id);
             let start = self.graph.add_synthetic_state(
-                AtnStateKind::RuleStart,
-                Some((rule.id, rule_index)),
+                ATNStateType::RuleStart,
+                Some(rule_index),
                 SyntheticReason::RuleBoundary,
                 owner,
                 self.provenance,
             );
             let stop = self.graph.add_synthetic_state(
-                AtnStateKind::RuleStop,
-                Some((rule.id, rule_index)),
+                ATNStateType::RuleStop,
+                Some(rule_index),
                 SyntheticReason::RuleBoundary,
                 owner,
                 self.provenance,
@@ -264,9 +272,9 @@ impl<'a> LexerFactory<'a> {
         }
 
         let start_kind = match quantifier {
-            Quantifier::One | Quantifier::Optional { .. } => AtnStateKind::BlockStart,
-            Quantifier::ZeroOrMore { .. } => AtnStateKind::StarBlockStart,
-            Quantifier::OneOrMore { .. } => AtnStateKind::PlusBlockStart,
+            Quantifier::One | Quantifier::Optional { .. } => ATNStateType::BasicBlockStart,
+            Quantifier::ZeroOrMore { .. } => ATNStateType::StarBlockStart,
+            Quantifier::OneOrMore { .. } => ATNStateType::PlusBlockStart,
         };
         let start = self.synthetic_state(start_kind, SyntheticReason::BlockBoundary, owner);
         if (quantifier == Quantifier::One && alternatives.len() > 1)
@@ -525,7 +533,6 @@ impl<'a> LexerFactory<'a> {
             pair.left,
             self.graph.rule_starts[target_index],
             BuildTransitionKind::Rule {
-                rule: binding.target,
                 rule_index: target_index,
                 follow: pair.right,
                 precedence: 0,
@@ -798,9 +805,9 @@ impl<'a> LexerFactory<'a> {
         owner: ModelNodeId,
     ) -> StatePair {
         let kind = match quantifier {
-            Quantifier::Optional { .. } => AtnStateKind::BlockStart,
-            Quantifier::ZeroOrMore { .. } => AtnStateKind::StarBlockStart,
-            Quantifier::OneOrMore { .. } => AtnStateKind::PlusBlockStart,
+            Quantifier::Optional { .. } => ATNStateType::BasicBlockStart,
+            Quantifier::ZeroOrMore { .. } => ATNStateType::StarBlockStart,
+            Quantifier::OneOrMore { .. } => ATNStateType::PlusBlockStart,
             Quantifier::One => return base,
         };
         let start = self.synthetic_state(kind, SyntheticReason::BlockBoundary, owner);
@@ -823,7 +830,7 @@ impl<'a> LexerFactory<'a> {
         owner: ModelNodeId,
     ) -> StatePair {
         let end = self.synthetic_state(
-            AtnStateKind::BlockEnd,
+            ATNStateType::BlockEnd,
             SyntheticReason::BlockBoundary,
             owner,
         );
@@ -867,13 +874,13 @@ impl<'a> LexerFactory<'a> {
         let (rule, _) = self.current_rule.expect("building a lexer rule");
         self.epsilon_closures.push((rule.id, pair.left, pair.right));
         let loop_state = self.synthetic_state(
-            AtnStateKind::PlusLoopBack,
+            ATNStateType::PlusLoopBack,
             SyntheticReason::LoopBoundary,
             owner,
         );
         self.graph.state_mut(loop_state).non_greedy = !greedy;
         self.graph.add_decision(loop_state);
-        let end = self.synthetic_state(AtnStateKind::LoopEnd, SyntheticReason::LoopBoundary, owner);
+        let end = self.synthetic_state(ATNStateType::LoopEnd, SyntheticReason::LoopBoundary, owner);
         self.graph.state_mut(end).loop_back_state = Some(loop_state);
         self.synthetic_epsilon(
             pair.right,
@@ -905,15 +912,15 @@ impl<'a> LexerFactory<'a> {
         let (rule, _) = self.current_rule.expect("building a lexer rule");
         self.epsilon_closures.push((rule.id, pair.left, pair.right));
         let entry = self.synthetic_state(
-            AtnStateKind::StarLoopEntry,
+            ATNStateType::StarLoopEntry,
             SyntheticReason::LoopBoundary,
             owner,
         );
         self.graph.state_mut(entry).non_greedy = !greedy;
         self.graph.add_decision(entry);
-        let end = self.synthetic_state(AtnStateKind::LoopEnd, SyntheticReason::LoopBoundary, owner);
+        let end = self.synthetic_state(ATNStateType::LoopEnd, SyntheticReason::LoopBoundary, owner);
         let loop_state = self.synthetic_state(
-            AtnStateKind::StarLoopBack,
+            ATNStateType::StarLoopback,
             SyntheticReason::LoopBoundary,
             owner,
         );
@@ -950,8 +957,8 @@ impl<'a> LexerFactory<'a> {
             let element = pair[0];
             let next = pair[1];
             let state = self.graph.state(element.left);
-            let transition = (state.kind == AtnStateKind::Basic
-                && self.graph.state(element.right).kind == AtnStateKind::Basic
+            let transition = (state.kind == ATNStateType::Basic
+                && self.graph.state(element.right).kind == ATNStateType::Basic
                 && state.transitions.len() == 1)
                 .then(|| state.transitions[0]);
             let can_inline = transition.is_some_and(|transition| {
@@ -990,8 +997,8 @@ impl<'a> LexerFactory<'a> {
 
     fn basic_pair(&mut self, owner: ModelNodeId) -> StatePair {
         StatePair {
-            left: self.authored_state(AtnStateKind::Basic, owner),
-            right: self.authored_state(AtnStateKind::Basic, owner),
+            left: self.authored_state(ATNStateType::Basic, owner),
+            right: self.authored_state(ATNStateType::Basic, owner),
         }
     }
 
@@ -1012,11 +1019,11 @@ impl<'a> LexerFactory<'a> {
         pair
     }
 
-    fn authored_state(&mut self, kind: AtnStateKind, owner: ModelNodeId) -> BuildStateId {
+    fn authored_state(&mut self, kind: ATNStateType, owner: ModelNodeId) -> BuildStateId {
         let origins = self.provenance.origins(owner).to_vec();
         self.graph.add_state(
             kind,
-            self.current_rule.map(|(rule, index)| (rule.id, index)),
+            self.current_rule.map(|(_, index)| index),
             origins,
             self.provenance,
         )
@@ -1024,13 +1031,13 @@ impl<'a> LexerFactory<'a> {
 
     fn synthetic_state(
         &mut self,
-        kind: AtnStateKind,
+        kind: ATNStateType,
         reason: SyntheticReason,
         owner: ModelNodeId,
     ) -> BuildStateId {
         self.graph.add_synthetic_state(
             kind,
-            self.current_rule.map(|(rule, index)| (rule.id, index)),
+            self.current_rule.map(|(_, index)| index),
             reason,
             owner,
             self.provenance,
@@ -1105,69 +1112,6 @@ fn collapsed_set_kind(ranges: Vec<(i32, i32)>) -> BuildTransitionKind {
         },
         _ => BuildTransitionKind::Set(ranges),
     }
-}
-
-/// Builds the runtime lexer [`ATN`] of the finalized graph.
-///
-/// The result is the single ATN representation of a compiled lexer: the
-/// `--static-lexer-dfa` pass reads it directly, and [`super::compact::encode_compact_atn`]
-/// serializes it into the compact byte stream that generated lexers embed.
-fn build_atn(
-    grammar: &SemanticGrammar,
-    graph: &FinalizedAtnGraph,
-    mode_starts: &[BuildStateId],
-    lexer_actions: Vec<LexerAction>,
-    provenance: &mut ProvenanceIndex,
-) -> ATN {
-    let mut atn = ATN::new(ATNType::Lexer, graph.max_token_type);
-    runtime_build::build_states(&mut atn, graph);
-    atn.rule_to_token_type = grammar
-        .unit
-        .rules
-        .iter()
-        .map(|rule| {
-            grammar
-                .recognizer
-                .vocabulary
-                .by_name
-                .get(&rule.name)
-                .copied()
-                .unwrap_or(0)
-        })
-        .collect();
-    for mode in mode_starts {
-        atn.mode_to_start_state
-            .push(atn.make_state_ref(usize_to_i32(graph.state_map[mode])));
-    }
-    atn.lexer_actions = lexer_actions;
-
-    let transitions = graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect::<BTreeMap<_, _>>();
-    for (source, state) in graph.states.iter().enumerate() {
-        let state_id = FinalizedStateId::new(source);
-        provenance.record_atn_state(state_id, state.original);
-        for transition_id in &state.transitions {
-            let Some(edge) = transitions.get(transition_id).copied() else {
-                continue;
-            };
-            let target = atn.make_state_ref(usize_to_i32(edge.target));
-            let runtime = runtime_build::transition(&atn, edge, target);
-            let edge_index = runtime_build::add_transition_indexed(
-                atn.get_state_mut(usize_to_i32(source)),
-                runtime,
-            );
-            provenance.record_atn_transition(
-                FinalizedTransitionId::new(state_id, edge_index),
-                edge.original,
-            );
-        }
-    }
-    add_rule_return_edges(&mut atn);
-    provenance.clear_build_origins();
-    atn
 }
 
 fn analyze_lexer(
