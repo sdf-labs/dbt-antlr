@@ -9,8 +9,13 @@ use petgraph::graph::DiGraph;
 
 use super::super::diagnostic::{CompilationError, Diagnostic, Severity};
 use super::super::model::{BuildStateId, RuleId, SemanticGrammar};
-use super::build::{FinalizedAtnGraph, FinalizedTransition, FinalizedTransitionKind};
-use super::state_kind::AtnStateKind;
+use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
+use dbt_antlr_runtime::atn::transition::{
+    AtomTransition, RangeTransition, RuleTransition, Transition, TransitionType,
+};
+
+use super::runtime_build::usize_to_i32;
 
 const EOF_TOKEN_TYPE: i32 = -1;
 const MIN_USER_TOKEN_TYPE: i32 = 1;
@@ -45,19 +50,19 @@ pub(super) struct ParserCheckSites {
 
 impl ParserCheckSites {
     pub(super) fn compact(
-        graph: &FinalizedAtnGraph,
+        state_map: &BTreeMap<BuildStateId, usize>,
         closures: impl IntoIterator<Item = (RuleId, BuildStateId, BuildStateId)>,
         optionals: impl IntoIterator<Item = (RuleId, BuildStateId, BuildStateId)>,
     ) -> Self {
         Self {
-            closures: compact_sites(graph, closures),
-            optionals: compact_sites(graph, optionals),
+            closures: compact_sites(state_map, closures),
+            optionals: compact_sites(state_map, optionals),
         }
     }
 }
 
 fn compact_sites(
-    graph: &FinalizedAtnGraph,
+    state_map: &BTreeMap<BuildStateId, usize>,
     sites: impl IntoIterator<Item = (RuleId, BuildStateId, BuildStateId)>,
 ) -> Vec<ParserCheckSite> {
     sites
@@ -65,8 +70,8 @@ fn compact_sites(
         .filter_map(|(rule, start, stop)| {
             Some(ParserCheckSite {
                 rule,
-                start: *graph.state_map.get(&start)?,
-                stop: *graph.state_map.get(&stop)?,
+                start: *state_map.get(&start)?,
+                stop: *state_map.get(&stop)?,
             })
         })
         .collect()
@@ -74,17 +79,17 @@ fn compact_sites(
 
 pub(crate) fn analyze_parser(
     grammar: &SemanticGrammar,
-    graph: &FinalizedAtnGraph,
+    atn: &ATN,
     check_sites: &ParserCheckSites,
 ) -> Result<ParserAnalysis, CompilationError> {
-    let analyzer = LookAnalyzer::new(graph);
-    let mut diagnostics = epsilon_diagnostics(grammar, check_sites, &analyzer);
+    let analyzer = LookAnalyzer::new(atn);
+    let mut diagnostics = epsilon_diagnostics(grammar, atn, check_sites, &analyzer);
     if has_errors(&diagnostics) {
         return Err(CompilationError::new(diagnostics));
     }
 
-    let nullable_rule_indices = nullable_rule_indices(graph);
-    let recursive_components = left_recursive_components(graph, &nullable_rule_indices);
+    let nullable_rule_indices = nullable_rule_indices(atn);
+    let recursive_components = left_recursive_components(grammar, atn, &nullable_rule_indices);
     diagnostics.extend(recursion_diagnostics(grammar, &recursive_components));
     if has_errors(&diagnostics) {
         return Err(CompilationError::new(diagnostics));
@@ -92,14 +97,9 @@ pub(crate) fn analyze_parser(
 
     let nullable_rules = nullable_rule_indices
         .iter()
-        .filter_map(|index| {
-            graph
-                .rule_starts
-                .get(*index)
-                .and_then(|state| graph.states[*state].rule)
-        })
+        .filter_map(|index| grammar.unit.rules.get(*index).map(|rule| rule.id))
         .collect();
-    let decision_lookahead = decision_lookahead(graph, &analyzer);
+    let decision_lookahead = decision_lookahead(atn, &analyzer);
     Ok(ParserAnalysis {
         decision_lookahead,
         nullable_rules,
@@ -116,6 +116,7 @@ fn has_errors(diagnostics: &[Diagnostic]) -> bool {
 
 fn epsilon_diagnostics(
     grammar: &SemanticGrammar,
+    atn: &ATN,
     check_sites: &ParserCheckSites,
     analyzer: &LookAnalyzer<'_>,
 ) -> Vec<Diagnostic> {
@@ -127,7 +128,12 @@ fn epsilon_diagnostics(
         .collect::<BTreeMap<_, _>>();
     let mut diagnostics = Vec::new();
     for site in &check_sites.closures {
-        let look = analyzer.look(site.start, Some(site.stop), true, true);
+        let look = analyzer.look(
+            usize_to_i32(site.start),
+            Some(usize_to_i32(site.stop)),
+            true,
+            true,
+        );
         let rule = rules[&site.rule];
         if look.epsilon {
             let (code, message) = if rule.left_recursion.is_some() {
@@ -164,12 +170,15 @@ fn epsilon_diagnostics(
     for site in &check_sites.optionals {
         let mut bypasses = 0;
         let mut warned = false;
-        for transition in analyzer.transitions_from(site.start) {
-            if transition.target == site.stop {
+        let start = usize_to_i32(site.start);
+        let stop = usize_to_i32(site.stop);
+        for transition in atn.get_state(start).get_transitions() {
+            let target = transition.get_target().get_state_number();
+            if target == stop {
                 bypasses += 1;
                 continue;
             }
-            let look = analyzer.look(transition.target, Some(site.stop), true, true);
+            let look = analyzer.look(target, Some(stop), true, true);
             if look.epsilon {
                 let rule = rules[&site.rule];
                 diagnostics.push(Diagnostic::warning(
@@ -189,9 +198,10 @@ fn epsilon_diagnostics(
                 bypasses,
                 1,
                 "optional block must have one bypass: site={site:?}, targets={:?}",
-                analyzer
-                    .transitions_from(site.start)
-                    .map(|transition| transition.target)
+                atn.get_state(start)
+                    .get_transitions()
+                    .iter()
+                    .map(|transition| transition.get_target().get_state_number())
                     .collect::<Vec<_>>()
             );
         }
@@ -199,13 +209,22 @@ fn epsilon_diagnostics(
     diagnostics
 }
 
-fn nullable_rule_indices(graph: &FinalizedAtnGraph) -> BTreeSet<usize> {
-    let transitions = transitions_by_id(graph);
+pub(super) fn nullable_rule_indices(atn: &ATN) -> BTreeSet<usize> {
     let mut nullable = BTreeSet::new();
     loop {
         let previous = nullable.len();
-        for (rule, (&start, &stop)) in graph.rule_starts.iter().zip(&graph.rule_stops).enumerate() {
-            if epsilon_reaches(graph, &transitions, start, stop, &nullable) {
+        for (rule, (start, stop)) in atn
+            .rule_to_start_state
+            .iter()
+            .zip(&atn.rule_to_stop_state)
+            .enumerate()
+        {
+            if epsilon_reaches(
+                atn,
+                start.get_state_number(),
+                stop.get_state_number(),
+                &nullable,
+            ) {
                 nullable.insert(rule);
             }
         }
@@ -215,15 +234,7 @@ fn nullable_rule_indices(graph: &FinalizedAtnGraph) -> BTreeSet<usize> {
     }
 }
 
-// TODO: unify with runtime::error_strategy::epsilon_reaches, when we get rid of
-// `FinalizedAtnGraph` and move all codegen analysis onto runtime::atn::ATN
-fn epsilon_reaches(
-    graph: &FinalizedAtnGraph,
-    transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,
-    start: usize,
-    stop: usize,
-    nullable_rules: &BTreeSet<usize>,
-) -> bool {
+fn epsilon_reaches(atn: &ATN, start: i32, stop: i32, nullable_rules: &BTreeSet<usize>) -> bool {
     let mut pending = vec![start];
     let mut visited = BTreeSet::new();
     while let Some(state) = pending.pop() {
@@ -233,17 +244,15 @@ fn epsilon_reaches(
         if !visited.insert(state) {
             continue;
         }
-        for transition in graph.states[state]
-            .transitions
-            .iter()
-            .filter_map(|transition| transitions.get(transition).copied())
-        {
-            match &transition.kind {
-                FinalizedTransitionKind::Rule {
-                    rule_index, follow, ..
-                } if nullable_rules.contains(rule_index) => pending.push(*follow),
-                kind if kind.is_epsilon() => pending.push(transition.target),
-                _ => {}
+        for transition in atn.get_state(state).get_transitions() {
+            if let Some(rule_edge) = transition.try_as::<RuleTransition>() {
+                let rule_index =
+                    usize::try_from(rule_edge.rule_index()).expect("rule index is not negative");
+                if nullable_rules.contains(&rule_index) {
+                    pending.push(rule_edge.follow_state.get_state_number());
+                }
+            } else if transition.is_epsilon() {
+                pending.push(transition.get_target().get_state_number());
             }
         }
     }
@@ -255,16 +264,14 @@ fn epsilon_reaches(
 /// `nullable_rules` holds the indices of the rules that can match the empty
 /// string. Thus the walk also continues after a call of such a rule.
 pub(crate) fn left_corner_rules(
-    graph: &FinalizedAtnGraph,
+    atn: &ATN,
     nullable_rules: &BTreeSet<usize>,
 ) -> Vec<BTreeSet<usize>> {
-    let transitions = transitions_by_id(graph);
-    let mut left_corners = vec![BTreeSet::new(); graph.rule_starts.len()];
-    for (rule, start) in graph.rule_starts.iter().copied().enumerate() {
+    let mut left_corners = vec![BTreeSet::new(); atn.rule_to_start_state.len()];
+    for (rule, start) in atn.rule_to_start_state.iter().enumerate() {
         collect_left_corners(
-            graph,
-            &transitions,
-            start,
+            atn,
+            start.get_state_number(),
             nullable_rules,
             &mut left_corners[rule],
         );
@@ -273,21 +280,18 @@ pub(crate) fn left_corner_rules(
 }
 
 pub(super) fn left_recursive_components(
-    graph: &FinalizedAtnGraph,
+    grammar: &SemanticGrammar,
+    atn: &ATN,
     nullable_rules: &BTreeSet<usize>,
 ) -> Vec<Vec<RuleId>> {
-    let left_corners = left_corner_rules(graph, nullable_rules);
+    let left_corners = left_corner_rules(atn, nullable_rules);
 
     let mut petgraph = DiGraph::<RuleId, ()>::new();
-    let nodes = graph
-        .rule_starts
+    let nodes = grammar
+        .unit
+        .rules
         .iter()
-        .map(|state| {
-            let rule = graph.states[*state]
-                .rule
-                .expect("rule-start state has a rule");
-            (rule, petgraph.add_node(rule))
-        })
+        .map(|rule| (rule.id, petgraph.add_node(rule.id)))
         .collect::<Vec<_>>();
     for (source, targets) in left_corners.iter().enumerate() {
         for target in targets {
@@ -322,34 +326,28 @@ pub(super) fn left_recursive_components(
 }
 
 fn collect_left_corners(
-    graph: &FinalizedAtnGraph,
-    transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,
-    start: usize,
+    atn: &ATN,
+    start: i32,
     nullable_rules: &BTreeSet<usize>,
     result: &mut BTreeSet<usize>,
 ) {
     let mut pending = vec![start];
     let mut visited = BTreeSet::new();
     while let Some(state) = pending.pop() {
-        if !visited.insert(state) || graph.states[state].kind == AtnStateKind::RuleStop {
+        let atn_state = atn.get_state(state);
+        if !visited.insert(state) || atn_state.state_type() == ATNStateType::RuleStop {
             continue;
         }
-        for transition in graph.states[state]
-            .transitions
-            .iter()
-            .filter_map(|transition| transitions.get(transition).copied())
-        {
-            match &transition.kind {
-                FinalizedTransitionKind::Rule {
-                    rule_index, follow, ..
-                } => {
-                    result.insert(*rule_index);
-                    if nullable_rules.contains(rule_index) {
-                        pending.push(*follow);
-                    }
+        for transition in atn_state.get_transitions() {
+            if let Some(rule_edge) = transition.try_as::<RuleTransition>() {
+                let rule_index =
+                    usize::try_from(rule_edge.rule_index()).expect("rule index is not negative");
+                result.insert(rule_index);
+                if nullable_rules.contains(&rule_index) {
+                    pending.push(rule_edge.follow_state.get_state_number());
                 }
-                kind if kind.is_epsilon() => pending.push(transition.target),
-                _ => {}
+            } else if transition.is_epsilon() {
+                pending.push(transition.get_target().get_state_number());
             }
         }
     }
@@ -388,31 +386,32 @@ pub(super) fn recursion_diagnostics(
         .collect()
 }
 
-fn decision_lookahead(
-    graph: &FinalizedAtnGraph,
-    analyzer: &LookAnalyzer<'_>,
-) -> Vec<DecisionLookahead> {
-    graph
-        .decisions
+fn decision_lookahead(atn: &ATN, analyzer: &LookAnalyzer<'_>) -> Vec<DecisionLookahead> {
+    atn.decision_to_state
         .iter()
-        .copied()
-        .map(|state_number| {
-            let state = &graph.states[state_number];
-            let transitions = analyzer.transitions_from(state_number).collect::<Vec<_>>();
-            let alternatives = if state.non_greedy {
+        .map(|state_ref| {
+            let state_number = state_ref.get_state_number();
+            let state = atn.get_state(state_number);
+            let transitions = state.get_transitions();
+            let alternatives = if state.is_nongreedy_decision() == Some(true) {
                 vec![None; transitions.len() + 1]
             } else {
                 transitions
                     .iter()
                     .map(|transition| {
-                        let look = analyzer.look(transition.target, None, false, false);
+                        let look = analyzer.look(
+                            transition.get_target().get_state_number(),
+                            None,
+                            false,
+                            false,
+                        );
                         (!look.hit_predicate && !look.ranges.is_empty()).then_some(look.ranges)
                     })
                     .collect()
             };
             let disjoint = alternatives_are_disjoint(&alternatives);
             DecisionLookahead {
-                state: state_number,
+                state: usize::try_from(state_number).expect("state number is not negative"),
                 alternatives,
                 disjoint,
             }
@@ -449,45 +448,27 @@ fn range_overlaps_any(range: (i32, i32), ranges: &[(i32, i32)]) -> bool {
 }
 
 pub(super) struct LookAnalyzer<'a> {
-    graph: &'a FinalizedAtnGraph,
-    outgoing: Vec<Vec<&'a FinalizedTransition>>,
+    atn: &'a ATN,
     rule_looks: RefCell<Vec<Vec<Rc<RuleLook>>>>,
 }
 
 impl<'a> LookAnalyzer<'a> {
-    pub(super) fn new(graph: &'a FinalizedAtnGraph) -> Self {
-        let transitions = transitions_by_id(graph);
-        let outgoing = graph
-            .states
-            .iter()
-            .map(|state| {
-                state
-                    .transitions
-                    .iter()
-                    .filter_map(|transition| transitions.get(transition).copied())
-                    .collect()
-            })
-            .collect();
+    pub(super) fn new(atn: &'a ATN) -> Self {
         Self {
-            graph,
-            outgoing,
-            rule_looks: RefCell::new(vec![Vec::new(); graph.rule_starts.len()]),
+            atn,
+            rule_looks: RefCell::new(vec![Vec::new(); atn.rule_to_start_state.len()]),
         }
-    }
-
-    fn transitions_from(&self, state: usize) -> impl Iterator<Item = &'a FinalizedTransition> + '_ {
-        self.outgoing[state].iter().copied()
     }
 
     pub(super) fn look(
         &self,
-        start: usize,
-        stop: Option<usize>,
+        start: i32,
+        stop: Option<i32>,
         context_none: bool,
         see_through_predicates: bool,
     ) -> LookResult {
         let mut frame = LookFrame::default();
-        let mut active = vec![false; self.graph.rule_starts.len()];
+        let mut active = vec![false; self.atn.rule_to_start_state.len()];
         let mut epsilon = false;
         let mut pending = vec![start];
         let mut visited = HashSet::new();
@@ -499,13 +480,18 @@ impl<'a> LookAnalyzer<'a> {
                 epsilon = true;
                 continue;
             }
-            if self.graph.states[state].kind == AtnStateKind::RuleStop && context_none {
-                epsilon = true;
-                continue;
+            let atn_state = self.atn.get_state(state);
+            if atn_state.state_type() == ATNStateType::RuleStop {
+                if context_none {
+                    epsilon = true;
+                    continue;
+                }
+                if atn_state.get_transitions().is_empty() {
+                    frame.ranges.push((EOF_TOKEN_TYPE, EOF_TOKEN_TYPE));
+                    continue;
+                }
             }
-            // Decision lookahead with an empty context and without EOF: an
-            // outermost rule stop falls through to its follow-link transitions.
-            for transition in self.transitions_from(state) {
+            for transition in atn_state.get_transitions() {
                 self.follow_transition(
                     transition,
                     &mut active,
@@ -547,17 +533,18 @@ impl<'a> LookAnalyzer<'a> {
             ..LookFrame::default()
         };
         let mut reaches_stop = false;
-        let mut pending = vec![self.graph.rule_starts[rule]];
+        let mut pending = vec![self.atn.rule_to_start_state[rule].get_state_number()];
         let mut visited = HashSet::new();
         while let Some(state) = pending.pop() {
             if !visited.insert(state) {
                 continue;
             }
-            if self.graph.states[state].kind == AtnStateKind::RuleStop {
+            let atn_state = self.atn.get_state(state);
+            if atn_state.state_type() == ATNStateType::RuleStop {
                 reaches_stop = true;
                 continue;
             }
-            for transition in self.transitions_from(state) {
+            for transition in atn_state.get_transitions() {
                 self.follow_transition(
                     transition,
                     active,
@@ -585,63 +572,84 @@ impl<'a> LookAnalyzer<'a> {
 
     fn follow_transition(
         &self,
-        transition: &FinalizedTransition,
+        transition: &Transition,
         active: &mut [bool],
         see_through_predicates: bool,
-        pending: &mut Vec<usize>,
+        pending: &mut Vec<i32>,
         frame: &mut LookFrame,
     ) {
-        match &transition.kind {
-            FinalizedTransitionKind::Rule {
-                rule_index, follow, ..
-            } => {
+        match transition.transition_type() {
+            TransitionType::Rule => {
+                let rule_edge = transition
+                    .try_as::<RuleTransition>()
+                    .expect("rule transition");
+                let rule_index =
+                    usize::try_from(rule_edge.rule_index()).expect("rule index is not negative");
                 if let Some(tested) = &mut frame.tested {
-                    tested.insert(*rule_index);
+                    tested.insert(rule_index);
                 }
-                if active[*rule_index] {
+                if active[rule_index] {
                     return;
                 }
-                debug_assert_eq!(transition.target, self.graph.rule_starts[*rule_index]);
-                let callee = self.rule_look(*rule_index, active, see_through_predicates);
+                debug_assert_eq!(
+                    transition.get_target().get_state_number(),
+                    self.atn.rule_to_start_state[rule_index].get_state_number()
+                );
+                let callee = self.rule_look(rule_index, active, see_through_predicates);
                 if let Some(tested) = &mut frame.tested {
                     tested.extend(callee.tested.iter().map(|(rule, _)| *rule));
                 }
                 frame.ranges.extend(callee.ranges.iter().copied());
                 frame.hit_predicate |= callee.hit_predicate;
                 if callee.reaches_stop {
-                    pending.push(*follow);
+                    pending.push(rule_edge.follow_state.get_state_number());
                 }
             }
-            FinalizedTransitionKind::Predicate { .. } | FinalizedTransitionKind::Precedence(_) => {
+            TransitionType::Predicate | TransitionType::PrecedencePredicate => {
                 if see_through_predicates {
-                    pending.push(transition.target);
+                    pending.push(transition.get_target().get_state_number());
                 } else {
                     frame.hit_predicate = true;
                 }
             }
-            FinalizedTransitionKind::Epsilon | FinalizedTransitionKind::Action { .. } => {
-                pending.push(transition.target);
+            TransitionType::Epsilon | TransitionType::Action => {
+                pending.push(transition.get_target().get_state_number());
             }
-            FinalizedTransitionKind::Atom(label) => {
-                frame.ranges.push((*label, *label));
+            TransitionType::Atom => {
+                let atom = transition
+                    .try_as::<AtomTransition>()
+                    .expect("atom transition");
+                frame.ranges.push((atom.label(), atom.label()));
             }
-            FinalizedTransitionKind::Range { start, stop } => {
-                frame.ranges.push((*start, *stop));
+            TransitionType::Range => {
+                let range = transition
+                    .try_as::<RangeTransition>()
+                    .expect("range transition");
+                frame.ranges.push((range.start(), range.stop()));
             }
-            FinalizedTransitionKind::Set(ranges) => {
-                frame.ranges.extend(ranges.iter().copied());
+            TransitionType::Set => {
+                for interval in transition.get_label().expect("set label").as_slice() {
+                    frame.ranges.push((interval.a, interval.b));
+                }
             }
-            FinalizedTransitionKind::NotSet(ranges) => {
+            TransitionType::NotSet => {
+                let ranges = transition
+                    .get_label()
+                    .expect("not-set label")
+                    .as_slice()
+                    .iter()
+                    .map(|interval| (interval.a, interval.b))
+                    .collect::<Vec<_>>();
                 frame.ranges.extend(complement_ranges(
-                    ranges,
+                    &ranges,
                     MIN_USER_TOKEN_TYPE,
-                    self.graph.max_token_type,
+                    self.atn.max_token_type,
                 ));
             }
-            FinalizedTransitionKind::Wildcard => {
+            TransitionType::Wildcard => {
                 frame
                     .ranges
-                    .push((MIN_USER_TOKEN_TYPE, self.graph.max_token_type));
+                    .push((MIN_USER_TOKEN_TYPE, self.atn.max_token_type));
             }
         }
     }
@@ -694,16 +702,6 @@ impl LookResult {
     }
 }
 
-fn transitions_by_id(
-    graph: &FinalizedAtnGraph,
-) -> BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition> {
-    graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect()
-}
-
 fn complement_ranges(ranges: &[(i32, i32)], minimum: i32, maximum: i32) -> Vec<(i32, i32)> {
     if maximum < minimum {
         return Vec::new();
@@ -750,17 +748,4 @@ fn normalize_ranges(ranges: &[(i32, i32)]) -> Vec<(i32, i32)> {
         }
     }
     normalized
-}
-
-trait EpsilonTransition {
-    fn is_epsilon(&self) -> bool;
-}
-
-impl EpsilonTransition for FinalizedTransitionKind {
-    fn is_epsilon(&self) -> bool {
-        matches!(
-            self,
-            Self::Epsilon | Self::Predicate { .. } | Self::Action { .. } | Self::Precedence(_)
-        )
-    }
 }

@@ -18,11 +18,10 @@ use super::super::model::{
 };
 use super::super::provenance::{Origin, ProvenanceIndex, SyntheticReason};
 use super::super::unicode::{property_ranges, simple_lowercase, simple_uppercase};
-use super::analysis::{LookAnalyzer, left_recursive_components, recursion_diagnostics};
-use super::build::{
-    BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtnGraph, FinalizedTransition,
-    FinalizedTransitionKind,
+use super::analysis::{
+    LookAnalyzer, left_recursive_components, nullable_rule_indices, recursion_diagnostics,
 };
+use super::build::{BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtnGraph};
 use super::optimize::{collapse_lexer_sets, remove_tail_epsilons};
 use super::runtime_build::{self, add_rule_return_edges, usize_to_i32};
 use super::state_kind::AtnStateKind;
@@ -68,15 +67,21 @@ pub(crate) fn compile_lexer(
     let mode_starts = std::mem::take(&mut factory.mode_starts);
     let lexer_actions = std::mem::take(&mut factory.lexer_actions);
     let graph = factory.graph.finalize();
-    let analysis = analyze_lexer(&grammar, &graph, closure_sites, &mut diagnostics)?;
     let atn = build_atn(
         &grammar,
         &graph,
         &mode_starts,
         lexer_actions,
         &mut provenance,
-    )
-    .into_static();
+    );
+    let analysis = analyze_lexer(
+        &grammar,
+        &atn,
+        &graph.state_map,
+        closure_sites,
+        &mut diagnostics,
+    )?;
+    let atn = atn.into_static();
 
     Ok(CompiledLexer {
         semantic: grammar,
@@ -1167,25 +1172,25 @@ fn build_atn(
 
 fn analyze_lexer(
     grammar: &SemanticGrammar,
-    graph: &FinalizedAtnGraph,
+    atn: &ATN,
+    state_map: &BTreeMap<BuildStateId, usize>,
     closure_sites: Vec<(RuleId, BuildStateId, BuildStateId)>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<LexerAnalysis, CompilationError> {
-    let nullable_indices = nullable_rule_indices(graph);
-    let left_recursion = left_recursive_components(graph, &nullable_indices);
+    let nullable_indices = nullable_rule_indices(atn);
+    let left_recursion = left_recursive_components(grammar, atn, &nullable_indices);
     diagnostics.extend(recursion_diagnostics(grammar, &left_recursion));
     if has_errors(diagnostics) {
         return Err(CompilationError::new(std::mem::take(diagnostics)));
     }
 
     let recursive_components = recursive_rule_components(grammar);
-    let analyzer = LookAnalyzer::new(graph);
+    let analyzer = LookAnalyzer::new(atn);
     for (rule, start, stop) in closure_sites {
-        let (Some(&start), Some(&stop)) = (graph.state_map.get(&start), graph.state_map.get(&stop))
-        else {
+        let (Some(&start), Some(&stop)) = (state_map.get(&start), state_map.get(&stop)) else {
             continue;
         };
-        let lookahead = analyzer.look(start, Some(stop), true, true);
+        let lookahead = analyzer.look(usize_to_i32(start), Some(usize_to_i32(stop)), true, true);
         let rule = grammar
             .unit
             .rules
@@ -1272,75 +1277,6 @@ fn recursive_rule_components(grammar: &SemanticGrammar) -> Vec<Vec<RuleId>> {
         .collect::<Vec<_>>();
     components.sort();
     components
-}
-
-fn nullable_rule_indices(graph: &FinalizedAtnGraph) -> BTreeSet<usize> {
-    let transitions = transitions_by_id(graph);
-    let mut nullable = BTreeSet::new();
-    loop {
-        let previous = nullable.len();
-        for (rule, (&start, &stop)) in graph.rule_starts.iter().zip(&graph.rule_stops).enumerate() {
-            if epsilon_reaches(graph, &transitions, start, stop, &nullable) {
-                nullable.insert(rule);
-            }
-        }
-        if nullable.len() == previous {
-            return nullable;
-        }
-    }
-}
-
-fn epsilon_reaches(
-    graph: &FinalizedAtnGraph,
-    transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,
-    start: usize,
-    stop: usize,
-    nullable_rules: &BTreeSet<usize>,
-) -> bool {
-    let mut pending = vec![start];
-    let mut visited = BTreeSet::new();
-    while let Some(state) = pending.pop() {
-        if state == stop {
-            return true;
-        }
-        if !visited.insert(state) {
-            continue;
-        }
-        for transition in graph.states[state]
-            .transitions
-            .iter()
-            .filter_map(|transition| transitions.get(transition).copied())
-        {
-            match &transition.kind {
-                FinalizedTransitionKind::Rule {
-                    rule_index, follow, ..
-                } if nullable_rules.contains(rule_index) => pending.push(*follow),
-                kind if transition_is_epsilon(kind) => pending.push(transition.target),
-                _ => {}
-            }
-        }
-    }
-    false
-}
-
-const fn transition_is_epsilon(kind: &FinalizedTransitionKind) -> bool {
-    matches!(
-        kind,
-        FinalizedTransitionKind::Epsilon
-            | FinalizedTransitionKind::Predicate { .. }
-            | FinalizedTransitionKind::Action { .. }
-            | FinalizedTransitionKind::Precedence(_)
-    )
-}
-
-fn transitions_by_id(
-    graph: &FinalizedAtnGraph,
-) -> BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition> {
-    graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect()
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

@@ -15,12 +15,10 @@ mod runtime_build;
 mod state_kind;
 
 pub(crate) use analysis::{DecisionLookahead, left_corner_rules};
-pub(crate) use build::{FinalizedAtnGraph, FinalizedTransitionKind};
 pub(crate) use compact::encode_compact_atn;
 pub(crate) use interval_set::IntervalSet;
 pub(crate) use lexer::{CompiledLexer, compile_lexer};
 pub(crate) use parser::{CompiledParser, compile_parser};
-pub(crate) use state_kind::AtnStateKind;
 
 #[cfg(test)]
 pub(crate) const SERIALIZED_VERSION: i32 = 4;

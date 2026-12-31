@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Konstantin Vyatkin
-use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::super::model::{GrammarKind, RecognizerModel};
 use super::SERIALIZED_VERSION;
-use super::build::{FinalizedAtnGraph, FinalizedTransition, FinalizedTransitionKind};
-use super::runtime_build::{state_type, usize_to_i32};
-use super::state_kind::AtnStateKind;
+use super::runtime_build::usize_to_i32;
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::atn::atn_state::{ATNState, ATNStateType, LoopEndState, RuleStartState};
 use dbt_antlr_runtime::atn::lexer_action::LexerAction;
@@ -22,64 +19,12 @@ use dbt_antlr_runtime::interval_set::IntervalSet;
 const PARSER_ATN_TYPE: i32 = 1;
 const EOF_TOKEN_TYPE: i32 = -1;
 
-pub(super) fn serialize_parser(graph: &FinalizedAtnGraph) -> Vec<i32> {
-    let transitions = transitions_by_id(graph);
-    let sets = collect_sets(graph, &transitions);
-    let mut data = vec![
-        SERIALIZED_VERSION,
-        PARSER_ATN_TYPE,
-        graph.max_token_type,
-        usize_to_i32(graph.states.len()),
-    ];
+pub(super) fn serialize_parser(atn: &ATN) -> Vec<i32> {
+    serialize_atn(atn, PARSER_ATN_TYPE, false)
+}
 
-    for state in &graph.states {
-        data.push(state_type(state.kind));
-        if state.kind == AtnStateKind::Invalid {
-            continue;
-        }
-        data.push(state.rule_index.map_or(-1, usize_to_i32));
-        match state.kind {
-            AtnStateKind::LoopEnd => data.push(usize_to_i32(
-                state
-                    .loop_back_state
-                    .expect("loop-end state has a loop-back state"),
-            )),
-            AtnStateKind::BlockStart
-            | AtnStateKind::PlusBlockStart
-            | AtnStateKind::StarBlockStart => data.push(usize_to_i32(
-                state.end_state.expect("block-start state has an end state"),
-            )),
-            _ => {}
-        }
-    }
-
-    append_state_list(
-        &mut data,
-        graph
-            .states
-            .iter()
-            .enumerate()
-            .filter_map(|(index, state)| state.non_greedy.then_some(index)),
-    );
-    append_state_list(
-        &mut data,
-        graph
-            .states
-            .iter()
-            .enumerate()
-            .filter_map(|(index, state)| {
-                (state.kind == AtnStateKind::RuleStart && state.left_recursive_rule)
-                    .then_some(index)
-            }),
-    );
-
-    data.push(usize_to_i32(graph.rule_starts.len()));
-    data.extend(graph.rule_starts.iter().copied().map(usize_to_i32));
-    data.push(0);
-    serialize_sets(&mut data, &sets);
-    serialize_edges(&mut data, graph, &transitions, &sets);
-    append_state_list(&mut data, graph.decisions.iter().copied());
-    data
+pub(super) fn serialize_lexer(atn: &ATN) -> Vec<i32> {
+    serialize_atn(atn, 0, true)
 }
 
 pub(super) fn serialize_interp(recognizer: &RecognizerModel, atn: &[i32]) -> String {
@@ -136,40 +81,6 @@ fn write_names(output: &mut String, heading: &str, names: &[String]) {
     output.push('\n');
 }
 
-fn transitions_by_id(
-    graph: &FinalizedAtnGraph,
-) -> BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition> {
-    graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect()
-}
-
-fn collect_sets(
-    graph: &FinalizedAtnGraph,
-    transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,
-) -> Vec<Vec<(i32, i32)>> {
-    let mut sets = Vec::new();
-    for state in &graph.states {
-        for transition in &state.transitions {
-            let Some(transition) = transitions.get(transition) else {
-                continue;
-            };
-            let (FinalizedTransitionKind::Set(ranges) | FinalizedTransitionKind::NotSet(ranges)) =
-                &transition.kind
-            else {
-                continue;
-            };
-            let normalized = normalize_ranges(ranges);
-            if !sets.contains(&normalized) {
-                sets.push(normalized);
-            }
-        }
-    }
-    sets
-}
-
 fn normalize_ranges(ranges: &[(i32, i32)]) -> Vec<(i32, i32)> {
     let mut ranges = ranges.to_vec();
     ranges.sort_unstable();
@@ -191,155 +102,11 @@ fn normalize_ranges(ranges: &[(i32, i32)]) -> Vec<(i32, i32)> {
     normalized
 }
 
-fn append_state_list(data: &mut Vec<i32>, states: impl IntoIterator<Item = usize>) {
-    let states = states.into_iter().collect::<Vec<_>>();
-    data.push(usize_to_i32(states.len()));
-    data.extend(states.into_iter().map(usize_to_i32));
-}
-
-fn serialize_sets(data: &mut Vec<i32>, sets: &[Vec<(i32, i32)>]) {
-    data.push(usize_to_i32(sets.len()));
-    for set in sets {
-        let contains_eof = set
-            .iter()
-            .any(|(start, stop)| *start <= EOF_TOKEN_TYPE && EOF_TOKEN_TYPE <= *stop);
-        let eof_singleton = set
-            .first()
-            .is_some_and(|range| *range == (EOF_TOKEN_TYPE, EOF_TOKEN_TYPE));
-        data.push(usize_to_i32(set.len() - usize::from(eof_singleton)));
-        data.push(i32::from(contains_eof));
-        for &(start, stop) in set {
-            if (start, stop) == (EOF_TOKEN_TYPE, EOF_TOKEN_TYPE) {
-                continue;
-            }
-            data.push(if start == EOF_TOKEN_TYPE { 0 } else { start });
-            data.push(stop);
-        }
-    }
-}
-
-fn serialize_edges(
-    data: &mut Vec<i32>,
-    graph: &FinalizedAtnGraph,
-    transitions: &BTreeMap<super::super::model::BuildTransitionId, &FinalizedTransition>,
-    sets: &[Vec<(i32, i32)>],
-) {
-    let edge_count = graph
-        .states
-        .iter()
-        .filter(|state| state.kind != AtnStateKind::RuleStop)
-        .map(|state| {
-            state
-                .transitions
-                .iter()
-                .filter(|transition| transitions.contains_key(transition))
-                .count()
-        })
-        .sum();
-    data.push(usize_to_i32(edge_count));
-
-    for state in &graph.states {
-        if state.kind == AtnStateKind::RuleStop {
-            continue;
-        }
-        for transition in &state.transitions {
-            let Some(transition) = transitions.get(transition) else {
-                continue;
-            };
-            let (target, edge_type, arg1, arg2, arg3) = edge_descriptor(transition, sets);
-            data.extend([
-                usize_to_i32(transition.source),
-                usize_to_i32(target),
-                edge_type,
-                arg1,
-                arg2,
-                arg3,
-            ]);
-        }
-    }
-}
-
-fn edge_descriptor(
-    transition: &FinalizedTransition,
-    sets: &[Vec<(i32, i32)>],
-) -> (usize, i32, i32, i32, i32) {
-    match &transition.kind {
-        FinalizedTransitionKind::Epsilon => (transition.target, 1, 0, 0, 0),
-        FinalizedTransitionKind::Range { start, stop } => (
-            transition.target,
-            2,
-            if *start == EOF_TOKEN_TYPE { 0 } else { *start },
-            *stop,
-            i32::from(*start == EOF_TOKEN_TYPE),
-        ),
-        FinalizedTransitionKind::Rule {
-            rule_index,
-            follow,
-            precedence,
-            ..
-        } => (
-            *follow,
-            3,
-            usize_to_i32(transition.target),
-            usize_to_i32(*rule_index),
-            *precedence,
-        ),
-        FinalizedTransitionKind::Predicate {
-            rule_index,
-            predicate_index,
-            context_dependent,
-        } => (
-            transition.target,
-            4,
-            usize_to_i32(*rule_index),
-            usize_to_i32(*predicate_index),
-            i32::from(*context_dependent),
-        ),
-        FinalizedTransitionKind::Atom(label) => (
-            transition.target,
-            5,
-            if *label == EOF_TOKEN_TYPE { 0 } else { *label },
-            0,
-            i32::from(*label == EOF_TOKEN_TYPE),
-        ),
-        FinalizedTransitionKind::Action {
-            rule_index,
-            action_index,
-            context_dependent,
-        } => (
-            transition.target,
-            6,
-            usize_to_i32(*rule_index),
-            action_index.map_or(-1, usize_to_i32),
-            i32::from(*context_dependent),
-        ),
-        FinalizedTransitionKind::Set(ranges) => {
-            (transition.target, 7, set_index(sets, ranges), 0, 0)
-        }
-        FinalizedTransitionKind::NotSet(ranges) => {
-            (transition.target, 8, set_index(sets, ranges), 0, 0)
-        }
-        FinalizedTransitionKind::Wildcard => (transition.target, 9, 0, 0, 0),
-        FinalizedTransitionKind::Precedence(precedence) => {
-            (transition.target, 10, *precedence, 0, 0)
-        }
-    }
-}
-
-fn set_index(sets: &[Vec<(i32, i32)>], ranges: &[(i32, i32)]) -> i32 {
-    let ranges = normalize_ranges(ranges);
-    usize_to_i32(
-        sets.iter()
-            .position(|candidate| *candidate == ranges)
-            .expect("serialized transition set was collected"),
-    )
-}
-
-pub(super) fn serialize_lexer(atn: &ATN) -> Vec<i32> {
+fn serialize_atn(atn: &ATN, atn_type: i32, is_lexer: bool) -> Vec<i32> {
     let sets = collect_runtime_sets(atn);
     let mut data = vec![
         SERIALIZED_VERSION,
-        0,
+        atn_type,
         atn.max_token_type,
         usize_to_i32(atn.states_count()),
     ];
@@ -385,17 +152,27 @@ pub(super) fn serialize_lexer(atn: &ATN) -> Vec<i32> {
     );
 
     data.push(usize_to_i32(atn.rule_to_start_state.len()));
-    for (&start, &token_type) in atn.rule_to_start_state.iter().zip(&atn.rule_to_token_type) {
-        data.push(state_number(&start));
-        data.push(token_type);
+    if is_lexer {
+        for (&start, &token_type) in atn.rule_to_start_state.iter().zip(&atn.rule_to_token_type) {
+            data.push(state_number(&start));
+            data.push(token_type);
+        }
+        data.push(usize_to_i32(atn.mode_to_start_state.len()));
+        data.extend(
+            atn.mode_to_start_state
+                .iter()
+                .copied()
+                .map(|start| state_number(&start)),
+        );
+    } else {
+        data.extend(
+            atn.rule_to_start_state
+                .iter()
+                .copied()
+                .map(|start| state_number(&start)),
+        );
+        data.push(0);
     }
-    data.push(usize_to_i32(atn.mode_to_start_state.len()));
-    data.extend(
-        atn.mode_to_start_state
-            .iter()
-            .copied()
-            .map(|start| state_number(&start)),
-    );
     serialize_runtime_sets(&mut data, &sets);
     serialize_runtime_edges(&mut data, atn, &sets);
     append_runtime_state_list(
@@ -405,7 +182,9 @@ pub(super) fn serialize_lexer(atn: &ATN) -> Vec<i32> {
             .copied()
             .map(|decision| state_number(&decision)),
     );
-    serialize_lexer_actions(&mut data, &atn.lexer_actions);
+    if is_lexer {
+        serialize_lexer_actions(&mut data, &atn.lexer_actions);
+    }
     data
 }
 
@@ -618,7 +397,9 @@ mod tests {
     use crate::grammar::compiler::{Compilation, compile};
     use crate::grammar::integration::integrate_loaded;
     use crate::grammar::loader::{LoadOptions, load};
-    use crate::grammar::model::LeftRecursiveAlternativeKind;
+    use crate::grammar::model::{
+        FinalizedStateId, FinalizedTransitionId, LeftRecursiveAlternativeKind,
+    };
     use crate::grammar::provenance::Origin;
     use crate::grammar::semantics::analyze;
 
@@ -1671,7 +1452,7 @@ mod tests {
 
     fn assert_parser_interp(compiled: &super::super::parser::CompiledParser, expected_path: &Path) {
         let expected = read_atn(expected_path);
-        let actual = serialize_parser(&compiled.graph);
+        let actual = serialize_parser(compiled.atn);
 
         assert_eq!(actual, expected);
         // The compiler builds the ATN directly, while the fixture supplies
@@ -1800,11 +1581,8 @@ mod tests {
         ) {
             let lexer = lexer_named(compilation, "L");
             let compiled = parser_named(compilation, "T");
-            let decision_state = compiled.graph.decisions[decision];
-            assert_eq!(
-                compiled.graph.states[decision_state].transitions.len(),
-                expected.len(),
-            );
+            let decision_state = compiled.atn.decision_to_state[decision];
+            assert_eq!(decision_state.get_transitions().len(), expected.len());
             let start_rule = compiled
                 .semantic
                 .recognizer
@@ -3339,8 +3117,8 @@ mod tests {
             .iter()
             .find(|grammar| grammar.unit.name == "P")
             .expect("fixture parser grammar");
-        let (graph, _) =
-            super::super::parser::build_graph_for_test(grammar, semantics.provenance.clone());
+        let (atn, _) =
+            super::super::parser::build_atn_for_test(grammar, semantics.provenance.clone());
         let oracles = graph_oracles(fixture_name);
         let [oracle] = oracles.as_slice() else {
             panic!("{fixture_name} should have one graph oracle");
@@ -3352,7 +3130,11 @@ mod tests {
             .position(|name| name == &oracle.selector)
             .expect("oracle rule exists");
         assert_eq!(
-            direct_atn_string(&grammar.recognizer, &graph, graph.rule_starts[rule]),
+            direct_atn_string(
+                &grammar.recognizer,
+                &atn,
+                atn.rule_to_start_state[rule].get_state_number(),
+            ),
             oracle.expected,
         );
 
@@ -3395,8 +3177,8 @@ mod tests {
                     assert_eq!(
                         direct_atn_string(
                             &compiled.semantic.recognizer,
-                            &compiled.graph,
-                            compiled.graph.rule_starts[rule],
+                            compiled.atn,
+                            compiled.atn.rule_to_start_state[rule].get_state_number(),
                         ),
                         oracle.expected,
                         "{fixture_name} rule {}",
@@ -3416,11 +3198,7 @@ mod tests {
                         .expect("oracle mode exists");
                     let start = compiled.atn.mode_to_start_state[mode].get_state_number();
                     assert_eq!(
-                        direct_atn_string_from_atn(
-                            &compiled.semantic.recognizer,
-                            compiled.atn,
-                            start,
-                        ),
+                        direct_atn_string(&compiled.semantic.recognizer, compiled.atn, start,),
                         oracle.expected,
                         "{fixture_name} mode {}",
                         oracle.selector,
@@ -3474,118 +3252,7 @@ mod tests {
         root.clone()
     }
 
-    fn direct_atn_string(
-        recognizer: &RecognizerModel,
-        graph: &FinalizedAtnGraph,
-        start: usize,
-    ) -> String {
-        let transitions = transitions_by_id(graph);
-        let mut work = VecDeque::from([start]);
-        let mut marked = BTreeSet::new();
-        let mut output = String::new();
-
-        while let Some(state_number) = work.pop_front() {
-            if !marked.insert(state_number) {
-                continue;
-            }
-            let state = &graph.states[state_number];
-            for transition_id in &state.transitions {
-                let transition = transitions
-                    .get(transition_id)
-                    .expect("state transition exists");
-                if state.kind != AtnStateKind::RuleStop {
-                    match transition.kind {
-                        FinalizedTransitionKind::Rule { follow, .. } => {
-                            work.push_back(follow);
-                        }
-                        _ => work.push_back(transition.target),
-                    }
-                }
-
-                output.push_str(&state_name(recognizer, graph, state_number));
-                match &transition.kind {
-                    FinalizedTransitionKind::Epsilon => output.push_str("->"),
-                    FinalizedTransitionKind::Rule { rule_index, .. } => {
-                        write!(output, "-{}->", recognizer.rule_names[*rule_index])
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Predicate {
-                        rule_index,
-                        predicate_index,
-                        ..
-                    } => {
-                        write!(output, "-pred_{rule_index}:{predicate_index}->")
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Action {
-                        rule_index,
-                        action_index,
-                        ..
-                    } => {
-                        let action = action_index.map_or(-1, |index| {
-                            i32::try_from(index).expect("action index exceeds i32")
-                        });
-                        write!(output, "-action_{rule_index}:{action}->")
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Precedence(precedence) => {
-                        write!(output, "-{precedence} >= _p->")
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Atom(label) => {
-                        write!(output, "-{}->", atom_name(recognizer, *label))
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Range { start, stop } => {
-                        write!(output, "-{}->", range_name(recognizer, *start, *stop))
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Set(ranges) => {
-                        write!(output, "-{}->", set_name(recognizer, ranges))
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::NotSet(ranges) => {
-                        write!(output, "-~{}->", set_name(recognizer, ranges))
-                            .expect("writing to String cannot fail");
-                    }
-                    FinalizedTransitionKind::Wildcard => output.push_str("-.->"),
-                }
-                output.push_str(&state_name(recognizer, graph, transition.target));
-                output.push('\n');
-            }
-        }
-        output
-    }
-
-    fn state_name(
-        recognizer: &RecognizerModel,
-        graph: &FinalizedAtnGraph,
-        state_number: usize,
-    ) -> String {
-        let state = &graph.states[state_number];
-        match state.kind {
-            AtnStateKind::StarBlockStart => format!("StarBlockStart_{state_number}"),
-            AtnStateKind::PlusBlockStart => format!("PlusBlockStart_{state_number}"),
-            AtnStateKind::BlockStart => format!("BlockStart_{state_number}"),
-            AtnStateKind::BlockEnd => format!("BlockEnd_{state_number}"),
-            AtnStateKind::RuleStart => format!(
-                "RuleStart_{}_{}",
-                recognizer.rule_names[state.rule_index.expect("rule-start index")],
-                state_number
-            ),
-            AtnStateKind::RuleStop => format!(
-                "RuleStop_{}_{}",
-                recognizer.rule_names[state.rule_index.expect("rule-stop index")],
-                state_number
-            ),
-            AtnStateKind::PlusLoopBack => format!("PlusLoopBack_{state_number}"),
-            AtnStateKind::StarLoopBack => format!("StarLoopBack_{state_number}"),
-            AtnStateKind::StarLoopEntry => format!("StarLoopEntry_{state_number}"),
-            _ => format!("s{state_number}"),
-        }
-    }
-
-    fn direct_atn_string_from_atn(recognizer: &RecognizerModel, atn: &ATN, start: i32) -> String {
+    fn direct_atn_string(recognizer: &RecognizerModel, atn: &ATN, start: i32) -> String {
         let mut work = VecDeque::from([start]);
         let mut marked = BTreeSet::new();
         let mut output = String::new();
@@ -3595,9 +3262,22 @@ mod tests {
                 continue;
             }
             let state = atn.get_state(state_number);
-            if recognizer.kind == GrammarKind::Lexer && state.state_type() == ATNStateType::RuleStop
-            {
-                continue;
+            if state.state_type() == ATNStateType::RuleStop {
+                if recognizer.kind == GrammarKind::Lexer {
+                    continue;
+                }
+                if state.get_transitions().is_empty() {
+                    let eof_state =
+                        i32::try_from(atn.states_count() - 1).expect("state count exceeds i32");
+                    writeln!(
+                        output,
+                        "{}-EOF->{}",
+                        atn_state_name(recognizer, atn, state_number),
+                        atn_state_name(recognizer, atn, eof_state),
+                    )
+                    .expect("writing to String cannot fail");
+                    continue;
+                }
             }
             for transition in state.get_transitions() {
                 if state.state_type() != ATNStateType::RuleStop {
@@ -3858,34 +3538,44 @@ mod tests {
             .iter()
             .position(|name| name == "a")
             .expect("rule a");
-        let plus_block = state_in_rule(&compiled.graph, rule, AtnStateKind::PlusBlockStart);
-        let plus_loop = state_in_rule(&compiled.graph, rule, AtnStateKind::PlusLoopBack);
+        let plus_block = state_in_rule(compiled.atn, rule, ATNStateType::PlusBlockStart);
+        let plus_loop = state_in_rule(compiled.atn, rule, ATNStateType::PlusLoopBack);
         let token = compiled.semantic.recognizer.vocabulary.by_name["A"];
+        let rule_i32 = usize_to_i32(rule);
         let atom = compiled
-            .graph
-            .transitions
-            .iter()
-            .find(|transition| {
-                compiled.graph.states[transition.source].rule_index == Some(rule)
-                    && transition.kind == FinalizedTransitionKind::Atom(token)
+            .atn
+            .iter_states()
+            .enumerate()
+            .find_map(|(source, state)| {
+                if state.get_rule_index() != rule_i32 {
+                    return None;
+                }
+                state
+                    .get_transitions()
+                    .iter()
+                    .enumerate()
+                    .find_map(|(edge, transition)| {
+                        let atom = transition.try_as::<AtomTransition>()?;
+                        (atom.label() == token).then_some(FinalizedTransitionId::new(
+                            FinalizedStateId::new(source),
+                            edge,
+                        ))
+                    })
             })
             .expect("A transition");
+        let rule_start = usize::try_from(compiled.atn.rule_to_start_state[rule].get_state_number())
+            .expect("rule start is not negative");
         let actual = format!(
-            "{{RULE={}, BLOCK={plus_block}, +={plus_loop}, BLOCK={plus_block}, A={}}}",
-            compiled.graph.rule_starts[rule], atom.source,
+            "{{RULE={rule_start}, BLOCK={plus_block}, +={plus_loop}, BLOCK={plus_block}, A={}}}",
+            atom.state.index(),
         );
         assert_eq!(actual, expected);
 
-        for state in [
-            compiled.graph.rule_starts[rule],
-            plus_block,
-            plus_loop,
-            atom.source,
-        ] {
+        for state in [rule_start, plus_block, plus_loop, atom.state.index()] {
             assert!(
                 compiled
                     .provenance
-                    .state_origins(compiled.graph.states[state].original)
+                    .atn_state_origins(FinalizedStateId::new(state))
                     .iter()
                     .any(|origin| matches!(origin, Origin::Authored { .. })),
                 "state {state} must retain an authored origin",
@@ -3894,17 +3584,16 @@ mod tests {
         assert!(
             compiled
                 .provenance
-                .transition_origins(atom.original)
+                .atn_transition_origins(atom)
                 .iter()
                 .any(|origin| matches!(origin, Origin::Authored { .. }))
         );
     }
 
-    fn state_in_rule(graph: &FinalizedAtnGraph, rule: usize, kind: AtnStateKind) -> usize {
-        graph
-            .states
-            .iter()
-            .position(|state| state.rule_index == Some(rule) && state.kind == kind)
+    fn state_in_rule(atn: &ATN, rule: usize, kind: ATNStateType) -> usize {
+        let rule_i32 = usize_to_i32(rule);
+        atn.iter_states()
+            .position(|state| state.get_rule_index() == rule_i32 && state.state_type() == kind)
             .unwrap_or_else(|| panic!("missing {kind:?} state in rule {rule}"))
     }
 

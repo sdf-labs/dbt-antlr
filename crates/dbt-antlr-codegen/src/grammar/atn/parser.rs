@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use super::super::diagnostic::CompilationError;
 use super::super::model::{
-    Alternative, Block, Element, ElementKind, ModelNodeId, Quantifier, Rule, RuleId,
-    SemanticGrammar, SetElement, Terminal,
+    Alternative, Block, Element, ElementKind, FinalizedStateId, FinalizedTransitionId, ModelNodeId,
+    Quantifier, Rule, RuleId, SemanticGrammar, SetElement, Terminal,
 };
 use super::super::provenance::{ProvenanceIndex, SyntheticReason};
 use super::analysis::{ParserAnalysis, ParserCheckSites, analyze_parser};
@@ -22,8 +22,8 @@ const EOF_TOKEN_TYPE: i32 = -1;
 #[derive(Debug)]
 pub(crate) struct CompiledParser {
     pub(crate) semantic: SemanticGrammar,
-    pub(crate) graph: FinalizedAtnGraph,
     pub(crate) atn: &'static ATN,
+    pub(crate) model_transitions: BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>,
     pub(crate) analysis: ParserAnalysis,
     pub(crate) provenance: ProvenanceIndex,
 }
@@ -37,26 +37,29 @@ pub(crate) fn compile_parser(
     let epsilon_closures = std::mem::take(&mut factory.epsilon_closures);
     let epsilon_optionals = std::mem::take(&mut factory.epsilon_optionals);
     let graph = factory.graph.finalize();
-    let check_sites = ParserCheckSites::compact(&graph, epsilon_closures, epsilon_optionals);
-    let analysis = analyze_parser(&grammar, &graph, &check_sites)?;
-    let atn = build_atn(&graph);
+    let check_sites =
+        ParserCheckSites::compact(&graph.state_map, epsilon_closures, epsilon_optionals);
+    let (atn, model_transitions) = build_atn(&graph, &mut provenance);
+    let analysis = analyze_parser(&grammar, &atn, &check_sites)?;
     Ok(CompiledParser {
         semantic: grammar,
-        graph,
         atn: atn.into_static(),
+        model_transitions,
         analysis,
         provenance,
     })
 }
 
 #[cfg(test)]
-pub(super) fn build_graph_for_test(
+pub(super) fn build_atn_for_test(
     grammar: &SemanticGrammar,
     mut provenance: ProvenanceIndex,
-) -> (FinalizedAtnGraph, ProvenanceIndex) {
+) -> (ATN, ProvenanceIndex) {
     let mut factory = ParserFactory::new(grammar, &mut provenance);
     factory.build();
-    (factory.graph.finalize(), provenance)
+    let graph = factory.graph.finalize();
+    let (atn, _) = build_atn(&graph, &mut provenance);
+    (atn, provenance)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -749,7 +752,10 @@ fn terminal_type(terminal: &Terminal, grammar: &SemanticGrammar) -> Option<i32> 
 /// [`super::compact::encode_compact_atn`] serializes this ATN into the compact
 /// byte stream that generated parsers embed. The `--static-parser-dfa` pass
 /// reads the ATN directly.
-fn build_atn(graph: &FinalizedAtnGraph) -> ATN {
+fn build_atn(
+    graph: &FinalizedAtnGraph,
+    provenance: &mut ProvenanceIndex,
+) -> (ATN, BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>) {
     let mut atn = ATN::new(ATNType::Parser, graph.max_token_type);
     runtime_build::build_states(&mut atn, graph);
 
@@ -758,7 +764,10 @@ fn build_atn(graph: &FinalizedAtnGraph) -> ATN {
         .iter()
         .map(|transition| (transition.original, transition))
         .collect::<BTreeMap<_, _>>();
+    let mut transition_ids = BTreeMap::new();
     for (source, state) in graph.states.iter().enumerate() {
+        let state_id = FinalizedStateId::new(source);
+        provenance.record_atn_state(state_id, state.original);
         // Return edges leave a rule stop state towards the follow state of a
         // call site, and only the call site knows the call precedence, so the
         // edges are synthesized from the rule calls instead.
@@ -771,13 +780,33 @@ fn build_atn(graph: &FinalizedAtnGraph) -> ATN {
             };
             let target = atn.make_state_ref(usize_to_i32(edge.target));
             let runtime = runtime_build::transition(&atn, edge, target);
-            atn.get_state_mut(usize_to_i32(source))
-                .add_transition(runtime);
+            let edge_index = runtime_build::add_transition_indexed(
+                atn.get_state_mut(usize_to_i32(source)),
+                runtime,
+            );
+            let finalized_id = FinalizedTransitionId::new(state_id, edge_index);
+            provenance.record_atn_transition(finalized_id, edge.original);
+            transition_ids.insert(edge.original, finalized_id);
         }
     }
+    let model_transitions = graph
+        .model_transitions
+        .iter()
+        .filter_map(|(&model, indices)| {
+            let transitions = indices
+                .iter()
+                .filter_map(|&index| {
+                    let original = graph.transitions.get(index)?.original;
+                    transition_ids.get(&original).copied()
+                })
+                .collect::<Vec<_>>();
+            (!transitions.is_empty()).then_some((model, transitions))
+        })
+        .collect();
     add_rule_return_edges(&mut atn);
     mark_precedence_decisions(&mut atn);
-    atn
+    provenance.clear_build_origins();
+    (atn, model_transitions)
 }
 
 /// Marks the star-loop entries that select a precedence rule alternative.

@@ -14,8 +14,8 @@ use dbt_antlr_runtime::dfa::static_parser_dfa::VIRTUAL_ALT_BASE;
 use crate::grammar::atn::CompiledParser;
 use crate::grammar::frontend::SourceSpan;
 use crate::grammar::model::{
-    Alternative, Block, Element, ElementId, ElementKind, ModelNodeId, Quantifier, SetElement,
-    Terminal,
+    Alternative, Block, Element, ElementId, ElementKind, FinalizedStateId, ModelNodeId, Quantifier,
+    SetElement, Terminal,
 };
 use crate::grammar::provenance::Origin;
 use crate::grammar::source::SourceSet;
@@ -97,10 +97,7 @@ pub(crate) fn alternative_names(
     let count = state.get_transitions().len();
     let state_type = state.state_type();
     // A non-greedy decision puts its exit or skip first.
-    let non_greedy = usize::try_from(state.get_state_number())
-        .ok()
-        .and_then(|number| compiled.graph.states.get(number))
-        .is_some_and(|state| state.non_greedy);
+    let non_greedy = state.is_nongreedy_decision() == Some(true);
     let looping = matches!(
         state_type,
         ATNStateType::StarLoopEntry | ATNStateType::PlusLoopBack
@@ -167,13 +164,18 @@ enum Owner<'m> {
 /// The rule block or the element that owns the decision at ATN state
 /// `state`.
 fn decision_owner(compiled: &CompiledParser, state: usize) -> Option<Owner<'_>> {
-    let state = compiled.graph.states.get(state)?;
+    if state >= compiled.atn.states_count() {
+        return None;
+    }
+    let atn_state = compiled.atn.get_state(i32::try_from(state).ok()?);
     let rules = &compiled.semantic.unit.rules;
-    let rule = state.rule_index.and_then(|index| rules.get(index));
+    let rule = usize::try_from(atn_state.get_rule_index())
+        .ok()
+        .and_then(|index| rules.get(index));
     // The immediate owner of a state is its last synthetic origin.
     let owner = compiled
         .provenance
-        .state_origins(state.original)
+        .atn_state_origins(FinalizedStateId::new(state))
         .iter()
         .rev()
         .find_map(|origin| match origin {
