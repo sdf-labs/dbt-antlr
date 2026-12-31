@@ -2,7 +2,7 @@
 source: crates/dbt-antlr-codegen/tests/ffi_codegen.rs
 expression: "unstamped(file(&output.files, \"labelsparser_ffi.rs\"), \"Labels.g4\")"
 ---
-//! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
+// The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use std::mem::offset_of;
 

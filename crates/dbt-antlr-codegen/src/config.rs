@@ -62,6 +62,9 @@ pub struct Config {
     cargo_directives: bool,
     quiet: bool,
     ffi: bool,
+    ffi_client: bool,
+    ffi_client_only: bool,
+    ffi_client_out_dir: Option<PathBuf>,
     python: bool,
     python_out_dir: Option<PathBuf>,
     optimization: OptimizationOptions,
@@ -82,6 +85,9 @@ impl Config {
             cargo_directives: true,
             quiet: false,
             ffi: false,
+            ffi_client: false,
+            ffi_client_only: false,
+            ffi_client_out_dir: None,
             python: false,
             python_out_dir: None,
             optimization: OptimizationOptions::default(),
@@ -150,6 +156,33 @@ impl Config {
     /// which describes the grammar to a `dbt_antlr_runtime::ffi` bundle.
     pub const fn ffi(&mut self, enabled: bool) -> &mut Self {
         self.ffi = enabled;
+        self
+    }
+
+    /// Also generates typed Rust FFI client modules (`--ffi-client`). Default: `false`.
+    ///
+    /// Implies [`ffi`](Config::ffi) (`<parser>_ffi.rs` in the output directory)
+    /// and writes `<parser>_client.rs` and `<lexer>_client.rs` into the
+    /// [FFI client output directory](Config::ffi_client_out_dir), which defaults
+    /// to the output directory.
+    pub const fn ffi_client(&mut self, enabled: bool) -> &mut Self {
+        self.ffi_client = enabled;
+        self
+    }
+
+    /// Sets the directory of the generated Rust FFI client modules
+    /// (`--ffi-client-out`) and enables [Rust FFI client generation](Config::ffi_client).
+    pub fn ffi_client_out_dir(&mut self, dir: impl Into<PathBuf>) -> &mut Self {
+        self.ffi_client = true;
+        self.ffi_client_out_dir = Some(dir.into());
+        self
+    }
+
+    /// Generates only `<parser>_client.rs` and `<lexer>_client.rs`
+    /// (`--ffi-client-only`). Does not emit recognizers, listeners, visitors,
+    /// or `<parser>_ffi.rs`. Default: `false`.
+    pub const fn ffi_client_only(&mut self, enabled: bool) -> &mut Self {
+        self.ffi_client_only = enabled;
         self
     }
 
@@ -417,6 +450,9 @@ impl Config {
                 gen_listener: self.gen_listener,
                 gen_visitor: self.gen_visitor,
                 gen_ffi: self.ffi,
+                gen_ffi_client: self.ffi_client,
+                gen_ffi_client_only: self.ffi_client_only,
+                ffi_client_out_dir: self.ffi_client_out_dir.as_deref(),
                 gen_python: self.python,
                 python_out_dir: self.python_out_dir.as_deref(),
             },
@@ -463,6 +499,8 @@ impl Config {
                     .listener(self.gen_listener)
                     .visitor(self.gen_visitor)
                     .ffi(self.ffi)
+                    .ffi_client(self.ffi_client)
+                    .ffi_client_only(self.ffi_client_only)
                     .python(self.python),
                 &self.optimization,
             )?;
@@ -472,6 +510,11 @@ impl Config {
                     let python_out_dir = self.python_out_dir.as_deref().unwrap_or(out_dir);
                     create_out_dir(python_out_dir)?;
                     write_files(python_out_dir, &output.python_files, &mut written)?;
+                }
+                if !output.ffi_client_files.is_empty() {
+                    let ffi_client_out_dir = self.ffi_client_out_dir.as_deref().unwrap_or(out_dir);
+                    create_out_dir(ffi_client_out_dir)?;
+                    write_files(ffi_client_out_dir, &output.ffi_client_files, &mut written)?;
                 }
                 write_optimization_manifest(
                     out_dir,
@@ -497,7 +540,15 @@ impl Config {
         &self,
         out_dir: Option<&std::path::Path>,
     ) -> Result<Generation, EmitError> {
-        let _ = (out_dir, self.ffi, self.python, &self.python_out_dir);
+        let _ = (
+            out_dir,
+            self.ffi,
+            self.ffi_client,
+            self.ffi_client_only,
+            &self.ffi_client_out_dir,
+            self.python,
+            &self.python_out_dir,
+        );
         Err(EmitError::Config(
             "this build of dbt-antlr-codegen was compiled without the `generator` feature; \
              enable it or use Config::pinned_release"

@@ -1,5 +1,5 @@
 // Generated from CSV.g4 by dbt-antlr 0.20
-//! The `CSV` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
+// The `CSV` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use dbt_antlr_runtime::common_token_stream::CommonTokenStream;
 use dbt_antlr_runtime::errors::ANTLRError;

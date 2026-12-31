@@ -18,6 +18,7 @@ pub mod model;
 mod parser_factory;
 mod python_factory;
 mod recursion_guard;
+mod rust_client_factory;
 pub mod template;
 
 use std::path::{Path, PathBuf};
@@ -28,8 +29,12 @@ use crate::emission::listener_factory::build_tree_walk_file_contexts;
 use crate::emission::model::StaticLexerTablesModel;
 use crate::emission::parser_factory::build_parser_file_context;
 use crate::emission::python_factory::{build_python_file_context, build_python_lexer_file_context};
+use crate::emission::rust_client_factory::{
+    build_rust_lexer_client_file_context, build_rust_parser_client_file_context,
+};
 use crate::emission::template::{
-    render_ffi_template, render_python_lexer_template, render_python_template, render_template,
+    render_ffi_template, render_python_lexer_template, render_python_template,
+    render_rust_lexer_client_template, render_rust_parser_client_template, render_template,
 };
 use crate::error::Diagnostic;
 use crate::grammar::compiler::{self, Compilation};
@@ -143,9 +148,9 @@ pub fn emit_files(
     library_dirs: &[PathBuf],
 ) -> Result<Vec<EmittedFile>, EmitError> {
     let compilation = compile_grammar(grammar_path, library_dirs)?;
-    let (files, _) =
+    let rendered =
         render_recognizer_files(&compilation, grammar_path, EmitOptions::new().visitor(true))?;
-    Ok(files)
+    Ok(rendered.files)
 }
 
 /// Output of [`emit_files_with_options`].
@@ -174,6 +179,10 @@ pub struct EmittedOutput {
     /// when [`EmitOptions::python`] is set. The `<parser>_ffi.rs` files that
     /// the modules need are in [`files`](Self::files).
     pub python_files: Vec<EmittedFile>,
+    /// Generated typed Rust FFI client modules (`<lexer>_client.rs` and
+    /// `<parser>_client.rs`) when [`EmitOptions::ffi_client`] or
+    /// [`EmitOptions::ffi_client_only`] is set.
+    pub ffi_client_files: Vec<EmittedFile>,
 }
 
 /// Additional machinery that [`emit_files_with_options`] generates along side
@@ -184,6 +193,8 @@ pub struct EmitOptions {
     visitor: bool,
     ffi: bool,
     python: bool,
+    ffi_client: bool,
+    ffi_client_only: bool,
 }
 
 impl EmitOptions {
@@ -194,6 +205,8 @@ impl EmitOptions {
             visitor: false,
             ffi: false,
             python: false,
+            ffi_client: false,
+            ffi_client_only: false,
         }
     }
 
@@ -230,6 +243,27 @@ impl EmitOptions {
         self.python = enabled;
         self
     }
+
+    /// Selects one typed `<parser>_client.rs` module for each parser and one
+    /// `<lexer>_client.rs` module for each lexer, for
+    /// `dbt_antlr_runtime::ffi::client`. Default: `false`.
+    ///
+    /// The modules are in [`EmittedOutput::ffi_client_files`]. This option also
+    /// selects `<parser>_ffi.rs` in [`EmittedOutput::files`].
+    pub const fn ffi_client(&mut self, enabled: bool) -> &mut Self {
+        self.ffi_client = enabled;
+        self
+    }
+
+    /// Selects only the typed `<parser>_client.rs` and `<lexer>_client.rs`
+    /// modules. Does not emit recognizer, listener, visitor, or
+    /// `<parser>_ffi.rs` files. Default: `false`.
+    ///
+    /// The modules are in [`EmittedOutput::ffi_client_files`].
+    pub const fn ffi_client_only(&mut self, enabled: bool) -> &mut Self {
+        self.ffi_client_only = enabled;
+        self
+    }
 }
 
 impl Default for EmitOptions {
@@ -248,9 +282,10 @@ impl Default for EmitOptions {
 /// # Errors
 ///
 /// See [`emit_lexer_files`]. Also returns [`EmitError::Unsupported`] when
-/// [`EmitOptions::ffi`] or [`EmitOptions::python`] is set and a parser grammar
-/// has no `tokenVocab` option, or when a generated Python module would define
-/// an identifier twice.
+/// [`EmitOptions::ffi`], [`EmitOptions::ffi_client`], or
+/// [`EmitOptions::python`] is set and a parser grammar has no `tokenVocab`
+/// option, or when a generated Python or Rust FFI client module would define an
+/// identifier twice (including under [`EmitOptions::ffi_client_only`]).
 pub fn emit_files_with_options(
     grammar_path: &Path,
     library_dirs: &[PathBuf],
@@ -268,53 +303,72 @@ pub fn emit_files_with_options(
     diagnostics.extend(reports.diagnostics.iter().map(|diagnostic| {
         crate::compile_error::public_diagnostic(diagnostic, &compilation.sources)
     }));
-    let (files, python_files) = if plan.report_only() {
-        (Vec::new(), Vec::new())
+    let rendered = if plan.report_only() {
+        RenderedFiles::default()
     } else {
         render_recognizer_files(&compilation, grammar_path, options)?
     };
     Ok(EmittedOutput {
-        files,
+        files: rendered.files,
         diagnostics,
         optimization_messages,
         optimization_manifest,
         reports: reports.reports,
-        python_files,
+        python_files: rendered.python_files,
+        ffi_client_files: rendered.ffi_client_files,
     })
+}
+
+#[derive(Default)]
+struct RenderedFiles {
+    files: Vec<EmittedFile>,
+    python_files: Vec<EmittedFile>,
+    ffi_client_files: Vec<EmittedFile>,
 }
 
 fn render_recognizer_files(
     compilation: &Compilation,
     grammar_path: &Path,
     options: &EmitOptions,
-) -> Result<(Vec<EmittedFile>, Vec<EmittedFile>), EmitError> {
+) -> Result<RenderedFiles, EmitError> {
     let grammar_file_name = bare_file_name(grammar_path);
     let grammar_name = grammar_path.file_stem().map_or_else(
         || grammar_file_name.clone(),
         |stem| stem.to_string_lossy().into_owned(),
     );
 
-    let mut files = Vec::new();
-    let mut python_files = Vec::new();
+    let emit_rust_client = options.ffi_client || options.ffi_client_only;
+    let mut rendered = RenderedFiles::default();
     for root in &compilation.roots {
         let combined_lexer = root
             .lexer
             .map(|lexer_id| compilation.lexers[&lexer_id].semantic.unit.name.as_str());
         if let Some(lexer_id) = root.lexer {
             let compiled = &compilation.lexers[&lexer_id];
-            let static_tables = compilation
-                .static_lexer_tables(lexer_id)
-                .map(StaticLexerTablesModel::from_pass);
-            let context = build_lexer_file_context(compiled, &grammar_file_name, static_tables);
-            let content = render_template(&minijinja::Value::from_serialize(&context))?;
-            let name = format!("{}.rs", compiled.semantic.unit.name.to_lowercase());
-            files.push(EmittedFile { name, content });
-            if options.python {
-                let python = build_python_lexer_file_context(compiled, &grammar_file_name)?;
-                python_files.push(EmittedFile {
-                    name: format!("{}_lexer.py", python.bundle_name),
-                    content: render_python_lexer_template(&minijinja::Value::from_serialize(
-                        &python,
+            if !options.ffi_client_only {
+                let static_tables = compilation
+                    .static_lexer_tables(lexer_id)
+                    .map(StaticLexerTablesModel::from_pass);
+                let context = build_lexer_file_context(compiled, &grammar_file_name, static_tables);
+                let content = render_template(&minijinja::Value::from_serialize(&context))?;
+                let name = format!("{}.rs", compiled.semantic.unit.name.to_lowercase());
+                rendered.files.push(EmittedFile { name, content });
+                if options.python {
+                    let python = build_python_lexer_file_context(compiled, &grammar_file_name)?;
+                    rendered.python_files.push(EmittedFile {
+                        name: format!("{}_lexer.py", python.bundle_name),
+                        content: render_python_lexer_template(&minijinja::Value::from_serialize(
+                            &python,
+                        ))?,
+                    });
+                }
+            }
+            if emit_rust_client {
+                let client = build_rust_lexer_client_file_context(compiled, &grammar_file_name)?;
+                rendered.ffi_client_files.push(EmittedFile {
+                    name: format!("{}_client.rs", client.lexer_module),
+                    content: render_rust_lexer_client_template(&minijinja::Value::from_serialize(
+                        &client,
                     ))?,
                 });
             }
@@ -326,37 +380,54 @@ fn render_recognizer_files(
                 &compilation.sources,
                 &grammar_name,
                 &grammar_file_name,
-                options.listener,
-                options.visitor,
-                compilation.static_parser_tables(parser_id),
+                !options.ffi_client_only && options.listener,
+                !options.ffi_client_only && options.visitor,
+                if options.ffi_client_only {
+                    None
+                } else {
+                    compilation.static_parser_tables(parser_id)
+                },
             )?;
-            let content = render_template(&minijinja::Value::from_serialize(&context))?;
-            let name = format!("{}.rs", context.parser.name.to_lowercase());
-            files.push(EmittedFile { name, content });
-            files.extend(emit_tree_walk_files(
-                &compiled.semantic.unit,
-                &grammar_name,
-                &grammar_file_name,
-                options.listener,
-                options.visitor,
-            )?);
-            if options.ffi || options.python {
-                let ffi = build_ffi_file_context(compiled, &context, combined_lexer)?;
-                files.push(EmittedFile {
-                    name: format!("{}_ffi.rs", ffi.parser_module),
-                    content: render_ffi_template(&minijinja::Value::from_serialize(&ffi))?,
-                });
+            if !options.ffi_client_only {
+                let content = render_template(&minijinja::Value::from_serialize(&context))?;
+                let name = format!("{}.rs", context.parser.name.to_lowercase());
+                rendered.files.push(EmittedFile { name, content });
+                rendered.files.extend(emit_tree_walk_files(
+                    &compiled.semantic.unit,
+                    &grammar_name,
+                    &grammar_file_name,
+                    options.listener,
+                    options.visitor,
+                )?);
+                if options.ffi || options.python || options.ffi_client {
+                    let ffi = build_ffi_file_context(compiled, &context, combined_lexer)?;
+                    rendered.files.push(EmittedFile {
+                        name: format!("{}_ffi.rs", ffi.parser_module),
+                        content: render_ffi_template(&minijinja::Value::from_serialize(&ffi))?,
+                    });
+                }
+                if options.python {
+                    let python = build_python_file_context(compiled, &context)?;
+                    rendered.python_files.push(EmittedFile {
+                        name: format!("{}_parser.py", python.bundle_name),
+                        content: render_python_template(&minijinja::Value::from_serialize(
+                            &python,
+                        ))?,
+                    });
+                }
             }
-            if options.python {
-                let python = build_python_file_context(compiled, &context)?;
-                python_files.push(EmittedFile {
-                    name: format!("{}_parser.py", python.bundle_name),
-                    content: render_python_template(&minijinja::Value::from_serialize(&python))?,
+            if emit_rust_client {
+                let client = build_rust_parser_client_file_context(compiled, &context)?;
+                rendered.ffi_client_files.push(EmittedFile {
+                    name: format!("{}_client.rs", client.parser_module),
+                    content: render_rust_parser_client_template(
+                        &minijinja::Value::from_serialize(&client),
+                    )?,
                 });
             }
         }
     }
-    Ok((files, python_files))
+    Ok(rendered)
 }
 
 /// Emits only the listener/visitor source files for the grammars rooted at

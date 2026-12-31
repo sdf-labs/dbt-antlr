@@ -1,0 +1,17 @@
+[package]
+name = "dbt-antlr-ffi-host"
+version = { workspace = true }
+edition = { workspace = true }
+rust-version = { workspace = true }
+description = "Host-only dlopen test crate depending solely on dbt-antlr-runtime (ffi-dlopen)"
+license = { workspace = true }
+publish = false
+
+[dependencies]
+dbt-antlr-runtime = { workspace = true, features = ["ffi-dlopen"] }
+
+[build-dependencies]
+dbt-antlr-codegen = { path = "../../crates/dbt-antlr-codegen", default-features = false, features = ["generator"] }
+
+[lints]
+workspace = true

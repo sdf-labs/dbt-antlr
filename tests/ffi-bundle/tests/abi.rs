@@ -11,8 +11,8 @@ use dbt_antlr_runtime::ffi::{
     ANTLR_NODE_TAG_TERMINAL, ANTLR_STATUS_FATAL, ANTLR_STATUS_INVALID_GRAMMAR,
     ANTLR_STATUS_INVALID_INPUT, ANTLR_STATUS_INVALID_MODE, ANTLR_STATUS_INVALID_RULE,
     ANTLR_STATUS_INVALID_UTF8, ANTLR_STATUS_OK, ANTLR_TOKEN_DEFAULT_CHANNEL, ANTLR_TOKEN_EOF,
-    ANTLR_TOKEN_HIDDEN_CHANNEL, ANTLR_TOKEN_TYPE_BITS, AntlrGrammarInfo, AntlrSession,
-    AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode, antlr_abi_version, antlr_grammar_info,
+    ANTLR_TOKEN_HIDDEN_CHANNEL, AntlrGrammarInfo, AntlrSession, AntlrSessionInfo, AntlrStr,
+    AntlrToken, AntlrTreeNode, BundleApi, antlr_abi_version, antlr_grammar_info,
     antlr_grammar_lookup, antlr_lex, antlr_node_to_string_tree, antlr_parse, antlr_session_free,
     antlr_session_info, antlr_string_free, antlr_token_location, antlr_token_text_fallback,
 };
@@ -24,7 +24,10 @@ fn grammar_id(name: &str) -> i32 {
 
 fn grammar_info(name: &str) -> &'static AntlrGrammarInfo {
     // SAFETY: Grammar descriptions are static.
-    unsafe { &*antlr_grammar_info(grammar_id(name)) }
+    let info = unsafe { &*antlr_grammar_info(grammar_id(name)) };
+    // SAFETY: The static grammar descriptor has valid pointers for its counts.
+    unsafe { info.validate() }.expect("valid grammar descriptor");
+    info
 }
 
 fn text(view: AntlrStr) -> &'static str {
@@ -79,13 +82,13 @@ impl Session {
         unsafe { &*antlr_session_info(self.raw) }
     }
 
-    fn root(&self) -> &AntlrTreeNode {
+    fn root(&self) -> *const AntlrTreeNode {
         let info = self.info();
         assert_eq!(info.status, ANTLR_STATUS_OK, "{}", self.message());
         assert!(info.tokens.is_null(), "a parse session has no tokens");
         assert_eq!(info.token_count, 0);
-        // SAFETY: A session with the OK status has a root.
-        unsafe { &*info.root }
+        assert!(!info.root.is_null());
+        info.root
     }
 
     fn tokens(&self) -> Vec<&AntlrToken> {
@@ -131,7 +134,7 @@ impl Session {
             .collect()
     }
 
-    fn string_tree(&self, node: &AntlrTreeNode) -> String {
+    fn string_tree(&self, node: *const AntlrTreeNode) -> String {
         let mut len = 0;
         // SAFETY: `node` belongs to this live session.
         let raw = unsafe { antlr_node_to_string_tree(self.raw, node, &mut len) };
@@ -148,7 +151,7 @@ impl Session {
     /// The text of `token`, from the input when the token slices it.
     fn token_text(&self, token: &AntlrToken) -> String {
         let info = self.info();
-        if token.source == info.primary_source && token_type(token) != ANTLR_TOKEN_EOF {
+        if token.source == info.primary_source && token.token_type() != ANTLR_TOKEN_EOF {
             let start = usize::try_from(token.start).expect("input token");
             let end = usize::try_from(token.stop + 1).expect("input token");
             return String::from_utf8(self.input[start..end].to_vec()).expect("UTF-8");
@@ -170,31 +173,17 @@ impl Drop for Session {
     }
 }
 
-fn token_type(token: &AntlrToken) -> i32 {
-    let shift = 32 - ANTLR_TOKEN_TYPE_BITS;
-    (token.type_and_channel << shift) >> shift
-}
-
-fn token_channel(token: &AntlrToken) -> i32 {
-    token.type_and_channel >> ANTLR_TOKEN_TYPE_BITS
-}
-
 /// The symbolic name of the type of `token` (or its literal name when the
 /// type has no symbolic name), or `EOF`.
 fn token_name(grammar: &str, token: &AntlrToken) -> &'static str {
-    let token_type = token_type(token);
+    let token_type = token.token_type();
     if token_type == ANTLR_TOKEN_EOF {
         return "EOF";
     }
     let info = grammar_info(grammar);
     let index = usize::try_from(token_type).expect("a grammar token type");
     // SAFETY: The name tables have their counts of entries.
-    let (symbolic, literal) = unsafe {
-        (
-            std::slice::from_raw_parts(info.symbolic_names, info.symbolic_name_count as usize),
-            std::slice::from_raw_parts(info.literal_names, info.literal_name_count as usize),
-        )
-    };
+    let (symbolic, literal) = unsafe { (info.symbolic_names_slice(), info.literal_names_slice()) };
     let name = |names: &[AntlrStr]| {
         // SAFETY: The name tables are static.
         names.get(index).and_then(|name| unsafe { name.as_str() })
@@ -204,34 +193,20 @@ fn token_name(grammar: &str, token: &AntlrToken) -> &'static str {
         .expect("a named token type")
 }
 
-fn children(node: &AntlrTreeNode) -> Vec<&AntlrTreeNode> {
-    assert!(node.node_tag >= ANTLR_NODE_TAG_FIRST_RULE);
-    // SAFETY: The node is a rule node of a live session.
-    let children = unsafe { node.body.rule.children };
-    let slots: *const *const AntlrTreeNode = if children.cap == 0 {
-        // SAFETY: `cap == 0` selects the inline slots.
-        unsafe { children.storage.inline_slots.as_ptr() }
-    } else {
-        // SAFETY: `cap != 0` selects the spilled array.
-        unsafe { children.storage.spilled }
-    };
-    (0..children.len as usize)
-        // SAFETY: The array has `len` children.
-        .map(|index| unsafe { &**slots.add(index) })
-        .collect()
+fn leaf_token<'a>(node: *const AntlrTreeNode) -> &'a AntlrToken {
+    // SAFETY: The caller passes a live leaf node.
+    assert!(!unsafe { AntlrTreeNode::is_rule(node) });
+    // SAFETY: The leaf symbol points to a live token in the session.
+    unsafe { &*AntlrTreeNode::leaf_symbol(node) }
 }
 
-fn symbol(node: &AntlrTreeNode) -> &AntlrToken {
-    assert!(node.node_tag < ANTLR_NODE_TAG_FIRST_RULE);
-    // SAFETY: The node is a leaf of a live session.
-    unsafe { &*node.body.leaf.symbol }
-}
-
-fn leaves<'n>(node: &'n AntlrTreeNode, out: &mut Vec<&'n AntlrTreeNode>) {
-    if node.node_tag < ANTLR_NODE_TAG_FIRST_RULE {
+fn leaves(node: *const AntlrTreeNode, out: &mut Vec<*const AntlrTreeNode>) {
+    // SAFETY: `node` points to a live node in the session.
+    if !unsafe { AntlrTreeNode::is_rule(node) } {
         out.push(node);
     } else {
-        for child in children(node) {
+        // SAFETY: `node` is a live rule node.
+        for &child in unsafe { AntlrTreeNode::rule_children_slice(node) } {
             leaves(child, out);
         }
     }
@@ -256,28 +231,27 @@ fn registry_names_and_describes_the_grammars() {
     let csv = grammar_info("csv");
     assert_eq!(text(csv.name), "CSV");
     // SAFETY: The rules table has `rule_count` entries.
-    let rules = unsafe { std::slice::from_raw_parts(csv.rules, csv.rule_count as usize) };
+    let rules = unsafe { csv.rules_slice() };
     let names: Vec<&str> = rules.iter().map(|rule| text(rule.name)).collect();
     assert_eq!(names, ["csvFile", "hdr", "row", "field"]);
     // SAFETY: The name tables have their counts of entries.
-    let symbolic =
-        unsafe { std::slice::from_raw_parts(csv.symbolic_names, csv.symbolic_name_count as usize) };
+    let symbolic = unsafe { csv.symbolic_names_slice() };
     // SAFETY: Absent views have a NULL pointer, present ones are static.
     assert_eq!(unsafe { symbolic[5].as_str() }, Some("TEXT"));
     assert_eq!(unsafe { symbolic[1].as_str() }, None);
     // SAFETY: See above.
-    let literal =
-        unsafe { std::slice::from_raw_parts(csv.literal_names, csv.literal_name_count as usize) };
+    let literal = unsafe { csv.literal_names_slice() };
     assert_eq!(unsafe { literal[1].as_str() }, Some("','"));
 
     let labels = grammar_info("labels");
     // SAFETY: The rules table has `rule_count` entries.
-    let e = unsafe { &*labels.rules.add(1) };
+    let e = &unsafe { labels.rules_slice() }[1];
     assert_eq!(text(e.name), "e");
     // SAFETY: The labels table has `alt_label_count` entries.
-    let alt_labels =
-        unsafe { std::slice::from_raw_parts(e.alt_labels, e.alt_label_count as usize) };
-    let alt_labels: Vec<&str> = alt_labels.iter().map(|label| text(*label)).collect();
+    let alt_labels: Vec<&str> = unsafe { e.alt_labels_slice() }
+        .iter()
+        .map(|label| text(*label))
+        .collect();
     assert_eq!(
         alt_labels,
         ["add", "parens", "mult", "dec", "anID", "anInt", "inc"]
@@ -285,7 +259,7 @@ fn registry_names_and_describes_the_grammars() {
 
     let keywords = grammar_info("keywords");
     // SAFETY: The rules table has `rule_count` entries.
-    let rules = unsafe { std::slice::from_raw_parts(keywords.rules, keywords.rule_count as usize) };
+    let rules = unsafe { keywords.rules_slice() };
     let entries: Vec<(&str, bool)> = rules
         .iter()
         .map(|rule| (text(rule.name), rule.is_entry))
@@ -309,43 +283,53 @@ fn csv_tree_reads_through_the_overlay() {
     let session = Session::parse("csv", 0, input);
     assert!(session.errors().is_empty());
     let root = session.root();
-    assert_eq!(root.node_tag, ANTLR_NODE_TAG_FIRST_RULE);
+    // SAFETY: `root` is a live rule node.
+    assert_eq!(
+        unsafe { AntlrTreeNode::node_tag(root) },
+        ANTLR_NODE_TAG_FIRST_RULE
+    );
     // SAFETY: The root is a rule node.
-    assert!(unsafe { root.body.rule.parent }.is_null());
+    assert!(unsafe { AntlrTreeNode::rule_body(root) }.parent.is_null());
     assert_eq!(
         session.string_tree(root),
         "(csvFile (hdr (row (field a) , (field b) , (field c) , (field d) \\n)) (row (field x) \\n))"
     );
 
-    let [hdr, row] = children(root)[..] else {
+    // SAFETY: `root` is a live rule node.
+    let &[hdr, row] = (unsafe { AntlrTreeNode::rule_children_slice(root) }) else {
         panic!("csvFile has two children");
     };
-    let header_row = children(hdr)[0];
-    // SAFETY: Both nodes are rule nodes.
-    unsafe {
-        assert!(ptr::eq(header_row.body.rule.parent, hdr));
-        assert_eq!(header_row.body.rule.children.len, 8);
-        assert_ne!(
-            header_row.body.rule.children.cap, 0,
-            "the row spills its children"
-        );
-        assert_eq!(row.body.rule.children.len, 2);
-        assert_eq!(
-            row.body.rule.children.cap, 0,
-            "the row keeps its children inline"
-        );
-    }
+    // SAFETY: `hdr` is a live rule node.
+    let header_row = unsafe { AntlrTreeNode::rule_children_slice(hdr) }[0];
+    // SAFETY: Both nodes are live rule nodes.
+    let header_row_body = unsafe { AntlrTreeNode::rule_body(header_row) };
+    let row_body = unsafe { AntlrTreeNode::rule_body(row) };
+    assert!(ptr::eq(header_row_body.parent, hdr));
+    assert_eq!(header_row_body.children.len, 8);
+    assert_ne!(
+        header_row_body.children.cap, 0,
+        "the row spills its children"
+    );
+    assert_eq!(row_body.children.len, 2);
+    assert_eq!(
+        row_body.children.cap, 0,
+        "the row keeps its children inline"
+    );
 
     let mut leaf_nodes = Vec::new();
     leaves(root, &mut leaf_nodes);
     let texts: Vec<String> = leaf_nodes
         .iter()
-        .map(|leaf| session.token_text(symbol(leaf)))
+        .map(|&leaf| session.token_text(leaf_token(leaf)))
         .collect();
     assert_eq!(texts, ["a", ",", "b", ",", "c", ",", "d", "\n", "x", "\n"]);
-    for leaf in &leaf_nodes {
-        assert_eq!(leaf.node_tag, ANTLR_NODE_TAG_TERMINAL);
-        assert_eq!(symbol(leaf).source, session.info().primary_source);
+    for &leaf in &leaf_nodes {
+        // SAFETY: `leaf` is a live leaf node.
+        assert_eq!(
+            unsafe { AntlrTreeNode::node_tag(leaf) },
+            ANTLR_NODE_TAG_TERMINAL
+        );
+        assert_eq!(leaf_token(leaf).source, session.info().primary_source);
     }
 }
 
@@ -357,8 +341,8 @@ fn token_locations_count_code_points() {
     leaves(session.root(), &mut leaf_nodes);
     let locations: Vec<(String, u32, i32)> = leaf_nodes
         .iter()
-        .map(|leaf| {
-            let token = symbol(leaf);
+        .map(|&leaf| {
+            let token = leaf_token(leaf);
             let (mut line, mut column) = (0, 0);
             // SAFETY: The token belongs to a live session.
             assert!(unsafe { antlr_token_location(token, &mut line, &mut column) });
@@ -391,15 +375,16 @@ fn recovery_keeps_error_nodes_and_conjured_tokens() {
     let root = session.root();
     let mut leaf_nodes = Vec::new();
     leaves(root, &mut leaf_nodes);
-    let conjured: Vec<&AntlrTreeNode> = leaf_nodes
+    let conjured: Vec<*const AntlrTreeNode> = leaf_nodes
         .iter()
         .copied()
-        .filter(|leaf| leaf.node_tag == ANTLR_NODE_TAG_ERROR)
+        // SAFETY: Each leaf is a live node in the session.
+        .filter(|&leaf| unsafe { AntlrTreeNode::node_tag(leaf) } == ANTLR_NODE_TAG_ERROR)
         .collect();
     let [missing] = conjured[..] else {
         panic!("one error node: {}", session.string_tree(root));
     };
-    let token = symbol(missing);
+    let token = leaf_token(missing);
     assert_ne!(token.source, session.info().primary_source);
     assert_eq!((token.start, token.stop, token.token_index), (-1, -1, -1));
     assert_eq!(session.token_text(token), "<missing ')'>");
@@ -415,14 +400,17 @@ fn labeled_alternatives_set_the_label_tag() {
     let root = session.root();
     let labels = grammar_info("labels");
     // SAFETY: The rules table has `rule_count` entries.
-    let e = unsafe { &*labels.rules.add(1) };
-    let label = |node: &AntlrTreeNode| {
-        assert!(u32::from(node.label_tag) < e.alt_label_count);
-        // SAFETY: `label_tag` is less than the label count.
-        text(unsafe { *e.alt_labels.add(usize::from(node.label_tag)) })
+    let e = &unsafe { labels.rules_slice() }[1];
+    // SAFETY: The alt labels table has `alt_label_count` entries.
+    let alt_labels = unsafe { e.alt_labels_slice() };
+    let label = |node: *const AntlrTreeNode| {
+        // SAFETY: `node` is a live rule node.
+        let tag = usize::from(unsafe { AntlrTreeNode::label_tag(node) });
+        text(alt_labels[tag])
     };
     assert_eq!(label(root), "add");
-    let operands = children(root);
+    // SAFETY: `root` is a live rule node.
+    let operands = unsafe { AntlrTreeNode::rule_children_slice(root) };
     assert_eq!(label(operands[0]), "anInt");
     assert_eq!(label(operands[2]), "mult");
 }
@@ -482,12 +470,17 @@ fn empty_input_parses_to_the_eof_token() {
     assert!(session.errors().is_empty());
     let root = session.root();
     assert_eq!(session.string_tree(root), "(from <EOF>)");
-    let [eof] = children(root)[..] else {
+    // SAFETY: `root` is a live rule node.
+    let &[eof] = (unsafe { AntlrTreeNode::rule_children_slice(root) }) else {
         panic!("from has one child");
     };
-    assert_eq!(eof.node_tag, ANTLR_NODE_TAG_TERMINAL);
-    let token = symbol(eof);
-    assert_eq!(token_type(token), ANTLR_TOKEN_EOF);
+    // SAFETY: `eof` is a live leaf node.
+    assert_eq!(
+        unsafe { AntlrTreeNode::node_tag(eof) },
+        ANTLR_NODE_TAG_TERMINAL
+    );
+    let token = leaf_token(eof);
+    assert_eq!(token.token_type(), ANTLR_TOKEN_EOF);
     assert_eq!(token.source, session.info().primary_source);
     assert_eq!((token.start, token.stop), (0, -1));
     assert_eq!(session.token_text(token), "<EOF>");
@@ -503,8 +496,9 @@ fn tokens_with_the_eof_type_have_the_eof_text() {
         session.string_tree(root),
         "(from (statement (class class a)) <EOF>)"
     );
-    let end = symbol(children(root)[1]);
-    assert_eq!(token_type(end), ANTLR_TOKEN_EOF);
+    // SAFETY: `root` is a live rule node.
+    let end = leaf_token(unsafe { AntlrTreeNode::rule_children_slice(root) }[1]);
+    assert_eq!(end.token_type(), ANTLR_TOKEN_EOF);
     assert_eq!(end.source, session.info().primary_source);
     assert_eq!((end.start, end.stop), (8, 10));
     assert_eq!(session.token_text(end), "<EOF>");
@@ -524,7 +518,7 @@ fn null_pointers_are_ignored() {
     let session = Session::parse("csv", 0, "a\nb\n");
     let mut leaf_nodes = Vec::new();
     leaves(session.root(), &mut leaf_nodes);
-    let token = symbol(leaf_nodes[0]);
+    let token = leaf_token(leaf_nodes[0]);
     let mut len = 0;
     // SAFETY: NULL pointers have no effect.
     unsafe {
@@ -562,6 +556,31 @@ fn abi_version_matches_constant() {
 }
 
 #[test]
+fn bundle_api_from_linked_resolves_and_runs() {
+    // SAFETY: This test binary links `dbt_antlr_ffi_test_bundle`.
+    let api = unsafe { BundleApi::from_linked() }.expect("linked bundle matches ABI version");
+    let name = "csv";
+    // SAFETY: `name` is readable.
+    let id = unsafe { (api.grammar_lookup)(name.as_ptr().cast(), name.len()) };
+    assert!(id >= 0);
+    // SAFETY: `id` is a valid grammar ID.
+    let info = unsafe { &*(api.grammar_info)(id) };
+    // SAFETY: Static grammar descriptor is valid.
+    unsafe { info.validate() }.expect("valid grammar descriptor");
+    assert_eq!(text(info.name), "CSV");
+    let input = "a,b\n";
+    // SAFETY: `input` outlives the session.
+    let raw = unsafe { (api.parse)(id, 0, input.as_ptr().cast(), input.len()) };
+    assert!(!raw.is_null());
+    // SAFETY: `raw` is a live session.
+    let session_info = unsafe { &*(api.session_info)(raw) };
+    assert_eq!(session_info.status, ANTLR_STATUS_OK);
+    assert!(!session_info.root.is_null());
+    // SAFETY: `raw` is a live session and nothing uses it after free.
+    unsafe { (api.session_free)(raw) };
+}
+
+#[test]
 fn concurrent_reads_and_parses_are_thread_safe() {
     let session = Session::parse("csv", 0, "α,β\nγ,δ\n");
     std::thread::scope(|scope| {
@@ -572,13 +591,13 @@ fn concurrent_reads_and_parses_are_thread_safe() {
                 leaves(shared.root(), &mut leaf_nodes);
                 let texts: Vec<_> = leaf_nodes
                     .iter()
-                    .map(|node| shared.token_text(symbol(node)))
+                    .map(|&node| shared.token_text(leaf_token(node)))
                     .collect();
                 assert_eq!(texts, ["α", ",", "β", "\n", "γ", ",", "δ", "\n"]);
                 let (mut line, mut column) = (0, -1);
                 // SAFETY: The token belongs to the live shared session.
                 assert!(unsafe {
-                    antlr_token_location(symbol(leaf_nodes[6]), &mut line, &mut column)
+                    antlr_token_location(leaf_token(leaf_nodes[6]), &mut line, &mut column)
                 });
                 assert_eq!((line, column), (2, 2));
                 assert_eq!(
@@ -608,7 +627,7 @@ fn lexed(session: &Session, grammar: &str) -> Vec<(&'static str, String, i32)> {
             (
                 token_name(grammar, token),
                 session.token_text(token),
-                token_channel(token),
+                token.channel(),
             )
         })
         .collect()
@@ -764,7 +783,7 @@ fn lex_of_empty_input_gives_the_eof_token() {
     let [eof] = session.tokens()[..] else {
         panic!("one token");
     };
-    assert_eq!(token_type(eof), ANTLR_TOKEN_EOF);
+    assert_eq!(eof.token_type(), ANTLR_TOKEN_EOF);
     assert_eq!(eof.source, session.info().primary_source);
     assert_eq!((eof.start, eof.stop, eof.token_index), (0, -1, 0));
     assert_eq!(session.token_text(eof), "<EOF>");
@@ -874,7 +893,7 @@ fn lex_failures_report_a_status_and_a_message() {
         let info = &*antlr_session_info(empty);
         assert_eq!(info.status, ANTLR_STATUS_OK);
         assert_eq!(info.token_count, 1);
-        assert_eq!(token_type(&**info.tokens), ANTLR_TOKEN_EOF);
+        assert_eq!((&**info.tokens).token_type(), ANTLR_TOKEN_EOF);
         antlr_session_free(empty);
         let invalid = antlr_lex(csv, 0, ptr::null(), 1);
         let info = &*antlr_session_info(invalid);

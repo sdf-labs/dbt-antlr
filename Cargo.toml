@@ -5,6 +5,8 @@ members = [
   "crates/dbt-antlr-runtime",
   "tests/runtime-testsuite",
   "tests/ffi-bundle",
+  "tests/ffi-bundle-v2",
+  "tests/ffi-host",
 ]
 resolver = "3"
 # Makes bare `cargo run` execute the `dbt-antlr-codegen` generator binary.

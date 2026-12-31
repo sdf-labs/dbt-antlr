@@ -38,7 +38,7 @@ the generated files with `include!` inside a module carrying
 `default-features = false` skips the `fancy` diagnostics rendering used by
 the command-line tool and noticeably shrinks the build-dependency tree.
 
-## FFI bundles and Python bindings
+## FFI bundles, Rust clients, and Python bindings
 
 - `--ffi` (`Config::ffi`) generates `<parser>_ffi.rs` in the output directory
   for each parser. The generated module defines a
@@ -49,6 +49,39 @@ the command-line tool and noticeably shrinks the build-dependency tree.
   (`antlr_lex`). The grammar description also has a label table for each
   rule context. C callers read the element labels (`x=e`, `xs+=e`) of a
   rule node in place through these tables.
+- `--ffi-client` (`Config::ffi_client`) implies `--ffi` and generates thin
+  typed Rust client modules (`<parser>_client.rs` and `<lexer>_client.rs`)
+  for `dbt_antlr_runtime::ffi::client`. Each `<Parser>Client` binds to a
+  `GrammarBundle` with `bind` or `bind_as` and exposes zero-copy typed views
+  over `Tree<'s>`. Bind-time checks compare rule names, entry flags, `# alt`
+  labels, element labels, and token tables. Each `<Lexer>Client` validates the
+  lexer token tables across the full lexer vocabulary and exposes typed token,
+  channel, and mode constants with `lex` methods.
+  An optional `--ffi-client-out <dir>` (`Config::ffi_client_out_dir`) writes
+  the client modules to `<dir>` instead of the output directory.
+- `--ffi-client-only` (`Config::ffi_client_only`) emits only the
+  `<parser>_client.rs` and `<lexer>_client.rs` modules. It does not emit
+  recognizers, listeners, visitors, or `<parser>_ffi.rs`. Use this option in
+  a host crate that loads a grammar bundle `cdylib` at runtime through
+  `dbt-antlr-runtime = { features = ["ffi-dlopen"] }`:
+
+  ```rust,no_run
+  // build.rs
+  fn main() {
+      dbt_antlr_codegen::Config::new("grammar/MyParser.g4")
+          .ffi_client_only(true)
+          .generate()
+          .expect("client generation failed");
+  }
+  ```
+
+  Include the generated file from `OUT_DIR` in a module:
+
+  ```rust,ignore
+  pub mod my_parser {
+      include!(concat!(env!("OUT_DIR"), "/myparser_client.rs"));
+  }
+  ```
 - `--python` (`Config::python`) implies `--ffi` and also generates modules for
   the `dbt_antlr` Python package. For each parser, a typed `<name>_parser.py`
   module defines rule and labeled-alternative `Tree` subclasses, typed

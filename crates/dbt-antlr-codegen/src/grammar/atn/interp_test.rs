@@ -1562,9 +1562,8 @@ mod tests {
                 .collect::<Vec<_>>();
             // Structural detail for debugging: dbt-antlr-runtime ATN dumps of
             // both word streams.
-            let actual_atn = ATNDeserializer::new(None).deserialize(&mut actual.as_slice().iter());
-            let expected_atn =
-                ATNDeserializer::new(None).deserialize(&mut expected.as_slice().iter());
+            let actual_atn = ATNDeserializer::new(None).deserialize(&mut actual.iter());
+            let expected_atn = ATNDeserializer::new(None).deserialize(&mut expected.iter());
             panic!(
                 "direct lexer ATN differs from the fixture: actual length {}, expected length {}, first differences {differences:?}\nactual dump:\n{}\nexpected dump:\n{}",
                 actual.len(),

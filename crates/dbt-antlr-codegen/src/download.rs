@@ -251,6 +251,9 @@ pub(crate) struct PinnedOutputs<'a> {
     pub(crate) gen_listener: bool,
     pub(crate) gen_visitor: bool,
     pub(crate) gen_ffi: bool,
+    pub(crate) gen_ffi_client: bool,
+    pub(crate) gen_ffi_client_only: bool,
+    pub(crate) ffi_client_out_dir: Option<&'a Path>,
     pub(crate) gen_python: bool,
     pub(crate) python_out_dir: Option<&'a Path>,
 }
@@ -274,6 +277,16 @@ pub(crate) fn generate_with_pinned_binary(
         )),
         _ => None,
     };
+    let ffi_client_staging = match (
+        outputs.gen_ffi_client || outputs.gen_ffi_client_only,
+        outputs.ffi_client_out_dir,
+    ) {
+        (true, Some(ffi_client_out_dir)) => Some((
+            fresh_dir(ffi_client_out_dir.join(".dbt-antlr-codegen-ffi-client-out"))?,
+            ffi_client_out_dir,
+        )),
+        _ => None,
+    };
     let mut command = Command::new(&binary);
     command.arg("-o").arg(&staging);
     for dir in lib_dirs {
@@ -289,8 +302,16 @@ pub(crate) fn generate_with_pinned_binary(
         command.arg("--python-out").arg(python_staging);
     } else if outputs.gen_python {
         command.arg("--python");
-    } else if outputs.gen_ffi {
+    } else if outputs.gen_ffi && !outputs.gen_ffi_client && !outputs.gen_ffi_client_only {
         command.arg("--ffi");
+    }
+    if outputs.gen_ffi_client_only {
+        command.arg("--ffi-client-only");
+    }
+    if let Some((ffi_client_staging, _)) = &ffi_client_staging {
+        command.arg("--ffi-client-out").arg(ffi_client_staging);
+    } else if outputs.gen_ffi_client && !outputs.gen_ffi_client_only {
+        command.arg("--ffi-client");
     }
     for entry in optimization.entry_rules() {
         command.arg("--entry-rule").arg(entry);
@@ -334,6 +355,9 @@ pub(crate) fn generate_with_pinned_binary(
     move_entries(&staging, out_dir, &mut written)?;
     if let Some((python_staging, python_out_dir)) = &python_staging {
         move_entries(python_staging, python_out_dir, &mut written)?;
+    }
+    if let Some((ffi_client_staging, ffi_client_out_dir)) = &ffi_client_staging {
+        move_entries(ffi_client_staging, ffi_client_out_dir, &mut written)?;
     }
     written.sort();
     Ok(written)

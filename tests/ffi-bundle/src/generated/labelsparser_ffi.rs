@@ -1,5 +1,5 @@
 // Generated from Labels.g4 by dbt-antlr 0.20
-//! The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
+// The `Labels` grammar for `dbt_antlr_runtime::ffi::export_grammars!`.
 
 use std::mem::offset_of;
 

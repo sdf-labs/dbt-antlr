@@ -1067,3 +1067,168 @@ pub struct PythonConstantModel {
     pub python_name: String,
     pub value: i32,
 }
+
+/// Root render context of `templates/ParserClient.rs.jinja`
+/// (`<parser>_client.rs` typed FFI client module).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientFileContext {
+    pub grammar_file_name: String,
+    /// Grammar name (`CSV`), as [`ParserFileModel::grammar_name`].
+    pub grammar_name: String,
+    /// The Rust parser recognizer name (`CSVParser`).
+    pub parser_name: String,
+    /// The generated client struct name (`CSVParserClient`).
+    pub client_name: String,
+    /// Lowercase file stem (`csvparser`); the module is `<parser_module>_client.rs`.
+    pub parser_module: String,
+    /// Name of the grammar in `export_grammars!` (`csv`).
+    pub bundle_name: String,
+    pub has_entry_rules: bool,
+    pub has_alts: bool,
+    pub has_tokens: bool,
+    pub has_rule_list_getters: bool,
+    pub has_token_list_getters: bool,
+    pub has_labels: bool,
+    pub has_token_list_labels: bool,
+    pub has_rule_list_labels: bool,
+    pub rules: Vec<RustClientRuleModel>,
+    pub tokens: Vec<RustClientConstantModel>,
+    /// Pre-formatted Rust string literals (`Some("...")` or `None`), matching
+    /// `<parser>::_SYMBOLIC_NAMES`.
+    pub symbolic_names: Vec<Option<String>>,
+    /// Pre-formatted Rust string literals (`Some("...")` or `None`), matching
+    /// `<parser>::_LITERAL_NAMES`.
+    pub literal_names: Vec<Option<String>>,
+}
+
+/// Root render context of `templates/LexerClient.rs.jinja`
+/// (`<lexer>_client.rs` typed FFI lexer client module).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientLexerFileContext {
+    pub grammar_file_name: String,
+    /// The lexer name (`CSVLexer`, `KeywordsLexer`).
+    pub lexer_name: String,
+    /// The generated client struct name (`CSVLexerClient`).
+    pub client_name: String,
+    /// Lowercase file stem (`csvlexer`); the module is `<lexer_module>_client.rs`.
+    pub lexer_module: String,
+    /// Name of the grammar in `export_grammars!` (`csv`).
+    pub bundle_name: String,
+    pub tokens: Vec<RustClientConstantModel>,
+    /// Channels in channel number order, from `DEFAULT_TOKEN_CHANNEL`.
+    pub channels: Vec<RustClientConstantModel>,
+    /// Modes in mode index order, from `DEFAULT_MODE`.
+    pub modes: Vec<RustClientModeModel>,
+    /// Pre-formatted Rust string literals matching `<lexer>::_SYMBOLIC_NAMES`.
+    pub symbolic_names: Vec<Option<String>>,
+    /// Pre-formatted Rust string literals matching `<lexer>::_LITERAL_NAMES`.
+    pub literal_names: Vec<Option<String>>,
+}
+
+/// One parser rule of a [`RustClientFileContext`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientRuleModel {
+    /// The rule name as the grammar spells it.
+    pub name: String,
+    /// The Rust constant name (`RULE_<name>`).
+    pub rule_const_name: String,
+    /// The escaped Rust entry method base name (`type` becomes `type_`).
+    pub entry_method_name: String,
+    /// The entry method stem for `_recovering`/`_bytes`/`_owned` suffixes.
+    pub entry_method_stem: String,
+    /// The zero-sized `TypedRule` marker struct name (`CsvFileRule`).
+    pub rule_marker_name: String,
+    pub index: usize,
+    /// Whether a parse can start at the rule (no arguments, no modifiers).
+    pub entry: bool,
+    /// The generated rule context type name (`CsvFileContext`, `EContext`).
+    pub ctx_name: String,
+    /// The fallback error context type name for rules with `# alt` labels
+    /// (`EErrorContext`), empty when `alts` is empty.
+    pub error_ctx_name: String,
+    pub getters: Vec<RustClientGetterModel>,
+    /// The element labels of the rule context, in label-table order.
+    pub labels: Vec<RustClientLabelModel>,
+    pub alts: Vec<RustClientAltModel>,
+}
+
+/// One labeled alternative (`# label`) of a [`RustClientRuleModel`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientAltModel {
+    pub label: String,
+    pub index: usize,
+    /// The enum variant name inside the rule context enum (`Add`).
+    pub variant_name: String,
+    /// The generated alternative context struct name (`AddContext`).
+    pub ctx_name: String,
+    pub getters: Vec<RustClientGetterModel>,
+    /// The element labels of the alternative context, in label-table order.
+    pub labels: Vec<RustClientLabelModel>,
+}
+
+/// One element label accessor (`x=e`, `xs+=e`) on a typed Rust context.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientLabelModel {
+    /// The label name as the grammar spells it.
+    pub name: String,
+    /// The escaped Rust method name (`type` becomes `type_`).
+    pub rust_name: String,
+    /// The position of the label in the label table of its context.
+    pub index: usize,
+    pub kind: ElementLabelKind,
+    /// Variant name of `dbt_antlr_runtime::ffi::client::LabelKind`.
+    pub kind_variant: &'static str,
+    /// The target rule index for rule and rule-list labels.
+    pub target_rule_index: Option<usize>,
+    /// The Rust context type of `target_rule` (`ExprContext`).
+    pub target_ctx: Option<String>,
+}
+
+/// One typed child or token getter on a Rust context struct.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientGetterModel {
+    /// The escaped Rust method name (`row`, `TEXT`, `type_`).
+    pub rust_name: String,
+    /// The `_iter` method name when `list` is true (`row_iter`, `ID_iter`).
+    pub iter_name: String,
+    /// The `_all` method name when `list` is true (`row_all`, `ID_all`).
+    pub all_name: String,
+    pub list: bool,
+    #[serde(flatten)]
+    pub kind: RustClientGetterKind,
+}
+
+/// Target of a [`RustClientGetterModel`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all_fields = "camelCase")]
+pub enum RustClientGetterKind {
+    Rule {
+        rule_index: usize,
+        target_ctx: String,
+    },
+    Token {
+        token_type: i32,
+    },
+}
+
+/// One `i32` module-level constant (a token type or a channel).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientConstantModel {
+    pub rust_name: String,
+    pub value: i32,
+}
+
+/// One `u32` module-level lexer mode constant.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RustClientModeModel {
+    pub rust_name: String,
+    pub value: u32,
+}

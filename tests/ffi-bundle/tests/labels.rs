@@ -4,15 +4,14 @@
 //! of `antlr.h` (`antlr_node_label_table`, `antlr_label_token`, and the
 //! others).
 
-use std::ffi::{c_char, c_void};
+use std::ffi::c_char;
 use std::fmt::Write as _;
 use std::mem::offset_of;
 
 use dbt_antlr_ffi_test_bundle::GRAMMAR_NAMES;
 use dbt_antlr_runtime::ffi::{
     ANTLR_LABEL_NO_RULE, ANTLR_LABEL_RULE, ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN,
-    ANTLR_LABEL_TOKEN_LIST, ANTLR_NODE_TAG_FIRST_RULE, ANTLR_STATUS_OK, ANTLR_TOKEN_EOF,
-    ANTLR_TOKEN_TYPE_BITS, AntlrGrammarInfo, AntlrLabelInfo, AntlrListLabel, AntlrRuleInfo,
+    ANTLR_LABEL_TOKEN_LIST, ANTLR_STATUS_OK, ANTLR_TOKEN_EOF, AntlrGrammarInfo, AntlrLabelInfo,
     AntlrSession, AntlrSessionInfo, AntlrStr, AntlrToken, AntlrTreeNode, antlr_grammar_info,
     antlr_grammar_lookup, antlr_parse, antlr_session_free, antlr_session_info,
     antlr_token_text_fallback,
@@ -26,97 +25,15 @@ fn grammar_id(name: &str) -> i32 {
 
 fn grammar_info(name: &str) -> &'static AntlrGrammarInfo {
     // SAFETY: Grammar descriptions are static.
-    unsafe { &*antlr_grammar_info(grammar_id(name)) }
+    let info = unsafe { &*antlr_grammar_info(grammar_id(name)) };
+    // SAFETY: The static grammar descriptor has valid pointers for its counts.
+    unsafe { info.validate() }.expect("valid grammar descriptor");
+    info
 }
 
 fn text(view: AntlrStr) -> &'static str {
     // SAFETY: The tests read only static views.
     unsafe { view.as_str() }.expect("present string")
-}
-
-fn rules(grammar: &AntlrGrammarInfo) -> &[AntlrRuleInfo] {
-    // SAFETY: The rules table has `rule_count` entries.
-    unsafe { std::slice::from_raw_parts(grammar.rules, grammar.rule_count as usize) }
-}
-
-fn alt_labels(rule: &AntlrRuleInfo) -> Vec<&'static str> {
-    // SAFETY: The table has `alt_label_count` entries.
-    let labels =
-        unsafe { std::slice::from_raw_parts(rule.alt_labels, rule.alt_label_count as usize) };
-    labels.iter().map(|label| text(*label)).collect()
-}
-
-/// The label tables of `rule`: one for each alternative label, then one for
-/// the nodes without an alternative label.
-fn label_tables(rule: &AntlrRuleInfo) -> Vec<&[AntlrLabelInfo]> {
-    // SAFETY: The table has `alt_label_count + 1` entries.
-    let tables =
-        unsafe { std::slice::from_raw_parts(rule.label_tables, rule.alt_label_count as usize + 1) };
-    tables
-        .iter()
-        // SAFETY: Each table has `label_count` labels.
-        .map(|table| unsafe {
-            std::slice::from_raw_parts(table.labels, table.label_count as usize)
-        })
-        .collect()
-}
-
-/// `antlr_node_label_table`.
-fn node_labels<'g>(grammar: &'g AntlrGrammarInfo, node: &AntlrTreeNode) -> &'g [AntlrLabelInfo] {
-    let rule = &rules(grammar)[usize::from(node.node_tag - ANTLR_NODE_TAG_FIRST_RULE)];
-    label_tables(rule)[usize::from(node.label_tag)]
-}
-
-/// A pointer to the field of `label` in `node`.
-fn field<T>(node: &AntlrTreeNode, label: &AntlrLabelInfo) -> *const T {
-    // SAFETY: The label table of the node gives an offset inside the node.
-    unsafe {
-        std::ptr::from_ref(node)
-            .cast::<u8>()
-            .add(label.offset as usize)
-            .cast()
-    }
-}
-
-/// `antlr_label_token`.
-fn label_token<'n>(node: &'n AntlrTreeNode, label: &AntlrLabelInfo) -> Option<&'n AntlrToken> {
-    assert_eq!(label.kind, ANTLR_LABEL_TOKEN);
-    // SAFETY: The field holds a token pointer or NULL.
-    unsafe { field::<*const AntlrToken>(node, label).read().as_ref() }
-}
-
-/// Converts the value of a rule label field to its node.
-fn rule_node<'n>(value: *const c_void, label: &AntlrLabelInfo) -> &'n AntlrTreeNode {
-    // SAFETY: The value points `target_offset` bytes into a live node.
-    unsafe { &*value.cast::<u8>().sub(label.target_offset as usize).cast() }
-}
-
-/// `antlr_label_rule`.
-fn label_rule<'n>(node: &'n AntlrTreeNode, label: &AntlrLabelInfo) -> Option<&'n AntlrTreeNode> {
-    assert_eq!(label.kind, ANTLR_LABEL_RULE);
-    // SAFETY: The field holds a pointer into a node, or NULL.
-    let value = unsafe { field::<*const c_void>(node, label).read() };
-    (!value.is_null()).then(|| rule_node(value, label))
-}
-
-/// `antlr_label_list`.
-fn label_list<'n>(node: &'n AntlrTreeNode, label: &AntlrLabelInfo) -> &'n AntlrListLabel {
-    assert!(label.kind == ANTLR_LABEL_TOKEN_LIST || label.kind == ANTLR_LABEL_RULE_LIST);
-    // SAFETY: The field is a list.
-    unsafe { &*field::<AntlrListLabel>(node, label) }
-}
-
-/// The values of a list label (`antlr_label_list_value`).
-fn list_values(list: &AntlrListLabel) -> &[*const c_void] {
-    let values = if list.cap == 0 {
-        // SAFETY: `cap == 0` selects the inline slots.
-        unsafe { list.storage.inline_slots.as_ptr() }
-    } else {
-        // SAFETY: `cap != 0` selects the spilled array.
-        unsafe { list.storage.spilled }
-    };
-    // SAFETY: The list has `len` values.
-    unsafe { std::slice::from_raw_parts(values, list.len as usize) }
 }
 
 /// A parse session that frees itself.
@@ -147,18 +64,16 @@ impl Session {
         unsafe { &*antlr_session_info(self.raw) }
     }
 
-    fn root(&self) -> &AntlrTreeNode {
+    fn root(&self) -> *const AntlrTreeNode {
         let info = self.info();
         assert_eq!(info.status, ANTLR_STATUS_OK);
-        // SAFETY: A session with the OK status has a root.
-        unsafe { &*info.root }
+        assert!(!info.root.is_null());
+        info.root
     }
 
     fn token_text(&self, token: &AntlrToken) -> String {
         let info = self.info();
-        let shift = 32 - ANTLR_TOKEN_TYPE_BITS;
-        let token_type = (token.type_and_channel << shift) >> shift;
-        if token.source == info.primary_source && token_type != ANTLR_TOKEN_EOF {
+        if token.source == info.primary_source && token.token_type() != ANTLR_TOKEN_EOF {
             let start = usize::try_from(token.start).expect("input token");
             let end = usize::try_from(token.stop + 1).expect("input token");
             return format!("'{}'", String::from_utf8_lossy(&self.input[start..end]));
@@ -174,14 +89,18 @@ impl Session {
 
     /// The rule name, the alternative label, and the input text of a rule
     /// node, for example `item#assign "a = 1"`.
-    fn describe(&self, grammar: &AntlrGrammarInfo, node: &AntlrTreeNode) -> String {
-        let rule = &rules(grammar)[usize::from(node.node_tag - ANTLR_NODE_TAG_FIRST_RULE)];
+    fn describe(&self, grammar: &AntlrGrammarInfo, node: *const AntlrTreeNode) -> String {
+        // SAFETY: `node` is a live rule node and `grammar` is valid.
+        let rule_index = unsafe { AntlrTreeNode::rule_index(node) }.expect("rule node") as usize;
+        let rule = &unsafe { grammar.rules_slice() }[rule_index];
         let mut description = text(rule.name).to_owned();
-        if let Some(label) = alt_labels(rule).get(usize::from(node.label_tag)) {
-            write!(description, "#{label}").expect("write to a string");
+        // SAFETY: `node` is a live rule node and `rule` is valid.
+        let label_tag = usize::from(unsafe { AntlrTreeNode::label_tag(node) });
+        if let Some(&label) = unsafe { rule.alt_labels_slice() }.get(label_tag) {
+            write!(description, "#{}", text(label)).expect("write to a string");
         }
         // SAFETY: `node` is a rule node of this live session.
-        let body = unsafe { node.body.rule };
+        let body = unsafe { AntlrTreeNode::rule_body(node) };
         // SAFETY: The start and stop tokens of a rule node are NULL or live.
         let (start, stop) = unsafe { (body.start.as_ref(), body.stop.as_ref()) };
         let span = match (start, stop) {
@@ -199,24 +118,21 @@ impl Session {
     fn rule_value(
         &self,
         grammar: &AntlrGrammarInfo,
-        node: &AntlrTreeNode,
+        node: *const AntlrTreeNode,
         label: &AntlrLabelInfo,
-        target: &AntlrTreeNode,
+        target: *const AntlrTreeNode,
     ) -> String {
+        // SAFETY: `target` is a rule node of this live session.
+        let target_rule = unsafe { AntlrTreeNode::rule_index(target) }.expect("rule node");
         assert_eq!(
-            i32::from(target.node_tag - ANTLR_NODE_TAG_FIRST_RULE),
+            i32::try_from(target_rule).expect("small rule index"),
             label.target_rule,
             "the target of label {}",
             text(label.name),
         );
         // SAFETY: `target` is a rule node of this live session.
-        let parent = unsafe { target.body.rule.parent };
-        assert_eq!(
-            parent,
-            std::ptr::from_ref(node),
-            "the parent of label {}",
-            text(label.name)
-        );
+        let parent = unsafe { AntlrTreeNode::rule_body(target) }.parent;
+        assert_eq!(parent, node, "the parent of label {}", text(label.name));
         self.describe(grammar, target)
     }
 
@@ -228,32 +144,55 @@ impl Session {
         dump
     }
 
-    fn dump_node(&self, grammar: &AntlrGrammarInfo, node: &AntlrTreeNode, dump: &mut String) {
-        if node.node_tag < ANTLR_NODE_TAG_FIRST_RULE {
+    fn dump_node(&self, grammar: &AntlrGrammarInfo, node: *const AntlrTreeNode, dump: &mut String) {
+        // SAFETY: `node` is a live node of this session.
+        if !unsafe { AntlrTreeNode::is_rule(node) } {
+            // Confirm `node_label_table` returns `None` for leaf nodes.
+            assert!(unsafe { grammar.node_label_table(node) }.is_none());
             return;
         }
         writeln!(dump, "{}", self.describe(grammar, node)).expect("write to a string");
-        for label in node_labels(grammar, node) {
+        // SAFETY: `grammar` is valid and `node` is a live rule node.
+        let table = unsafe { grammar.node_label_table(node) }.expect("rule node has label table");
+        // SAFETY: `table` belongs to a validated grammar descriptor.
+        for label in unsafe { table.labels_slice() } {
             let value = match label.kind {
-                ANTLR_LABEL_TOKEN => label_token(node, label)
-                    .map_or_else(|| "NULL".to_owned(), |token| self.token_text(token)),
-                ANTLR_LABEL_RULE => label_rule(node, label).map_or_else(
-                    || "NULL".to_owned(),
-                    |target| self.rule_value(grammar, node, label, target),
-                ),
+                ANTLR_LABEL_TOKEN => {
+                    // SAFETY: `label` belongs to `node`'s label table.
+                    unsafe { AntlrTreeNode::label_token(node, label).as_ref() }
+                        .map_or_else(|| "NULL".to_owned(), |token| self.token_text(token))
+                }
+                ANTLR_LABEL_RULE => {
+                    // SAFETY: `label` belongs to `node`'s label table.
+                    let target = unsafe { AntlrTreeNode::label_rule(node, label) };
+                    if target.is_null() {
+                        "NULL".to_owned()
+                    } else {
+                        self.rule_value(grammar, node, label, target)
+                    }
+                }
                 ANTLR_LABEL_TOKEN_LIST => {
-                    let values: Vec<String> = list_values(label_list(node, label))
-                        .iter()
-                        // SAFETY: The values of a token list are live tokens.
-                        .map(|&value| self.token_text(unsafe { &*value.cast::<AntlrToken>() }))
+                    // SAFETY: `label` belongs to `node`'s label table.
+                    let list = unsafe { AntlrTreeNode::label_list(node, label) };
+                    let values: Vec<String> = (0..list.len)
+                        .map(|index| {
+                            // SAFETY: `index < list.len` and `label` is a token list.
+                            let token =
+                                unsafe { &*AntlrTreeNode::label_list_token(node, label, index) };
+                            self.token_text(token)
+                        })
                         .collect();
                     format!("[{}]", values.join(", "))
                 }
                 ANTLR_LABEL_RULE_LIST => {
-                    let values: Vec<String> = list_values(label_list(node, label))
-                        .iter()
-                        .map(|&value| {
-                            self.rule_value(grammar, node, label, rule_node(value, label))
+                    // SAFETY: `label` belongs to `node`'s label table.
+                    let list = unsafe { AntlrTreeNode::label_list(node, label) };
+                    let values: Vec<String> = (0..list.len)
+                        .map(|index| {
+                            // SAFETY: `index < list.len` and `label` is a rule list.
+                            let target =
+                                unsafe { AntlrTreeNode::label_list_rule(node, label, index) };
+                            self.rule_value(grammar, node, label, target)
                         })
                         .collect();
                     format!("[{}]", values.join(", "))
@@ -262,18 +201,9 @@ impl Session {
             };
             writeln!(dump, "  {} = {value}", text(label.name)).expect("write to a string");
         }
-        // SAFETY: `node` is a rule node of this live session.
-        let children = unsafe { node.body.rule.children };
-        let slots = if children.cap == 0 {
-            // SAFETY: `cap == 0` selects the inline slots.
-            unsafe { children.storage.inline_slots.as_ptr() }
-        } else {
-            // SAFETY: `cap != 0` selects the spilled array.
-            unsafe { children.storage.spilled }
-        };
-        for index in 0..children.len as usize {
-            // SAFETY: The array has `len` live children.
-            self.dump_node(grammar, unsafe { &**slots.add(index) }, dump);
+        // SAFETY: `node` is a live rule node.
+        for &child in unsafe { AntlrTreeNode::rule_children_slice(node) } {
+            self.dump_node(grammar, child, dump);
         }
     }
 }
@@ -288,19 +218,23 @@ impl Drop for Session {
 /// A description of all label tables of a grammar.
 fn table_dump(grammar_name: &str) -> String {
     let grammar = grammar_info(grammar_name);
-    let rule_names: Vec<&str> = rules(grammar).iter().map(|rule| text(rule.name)).collect();
+    // SAFETY: `grammar` is validated.
+    let rules = unsafe { grammar.rules_slice() };
+    let rule_names: Vec<&str> = rules.iter().map(|rule| text(rule.name)).collect();
     let mut dump = String::new();
-    for rule in rules(grammar) {
-        let alt_labels = alt_labels(rule);
-        let tables = label_tables(rule);
+    for rule in rules {
+        // SAFETY: `rule` is validated.
+        let alt_labels = unsafe { rule.alt_labels_slice() };
+        let tables = unsafe { rule.label_tables_slice() };
         assert_eq!(tables.len(), alt_labels.len() + 1);
         for (index, table) in tables.iter().enumerate() {
             let context = alt_labels.get(index).map_or_else(
                 || text(rule.name).to_owned(),
-                |label| format!("{}#{label}", text(rule.name)),
+                |&label| format!("{}#{}", text(rule.name), text(label)),
             );
             write!(dump, "{context}:").expect("write to a string");
-            for label in *table {
+            // SAFETY: `table` is validated.
+            for label in unsafe { table.labels_slice() } {
                 let kind = match label.kind {
                     ANTLR_LABEL_TOKEN => "token",
                     ANTLR_LABEL_TOKEN_LIST => "token list",
@@ -333,14 +267,17 @@ fn label_tables_hold_only_the_labels_of_the_grammar() {
 #[test]
 fn rule_labels_point_into_the_target_node() {
     let grammar = grammar_info("labelkinds");
-    let rules = rules(grammar);
+    // SAFETY: `grammar` is validated.
+    let rules = unsafe { grammar.rules_slice() };
     let body_offset = u32::try_from(offset_of!(AntlrTreeNode, body)).expect("small");
-    let file_labels = label_tables(&rules[0])[0];
+    // SAFETY: `rules` is validated.
+    let file_labels = unsafe { rules[0].label_tables_slice()[0].labels_slice() };
     // `item` has labeled alternatives: its context enum overlays the node.
     assert_eq!(text(file_labels[0].name), "items");
     assert_eq!(file_labels[0].target_offset, 0);
     // `expr` has no labeled alternatives: its context is the node body.
-    let assign_labels = label_tables(&rules[1])[0];
+    // SAFETY: `rules` is validated.
+    let assign_labels = unsafe { rules[1].label_tables_slice()[0].labels_slice() };
     assert_eq!(text(assign_labels[1].name), "value");
     assert_eq!(assign_labels[1].target_offset, body_offset);
 }
@@ -370,17 +307,26 @@ fn list_labels_spill_out_of_the_node() {
     let session = Session::parse("labelkinds", 0, "a = 1; b = 2; c = 3; d = 4;");
     let grammar = grammar_info("labelkinds");
     let root = session.root();
-    let items = &node_labels(grammar, root)[0];
+    // SAFETY: `grammar` is validated and `root` is a live rule node.
+    let table = unsafe { grammar.node_label_table(root) }.expect("rule node has label table");
+    let items = &unsafe { table.labels_slice() }[0];
     assert_eq!(text(items.name), "items");
-    let list = label_list(root, items);
+    // SAFETY: `items` belongs to `root`'s label table.
+    let list = unsafe { AntlrTreeNode::label_list(root, items) };
     assert_eq!(list.len, 4);
     assert_ne!(list.cap, 0);
+    assert_eq!(unsafe { list.list_values_slice() }.len(), 4);
 
     let session = Session::parse("labelkinds", 0, "a = 1; b = 2; c = 3;");
     let root = session.root();
-    let list = label_list(root, &node_labels(grammar, root)[0]);
+    // SAFETY: `grammar` is validated and `root` is a live rule node.
+    let table = unsafe { grammar.node_label_table(root) }.expect("rule node has label table");
+    let items = &unsafe { table.labels_slice() }[0];
+    // SAFETY: `items` belongs to `root`'s label table.
+    let list = unsafe { AntlrTreeNode::label_list(root, items) };
     assert_eq!(list.len, 3);
     assert_eq!(list.cap, 0);
+    assert_eq!(unsafe { list.list_values_slice() }.len(), 3);
 }
 
 #[test]

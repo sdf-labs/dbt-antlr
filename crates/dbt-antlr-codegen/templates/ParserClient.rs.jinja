@@ -1,0 +1,544 @@
+{#-
+======================================================================
+ParserClient.rs.jinja — the `<parser>_client.rs` typed FFI client
+module (`dbt-antlr-codegen --ffi-client`).
+
+The module binds against a `dbt_antlr_runtime::ffi::client::GrammarBundle`
+that exports the grammar under `BUNDLE_NAME` (or a custom name via
+`bind_as`).
+======================================================================
+-#}
+{%- macro render_getters(getters, self_expr) -%}
+{%- for getter in getters %}
+{%- if getter.list %}
+{%- if getter.kind == "Rule" %}
+
+    #[inline]
+    pub fn {{ getter.rustName }}(&self, i: usize) -> Option<{{ getter.targetCtx }}<'s>> {
+        // SAFETY: This context was created from a grammar validated against `EXPECTED`.
+        unsafe { {{ self_expr }}.child_by_rule_typed::<{{ getter.targetCtx }}<'s>>(i) }
+    }
+
+    #[inline]
+    pub fn {{ getter.iterName }}(&self) -> RuleChildrenIter<'s, {{ getter.targetCtx }}<'s>> {
+        // SAFETY: This context was created from a grammar validated against `EXPECTED`.
+        unsafe { {{ self_expr }}.children_by_rule_typed::<{{ getter.targetCtx }}<'s>>() }
+    }
+
+    pub fn {{ getter.allName }}(&self) -> Vec<{{ getter.targetCtx }}<'s>> {
+        self.{{ getter.iterName }}().collect()
+    }
+{%- else %}
+
+    #[inline]
+    pub fn {{ getter.rustName }}(&self, i: usize) -> Option<Token<'s>> {
+        {{ self_expr }}.token_by_type({{ getter.tokenType }}, i)
+    }
+
+    #[inline]
+    pub fn {{ getter.iterName }}(&self) -> TokensByTypeIter<'s> {
+        {{ self_expr }}.tokens_by_type({{ getter.tokenType }})
+    }
+
+    pub fn {{ getter.allName }}(&self) -> Vec<Token<'s>> {
+        self.{{ getter.iterName }}().collect()
+    }
+{%- endif %}
+{%- else %}
+{%- if getter.kind == "Rule" %}
+
+    #[inline]
+    pub fn {{ getter.rustName }}(&self) -> Option<{{ getter.targetCtx }}<'s>> {
+        // SAFETY: This context was created from a grammar validated against `EXPECTED`.
+        unsafe { {{ self_expr }}.child_by_rule_typed::<{{ getter.targetCtx }}<'s>>(0) }
+    }
+{%- else %}
+
+    #[inline]
+    pub fn {{ getter.rustName }}(&self) -> Option<Token<'s>> {
+        {{ self_expr }}.token_by_type({{ getter.tokenType }}, 0)
+    }
+{%- endif %}
+{%- endif %}
+{%- endfor -%}
+{%- endmacro -%}
+{%- macro render_labels(labels, self_expr) -%}
+{%- for label in labels %}
+{%- if label.kind == "token" %}
+
+    /// Element label `{{ label.name }}`.
+    #[inline]
+    pub fn {{ label.rustName }}(&self) -> Option<Token<'s>> {
+        {{ self_expr }}.label_token({{ label.index }})
+    }
+{%- elif label.kind == "token_list" %}
+
+    /// Element label `{{ label.name }}`.
+    #[inline]
+    pub fn {{ label.rustName }}(&self) -> LabelTokens<'s> {
+        {{ self_expr }}.label_token_list({{ label.index }})
+    }
+{%- elif label.kind == "rule" %}
+
+    /// Element label `{{ label.name }}`.
+    #[inline]
+    pub fn {{ label.rustName }}(&self) -> Option<{{ label.targetCtx }}<'s>> {
+        // SAFETY: `EXPECTED` validated label {{ label.index }} targets `{{ label.targetCtx }}`.
+        unsafe { {{ self_expr }}.label_rule_typed::<{{ label.targetCtx }}<'s>>({{ label.index }}) }
+    }
+{%- else %}
+
+    /// Element label `{{ label.name }}`.
+    #[inline]
+    pub fn {{ label.rustName }}(&self) -> LabelRules<'s, {{ label.targetCtx }}<'s>> {
+        // SAFETY: `EXPECTED` validated label {{ label.index }} targets `{{ label.targetCtx }}`.
+        unsafe { {{ self_expr }}.label_rule_list_typed::<{{ label.targetCtx }}<'s>>({{ label.index }}) }
+    }
+{%- endif %}
+{%- endfor -%}
+{%- endmacro -%}
+{%- macro render_expected_label_table(labels, indent) -%}
+{%- if labels | length == 0 -%}
+&[]
+{%- else -%}
+&[
+{% for label in labels %}
+{{ indent }}    ExpectedLabel {
+{{ indent }}        name: {{ label.name | rust_str }},
+{{ indent }}        kind: LabelKind::{{ label.kindVariant }},
+{{ indent }}        target_rule: {{ "Some(" ~ label.targetRuleIndex ~ ")" if label.targetRuleIndex is not none else "None" }},
+{{ indent }}    },
+{% endfor %}
+{{ indent }}]
+{%- endif -%}
+{%- endmacro -%}
+// Generated from {{ grammarFileName }} by dbt-antlr {{ CODEGEN_VERSION }}
+// Typed zero-copy FFI client views for the `{{ grammarName }}` grammar.
+
+use std::ops::Deref;
+
+use dbt_antlr_runtime::ffi::client::{
+    BindError, ExpectedGrammar,
+{% if hasLabels %}
+    ExpectedLabel,
+{% endif %}
+    ExpectedRule as __ExpectedRule, FromRuleTree, Grammar, GrammarBundle,
+{% if hasLabels %}
+    LabelKind,
+{% endif %}
+{% if hasRuleListLabels %}
+    LabelRules,
+{% endif %}
+{% if hasTokenListLabels %}
+    LabelTokens,
+{% endif %}
+    NodeConversionError,
+{% if hasEntryRules %}
+    ParseError,
+{% endif %}
+{% if hasRuleListGetters %}
+    RuleChildrenIter,
+{% endif %}
+{% if hasTokens %}
+    Token,
+{% endif %}
+{% if hasTokenListGetters %}
+    TokensByTypeIter,
+{% endif %}
+    Tree, TypedNode,
+{% if hasEntryRules %}
+    TypedParseSession, TypedRule as __TypedRule,
+{% endif %}
+{% if hasAlts %}
+    check_alt_tree,
+{% endif %}
+    check_rule_tree,
+};
+
+/// Default export name of this grammar in `export_grammars!`.
+#[allow(dead_code, missing_docs)]
+pub const BUNDLE_NAME: &str = {{ bundleName | rust_str }};
+
+#[allow(dead_code, missing_docs)]
+pub const EOF: i32 = -1;
+{% for token in tokens %}
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
+pub const {{ token.rustName }}: i32 = {{ token.value }};
+{% endfor %}
+
+{% for rule in rules %}
+#[allow(dead_code, missing_docs, non_upper_case_globals)]
+pub const {{ rule.ruleConstName }}: u32 = {{ rule.index }};
+{% endfor %}
+
+#[allow(dead_code)]
+const EXPECTED: ExpectedGrammar<'static> = ExpectedGrammar {
+    rules: &[
+{% for rule in rules %}
+        __ExpectedRule {
+            name: {{ rule.name | rust_str }},
+            is_entry: {{ "true" if rule.entry else "false" }},
+{% if rule.alts | length == 0 %}
+            alt_labels: &[],
+            label_tables: &[{{ render_expected_label_table(rule.labels, "            ") }}],
+{% else %}
+            alt_labels: &[{% for alt in rule.alts %}{{ alt.label | rust_str }}{% if not loop.last %}, {% endif %}{% endfor %}],
+            label_tables: &[
+{% for alt in rule.alts %}
+                {{ render_expected_label_table(alt.labels, "                ") }},
+{% endfor %}
+                {{ render_expected_label_table(rule.labels, "                ") }},
+            ],
+{% endif %}
+        },
+{% endfor %}
+    ],
+    symbolic_names: &[
+{% for name in symbolicNames %}
+        {{ "None" if name is none else "Some(" ~ name ~ ")" }},
+{% endfor %}
+    ],
+    literal_names: &[
+{% for name in literalNames %}
+        {{ "None" if name is none else "Some(" ~ name ~ ")" }},
+{% endfor %}
+    ],
+};
+
+/// Typed FFI client for the `{{ parserName }}` parser.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct {{ clientName }} {
+    grammar: Grammar,
+}
+
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
+impl {{ clientName }} {
+    /// Binds to [`BUNDLE_NAME`] in `bundle` and validates the grammar schema.
+    pub fn bind(bundle: &GrammarBundle) -> Result<Self, BindError> {
+        Self::bind_as(bundle, BUNDLE_NAME)
+    }
+
+    /// Binds to `grammar_name` in `bundle` and validates the grammar schema.
+    pub fn bind_as(bundle: &GrammarBundle, grammar_name: &str) -> Result<Self, BindError> {
+        let grammar = bundle.grammar(grammar_name)?;
+        grammar.validate_expected(&EXPECTED)?;
+        Ok(Self { grammar })
+    }
+
+    /// Returns the bound [`Grammar`].
+    #[inline]
+    pub fn grammar(&self) -> &Grammar {
+        &self.grammar
+    }
+{% for rule in rules if rule.entry %}
+
+    /// Parses `input` from rule `{{ rule.name }}` in strict mode.
+    pub fn {{ rule.entryMethodName }}<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self.grammar.parse({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+
+    /// Parses `input` from rule `{{ rule.name }}` in recovery mode.
+    pub fn {{ rule.entryMethodStem }}_recovering<'i>(
+        &self,
+        input: &'i str,
+    ) -> Result<TypedParseSession<'i, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self.grammar.parse_recovering({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+
+    /// Parses UTF-8 `input` bytes from rule `{{ rule.name }}` in strict mode.
+    pub fn {{ rule.entryMethodStem }}_bytes<'i>(
+        &self,
+        input: &'i [u8],
+    ) -> Result<TypedParseSession<'i, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self.grammar.parse_bytes({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+
+    /// Parses UTF-8 `input` bytes from rule `{{ rule.name }}` in recovery mode.
+    pub fn {{ rule.entryMethodStem }}_recovering_bytes<'i>(
+        &self,
+        input: &'i [u8],
+    ) -> Result<TypedParseSession<'i, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self
+            .grammar
+            .parse_recovering_bytes({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+
+    /// Parses owned UTF-8 `input` bytes from rule `{{ rule.name }}` in strict mode.
+    pub fn {{ rule.entryMethodStem }}_owned(
+        &self,
+        input: impl Into<Box<[u8]>>,
+    ) -> Result<TypedParseSession<'static, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self.grammar.parse_owned({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+
+    /// Parses owned UTF-8 `input` bytes from rule `{{ rule.name }}` in recovery mode.
+    pub fn {{ rule.entryMethodStem }}_recovering_owned(
+        &self,
+        input: impl Into<Box<[u8]>>,
+    ) -> Result<TypedParseSession<'static, {{ rule.ruleMarkerName }}>, ParseError> {
+        let session = self
+            .grammar
+            .parse_recovering_owned({{ rule.ruleConstName }}, input)?;
+        // SAFETY: `bind_as` validated `self.grammar` against `EXPECTED`.
+        Ok(unsafe { TypedParseSession::from_session_unchecked(session) })
+    }
+{% endfor %}
+}
+{% for rule in rules if rule.entry %}
+
+/// Entry rule marker for `{{ rule.name }}`.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum {{ rule.ruleMarkerName }} {}
+
+impl __TypedRule for {{ rule.ruleMarkerName }} {
+    type Node<'s> = {{ rule.ctxName }}<'s>;
+    const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+}
+{% endfor %}
+{% for rule in rules %}
+{% if rule.alts | length == 0 %}
+
+/// Typed rule context for `{{ rule.name }}`.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct {{ rule.ctxName }}<'s>(Tree<'s>);
+
+impl<'s> Deref for {{ rule.ctxName }}<'s> {
+    type Target = Tree<'s>;
+
+    #[inline]
+    fn deref(&self) -> &Tree<'s> {
+        &self.0
+    }
+}
+
+impl<'s> FromRuleTree<'s> for {{ rule.ctxName }}<'s> {
+    #[inline]
+    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
+        Self(tree)
+    }
+}
+
+impl<'s> TypedNode<'s> for {{ rule.ctxName }}<'s> {
+    const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
+    #[inline]
+    fn as_tree(self) -> Tree<'s> {
+        self.0
+    }
+}
+
+impl<'s> TryFrom<Tree<'s>> for {{ rule.ctxName }}<'s> {
+    type Error = NodeConversionError;
+
+    fn try_from(tree: Tree<'s>) -> Result<Self, NodeConversionError> {
+        check_rule_tree(tree, {{ rule.ruleConstName }}, &EXPECTED).map(Self)
+    }
+}
+
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
+impl<'s> {{ rule.ctxName }}<'s> {
+    /// Returns the underlying untyped [`Tree`] view.
+    #[inline]
+    pub fn as_tree(self) -> Tree<'s> {
+        self.0
+    }
+{% if rule.getters | length > 0 %}
+{{ render_getters(rule.getters, "self.0") }}
+{% endif %}
+{% if rule.labels | length > 0 %}
+{{ render_labels(rule.labels, "self.0") }}
+{% endif %}
+}
+{% else %}
+
+/// Typed rule context for `{{ rule.name }}`.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum {{ rule.ctxName }}<'s> {
+{% for alt in rule.alts %}
+    /// Alternative `# {{ alt.label }}`.
+    {{ alt.variantName }}({{ alt.ctxName }}<'s>),
+{% endfor %}
+    /// Error-recovered fallback node.
+    Error({{ rule.errorCtxName }}<'s>),
+}
+
+impl<'s> Deref for {{ rule.ctxName }}<'s> {
+    type Target = Tree<'s>;
+
+    #[inline]
+    fn deref(&self) -> &Tree<'s> {
+        match self {
+{% for alt in rule.alts %}
+            Self::{{ alt.variantName }}(ctx) => ctx,
+{% endfor %}
+            Self::Error(ctx) => ctx,
+        }
+    }
+}
+
+impl<'s> FromRuleTree<'s> for {{ rule.ctxName }}<'s> {
+    #[inline]
+    unsafe fn from_rule_tree_unchecked(tree: Tree<'s>) -> Self {
+        match tree.alt_label_index() {
+{% for alt in rule.alts %}
+            Some({{ alt.index }}) => Self::{{ alt.variantName }}({{ alt.ctxName }}(tree)),
+{% endfor %}
+            _ => Self::Error({{ rule.errorCtxName }}(tree)),
+        }
+    }
+}
+
+impl<'s> TypedNode<'s> for {{ rule.ctxName }}<'s> {
+    const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
+    #[inline]
+    fn as_tree(self) -> Tree<'s> {
+        *self
+    }
+}
+
+impl<'s> TryFrom<Tree<'s>> for {{ rule.ctxName }}<'s> {
+    type Error = NodeConversionError;
+
+    fn try_from(tree: Tree<'s>) -> Result<Self, NodeConversionError> {
+        let tree = check_rule_tree(tree, {{ rule.ruleConstName }}, &EXPECTED)?;
+        // SAFETY: `check_rule_tree` validated grammar and rule identity.
+        Ok(unsafe { Self::from_rule_tree_unchecked(tree) })
+    }
+}
+
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
+impl<'s> {{ rule.ctxName }}<'s> {
+    /// Returns the underlying untyped [`Tree`] view.
+    #[inline]
+    pub fn as_tree(self) -> Tree<'s> {
+        *self
+    }
+{% if rule.getters | length > 0 %}
+{{ render_getters(rule.getters, "self.as_tree()") }}
+{% endif %}
+{% if rule.labels | length > 0 %}
+{{ render_labels(rule.labels, "self.as_tree()") }}
+{% endif %}
+}
+{% for alt in rule.alts %}
+
+/// Typed alternative context `# {{ alt.label }}` of rule `{{ rule.name }}`.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct {{ alt.ctxName }}<'s>(Tree<'s>);
+
+impl<'s> Deref for {{ alt.ctxName }}<'s> {
+    type Target = Tree<'s>;
+
+    #[inline]
+    fn deref(&self) -> &Tree<'s> {
+        &self.0
+    }
+}
+
+impl<'s> From<{{ alt.ctxName }}<'s>> for {{ rule.ctxName }}<'s> {
+    #[inline]
+    fn from(ctx: {{ alt.ctxName }}<'s>) -> Self {
+        Self::{{ alt.variantName }}(ctx)
+    }
+}
+
+impl<'s> TryFrom<Tree<'s>> for {{ alt.ctxName }}<'s> {
+    type Error = NodeConversionError;
+
+    fn try_from(tree: Tree<'s>) -> Result<Self, NodeConversionError> {
+        check_alt_tree(tree, {{ rule.ruleConstName }}, Some({{ alt.index }}), &EXPECTED).map(Self)
+    }
+}
+
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
+impl<'s> {{ alt.ctxName }}<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
+    /// The zero-based `# alt` label index of this alternative.
+    pub const ALT_INDEX: u16 = {{ alt.index }};
+
+    /// Returns the underlying untyped [`Tree`] view.
+    #[inline]
+    pub fn as_tree(self) -> Tree<'s> {
+        self.0
+    }
+{% if alt.getters | length > 0 %}
+{{ render_getters(alt.getters, "self.0") }}
+{% endif %}
+{% if alt.labels | length > 0 %}
+{{ render_labels(alt.labels, "self.0") }}
+{% endif %}
+}
+{% endfor %}
+
+/// Fallback error-recovered context for rule `{{ rule.name }}`.
+#[allow(dead_code, missing_docs, non_camel_case_types)]
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct {{ rule.errorCtxName }}<'s>(Tree<'s>);
+
+impl<'s> Deref for {{ rule.errorCtxName }}<'s> {
+    type Target = Tree<'s>;
+
+    #[inline]
+    fn deref(&self) -> &Tree<'s> {
+        &self.0
+    }
+}
+
+impl<'s> From<{{ rule.errorCtxName }}<'s>> for {{ rule.ctxName }}<'s> {
+    #[inline]
+    fn from(ctx: {{ rule.errorCtxName }}<'s>) -> Self {
+        Self::Error(ctx)
+    }
+}
+
+impl<'s> TryFrom<Tree<'s>> for {{ rule.errorCtxName }}<'s> {
+    type Error = NodeConversionError;
+
+    fn try_from(tree: Tree<'s>) -> Result<Self, NodeConversionError> {
+        check_alt_tree(tree, {{ rule.ruleConstName }}, None, &EXPECTED).map(Self)
+    }
+}
+
+#[allow(clippy::all, clippy::pedantic, dead_code, missing_docs, non_snake_case)]
+impl<'s> {{ rule.errorCtxName }}<'s> {
+    /// The zero-based rule index of this context in its grammar.
+    pub const RULE_INDEX: u32 = {{ rule.ruleConstName }};
+
+    /// Returns the underlying untyped [`Tree`] view.
+    #[inline]
+    pub fn as_tree(self) -> Tree<'s> {
+        self.0
+    }
+{% if rule.getters | length > 0 %}
+{{ render_getters(rule.getters, "self.0") }}
+{% endif %}
+{% if rule.labels | length > 0 %}
+{{ render_labels(rule.labels, "self.0") }}
+{% endif %}
+}
+{% endif %}
+{% endfor %}

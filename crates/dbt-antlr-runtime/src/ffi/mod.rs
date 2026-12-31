@@ -86,13 +86,54 @@
 //! - `antlr_set_arena_allocation_limit` stores an atomic bundle-wide limit
 //!   for `antlr_parse` calls that start after it. `antlr_lex` does not
 //!   apply the limit.
+//!
+//! # Safe Rust client (`ffi::client`)
+//!
+//! Enable the `ffi-dlopen` Cargo feature on non-Wasm targets to load a bundle
+//! `cdylib` at runtime with [`client::GrammarBundle::open`]. You can also link
+//! a bundle statically and connect with [`client::GrammarBundle::from_linked`].
+//!
+//! The [`client`] module supports two host styles:
+//!
+//! - **Dynamic host**: A dynamic host calls [`client::GrammarBundle::grammar`]
+//!   and walks trees through [`client::Tree::classify`],
+//!   [`client::Tree::children`], and [`client::Tree::labels`]. One compiled
+//!   host can open multiple `cdylib` bundles at the same time without symbol
+//!   collisions or grammar codegen.
+//! - **Typed host**: A typed host uses thin client modules generated with
+//!   `dbt-antlr-codegen --ffi-client-only` (`Config::ffi_client_only(true)`).
+//!   It binds a `<Parser>Client` or `<Lexer>Client` to a
+//!   [`client::GrammarBundle`] with `bind` or `bind_as`. These methods compare
+//!   the loaded grammar schema against the generated expectations and return
+//!   [`client::BindError`] on drift.
+//!
+//! Each [`client::ParseSession`] and [`client::LexSession`] keeps the loaded
+//! bundle alive through an `Arc` keepalive until the last session drops.
+//!
+//! ```no_run
+//! # #[cfg(all(feature = "ffi-dlopen", not(target_family = "wasm")))]
+//! # fn demo() -> Result<(), Box<dyn std::error::Error>> {
+//! use dbt_antlr_runtime::ffi::client::GrammarBundle;
+//!
+//! // SAFETY: The library is a trusted bundle built with `export_grammars!`.
+//! let bundle = unsafe { GrammarBundle::open("libmy_bundle.so") }?;
+//! let grammar = bundle.grammar("csv")?;
+//! let session = grammar.parse_by_name("csvFile", "a,b\n1,2\n")?;
+//! assert_eq!(session.root().rule_name(), Some("csvFile"));
+//! # Ok(())
+//! # }
+//! ```
 
 #[cfg(not(target_pointer_width = "64"))]
 compile_error!("the `ffi` feature of `dbt-antlr-runtime` only supports 64-bit targets");
 
 mod abi;
+/// cbindgen:ignore
+pub mod client;
 mod grammar;
 mod lex;
+/// cbindgen:ignore
+mod loader;
 mod overlay;
 mod registry;
 mod session;
@@ -107,10 +148,11 @@ pub use abi::{
 };
 pub use grammar::{
     names, AntlrGrammarInfo, AntlrLabelInfo, AntlrLabelTable, AntlrRuleInfo, AntlrStr, Grammar,
-    LexFn, LexOutput, ParseFn, ParseOutput, StringTreeFn, ANTLR_LABEL_NO_RULE, ANTLR_LABEL_RULE,
-    ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
+    GrammarInfoError, LexFn, LexOutput, ParseFn, ParseOutput, StringTreeFn, ANTLR_LABEL_NO_RULE,
+    ANTLR_LABEL_RULE, ANTLR_LABEL_RULE_LIST, ANTLR_LABEL_TOKEN, ANTLR_LABEL_TOKEN_LIST,
 };
 pub use lex::lex_all;
+pub use loader::{BoxedLoaderError, BundleApi, LoadError};
 pub use overlay::{
     AntlrChildrenStore, AntlrLeafBody, AntlrListLabel, AntlrListLabelStore, AntlrNodeBody,
     AntlrNodeChildren, AntlrRuleBody, AntlrToken, AntlrTreeNode, ANTLR_ABI_VERSION,
