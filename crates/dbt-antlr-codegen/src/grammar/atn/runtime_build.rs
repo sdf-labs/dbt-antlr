@@ -10,9 +10,9 @@
 
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::atn::atn_state::{
-    ATNStateRef, BaseATNState, BasicBlockStartState, BasicState, BlockEndState, LoopEndState,
-    PlusBlockStartState, PlusLoopBackState, RuleStartState, RuleStopState, StarBlockStartState,
-    StarLoopEntryState, StarLoopbackState, TokenStartState,
+    ATNState, ATNStateRef, BaseATNState, BasicBlockStartState, BasicState, BlockEndState,
+    LoopEndState, PlusBlockStartState, PlusLoopBackState, RuleStartState, RuleStopState,
+    StarBlockStartState, StarLoopEntryState, StarLoopbackState, TokenStartState,
 };
 use dbt_antlr_runtime::atn::transition::{
     ActionTransition, AtomTransition, EpsilonTransition, NotSetTransition,
@@ -234,4 +234,24 @@ pub(crate) fn transition(
             PrecedencePredicateTransition::create(target, *precedence)
         }
     }
+}
+
+pub(crate) fn add_transition_indexed(state: &mut ATNState, trans: Transition) -> usize {
+    let target = trans.get_target();
+    let is_epsilon = trans.is_epsilon();
+    let label = trans.get_label();
+    if let Some(existing_index) = state.get_transitions().iter().position(|existing| {
+        existing.get_target() == target
+            && ((existing.get_label().is_some()
+                && label.is_some()
+                && existing.get_label() == label)
+                || (existing.is_epsilon() && is_epsilon))
+    }) {
+        state.add_transition(trans);
+        return existing_index;
+    }
+    let index = state.get_transitions().len();
+    state.add_transition(trans);
+    debug_assert_eq!(state.get_transitions().len(), index + 1);
+    index
 }

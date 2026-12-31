@@ -19,6 +19,7 @@
 //! [`OptimizationReport`](super::report::OptimizationReport), which renders the
 //! `static-lexer-dfa` manifest entry.
 
+use dbt_antlr_runtime::atn::transition::RuleTransition;
 use dbt_antlr_runtime::dfa::static_dfa_build::{
     DEFAULT_MAX_STATES_PER_MODE, EscapeCounts, EscapeReason, EscapedEdge, ModeBuildOutcome,
     ModeFailure, StaticLexerDfaBuildOutput, StaticLexerDfaBuilder,
@@ -30,11 +31,12 @@ use minijinja::Value;
 use super::config::AtnFallback;
 use super::descriptor::PassDescriptor;
 use super::manifest::{object, option, source_value};
-use crate::grammar::atn::{CompiledLexer, FinalizedTransitionKind};
+use crate::grammar::atn::CompiledLexer;
 use crate::grammar::diagnostic::Diagnostic;
 use crate::grammar::frontend::SourceSpan;
 use crate::grammar::model::{
-    Block, BuildTransitionId, ElementId, ElementKind, GrammarUnit, ModelNodeId, Rule, RuleId,
+    Block, ElementId, ElementKind, FinalizedStateId, FinalizedTransitionId, GrammarUnit,
+    ModelNodeId, Rule, RuleId,
 };
 use crate::grammar::provenance::{Origin, ProvenanceIndex};
 use crate::grammar::source::SourceSet;
@@ -678,12 +680,7 @@ fn build_escaped_edge_report(
         };
         let mut rules = Vec::new();
         for atn_state in table.continuation_config_states(id) {
-            if let Some(rule) = compiled
-                .graph
-                .states
-                .get(atn_state)
-                .and_then(|state| state.rule)
-                .and_then(|rule_id| rule_by_id(unit, rule_id))
+            if let Some(rule) = rule_for_state(compiled, atn_state)
                 && !rules.contains(&rule.name)
             {
                 rules.push(rule.name.clone());
@@ -886,27 +883,32 @@ fn resolve_escape_site(
             state_number,
             return_state,
         } => {
-            let rule_transition = compiled.graph.transitions.iter().find(|transition| {
-                matches!(
-                    transition.kind,
-                    FinalizedTransitionKind::Rule { follow, .. } if follow == return_state
-                )
+            let return_state_i32 = i32::try_from(return_state).ok();
+            let rule_transition = return_state_i32.and_then(|target| {
+                compiled
+                    .atn
+                    .iter_states()
+                    .enumerate()
+                    .find_map(|(source, state)| {
+                        state.get_transitions().iter().enumerate().find_map(
+                            |(edge_index, transition)| {
+                                let rule_edge = transition.try_as::<RuleTransition>()?;
+                                (rule_edge.follow_state.get_state_number() == target).then_some(
+                                    FinalizedTransitionId::new(
+                                        FinalizedStateId::new(source),
+                                        edge_index,
+                                    ),
+                                )
+                            },
+                        )
+                    })
             });
             let rule = rule_transition
-                .and_then(|transition| compiled.graph.states.get(transition.source))
-                .and_then(|state| state.rule)
-                .and_then(|id| rule_by_id(unit, id))
-                .or_else(|| {
-                    compiled
-                        .graph
-                        .states
-                        .get(return_state)
-                        .and_then(|state| state.rule)
-                        .and_then(|id| rule_by_id(unit, id))
-                })
+                .and_then(|transition| rule_for_state(compiled, transition.state.index()))
+                .or_else(|| rule_for_state(compiled, return_state))
                 .or_else(|| unit.rules.get(rule_index));
             let span = rule_transition
-                .and_then(|transition| transition_span(compiled, transition.original))
+                .and_then(|transition| transition_span(compiled, transition))
                 .or_else(|| state_span(compiled, return_state))
                 .or_else(|| state_span(compiled, state_number))
                 .or_else(|| rule.map(|rule| rule.span.clone()))
@@ -921,13 +923,8 @@ fn resolve_escape_site(
             rule_index,
             state_number,
         } => {
-            let rule = compiled
-                .graph
-                .states
-                .get(state_number)
-                .and_then(|state| state.rule)
-                .and_then(|id| rule_by_id(unit, id))
-                .or_else(|| unit.rules.get(rule_index));
+            let rule =
+                rule_for_state(compiled, state_number).or_else(|| unit.rules.get(rule_index));
             let span = state_span(compiled, state_number)
                 .or_else(|| rule.map(|rule| rule.span.clone()))
                 .unwrap_or_else(|| unit.span.clone());
@@ -987,18 +984,31 @@ fn find_element_span(block: &Block, target: ElementId) -> Option<SourceSpan> {
     None
 }
 
+fn rule_for_state(compiled: &CompiledLexer, state_number: usize) -> Option<&Rule> {
+    if state_number >= compiled.atn.states_count() {
+        return None;
+    }
+    let state = compiled.atn.get_state(i32::try_from(state_number).ok()?);
+    let rule_index = usize::try_from(state.get_rule_index()).ok()?;
+    compiled.semantic.unit.rules.get(rule_index)
+}
+
 fn state_span(compiled: &CompiledLexer, state_number: usize) -> Option<SourceSpan> {
-    let state = compiled.graph.states.get(state_number)?;
     origins_span(
         &compiled.provenance,
-        compiled.provenance.state_origins(state.original),
+        compiled
+            .provenance
+            .atn_state_origins(FinalizedStateId::new(state_number)),
     )
 }
 
-fn transition_span(compiled: &CompiledLexer, transition: BuildTransitionId) -> Option<SourceSpan> {
+fn transition_span(
+    compiled: &CompiledLexer,
+    transition: FinalizedTransitionId,
+) -> Option<SourceSpan> {
     origins_span(
         &compiled.provenance,
-        compiled.provenance.transition_origins(transition),
+        compiled.provenance.atn_transition_origins(transition),
     )
 }
 

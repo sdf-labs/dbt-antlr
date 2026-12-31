@@ -6,12 +6,15 @@ use super::frontend::{SourceId, SourceSpan, SyntaxId};
 
 macro_rules! dense_id {
     ($name:ident) => {
+        dense_id!($name, u32);
+    };
+    ($name:ident, $repr:ty) => {
         #[repr(transparent)]
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-        pub(crate) struct $name(u32);
+        pub(crate) struct $name($repr);
 
         impl $name {
-            pub(crate) const fn new(index: u32) -> Self {
+            pub(crate) const fn new(index: $repr) -> Self {
                 Self(index)
             }
 
@@ -35,6 +38,19 @@ dense_id!(ChannelId);
 dense_id!(TransformId);
 dense_id!(BuildStateId);
 dense_id!(BuildTransitionId);
+dense_id!(FinalizedStateId, usize);
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) struct FinalizedTransitionId {
+    pub(crate) state: FinalizedStateId,
+    pub(crate) edge: usize,
+}
+
+impl FinalizedTransitionId {
+    pub(crate) const fn new(state: FinalizedStateId, edge: usize) -> Self {
+        Self { state, edge }
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ModelIdAllocator {

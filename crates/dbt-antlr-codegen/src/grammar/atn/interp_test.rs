@@ -3414,17 +3414,13 @@ mod tests {
                         .iter()
                         .position(|name| name == &oracle.selector)
                         .expect("oracle mode exists");
-                    let start = compiled
-                        .graph
-                        .states
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, state)| state.kind == AtnStateKind::TokenStart)
-                        .nth(mode)
-                        .map(|(index, _)| index)
-                        .expect("mode start exists");
+                    let start = compiled.atn.mode_to_start_state[mode].get_state_number();
                     assert_eq!(
-                        direct_atn_string(&compiled.semantic.recognizer, &compiled.graph, start,),
+                        direct_atn_string_from_atn(
+                            &compiled.semantic.recognizer,
+                            compiled.atn,
+                            start,
+                        ),
                         oracle.expected,
                         "{fixture_name} mode {}",
                         oracle.selector,
@@ -3585,6 +3581,153 @@ mod tests {
             AtnStateKind::PlusLoopBack => format!("PlusLoopBack_{state_number}"),
             AtnStateKind::StarLoopBack => format!("StarLoopBack_{state_number}"),
             AtnStateKind::StarLoopEntry => format!("StarLoopEntry_{state_number}"),
+            _ => format!("s{state_number}"),
+        }
+    }
+
+    fn direct_atn_string_from_atn(recognizer: &RecognizerModel, atn: &ATN, start: i32) -> String {
+        let mut work = VecDeque::from([start]);
+        let mut marked = BTreeSet::new();
+        let mut output = String::new();
+
+        while let Some(state_number) = work.pop_front() {
+            if !marked.insert(state_number) {
+                continue;
+            }
+            let state = atn.get_state(state_number);
+            if recognizer.kind == GrammarKind::Lexer && state.state_type() == ATNStateType::RuleStop
+            {
+                continue;
+            }
+            for transition in state.get_transitions() {
+                if state.state_type() != ATNStateType::RuleStop {
+                    if let Some(rule_edge) = transition.try_as::<RuleTransition>() {
+                        work.push_back(rule_edge.follow_state.get_state_number());
+                    } else {
+                        work.push_back(transition.get_target().get_state_number());
+                    }
+                }
+
+                output.push_str(&atn_state_name(recognizer, atn, state_number));
+                match transition.transition_type() {
+                    TransitionType::Epsilon => output.push_str("->"),
+                    TransitionType::Rule => {
+                        let rule_edge = transition
+                            .try_as::<RuleTransition>()
+                            .expect("rule transition");
+                        let rule_index = usize::try_from(rule_edge.rule_index())
+                            .expect("rule index is not negative");
+                        write!(output, "-{}->", recognizer.rule_names[rule_index])
+                            .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Predicate => {
+                        let pred = transition
+                            .try_as::<PredicateTransition>()
+                            .expect("predicate transition");
+                        write!(
+                            output,
+                            "-pred_{}:{}->",
+                            pred.rule_index(),
+                            pred.pred_index()
+                        )
+                        .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Action => {
+                        let action = transition
+                            .try_as::<ActionTransition>()
+                            .expect("action transition");
+                        write!(
+                            output,
+                            "-action_{}:{}->",
+                            action.rule_index(),
+                            action.action_index()
+                        )
+                        .expect("writing to String cannot fail");
+                    }
+                    TransitionType::PrecedencePredicate => {
+                        let prec = transition
+                            .try_as::<PrecedencePredicateTransition>()
+                            .expect("precedence predicate transition");
+                        write!(output, "-{} >= _p->", prec.precedence())
+                            .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Atom => {
+                        let atom = transition
+                            .try_as::<AtomTransition>()
+                            .expect("atom transition");
+                        write!(output, "-{}->", atom_name(recognizer, atom.label()))
+                            .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Range => {
+                        let range = transition
+                            .try_as::<RangeTransition>()
+                            .expect("range transition");
+                        write!(
+                            output,
+                            "-{}->",
+                            range_name(recognizer, range.start(), range.stop())
+                        )
+                        .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Set => {
+                        let ranges = transition
+                            .get_label()
+                            .expect("set label")
+                            .as_slice()
+                            .iter()
+                            .map(|interval| (interval.a, interval.b))
+                            .collect::<Vec<_>>();
+                        write!(output, "-{}->", set_name(recognizer, &ranges))
+                            .expect("writing to String cannot fail");
+                    }
+                    TransitionType::NotSet => {
+                        let ranges = transition
+                            .get_label()
+                            .expect("not-set label")
+                            .as_slice()
+                            .iter()
+                            .map(|interval| (interval.a, interval.b))
+                            .collect::<Vec<_>>();
+                        write!(output, "-~{}->", set_name(recognizer, &ranges))
+                            .expect("writing to String cannot fail");
+                    }
+                    TransitionType::Wildcard => output.push_str("-.->"),
+                }
+                output.push_str(&atn_state_name(
+                    recognizer,
+                    atn,
+                    transition.get_target().get_state_number(),
+                ));
+                output.push('\n');
+            }
+        }
+        output
+    }
+
+    fn atn_state_name(recognizer: &RecognizerModel, atn: &ATN, state_number: i32) -> String {
+        let state = atn.get_state(state_number);
+        match state.state_type() {
+            ATNStateType::StarBlockStart => format!("StarBlockStart_{state_number}"),
+            ATNStateType::PlusBlockStart => format!("PlusBlockStart_{state_number}"),
+            ATNStateType::BasicBlockStart => format!("BlockStart_{state_number}"),
+            ATNStateType::BlockEnd => format!("BlockEnd_{state_number}"),
+            ATNStateType::RuleStart => {
+                let rule_index = usize::try_from(state.get_rule_index()).expect("rule-start index");
+                format!(
+                    "RuleStart_{}_{state_number}",
+                    recognizer.rule_names[rule_index]
+                )
+            }
+            ATNStateType::RuleStop => {
+                let rule_index = usize::try_from(state.get_rule_index()).expect("rule-stop index");
+                format!(
+                    "RuleStop_{}_{state_number}",
+                    recognizer.rule_names[rule_index]
+                )
+            }
+            ATNStateType::PlusLoopBack => format!("PlusLoopBack_{state_number}"),
+            ATNStateType::StarLoopback => format!("StarLoopBack_{state_number}"),
+            ATNStateType::StarLoopEntry => format!("StarLoopEntry_{state_number}"),
             _ => format!("s{state_number}"),
         }
     }

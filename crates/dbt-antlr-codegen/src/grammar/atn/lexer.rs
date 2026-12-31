@@ -12,8 +12,9 @@ use super::super::diagnostic::{CompilationError, Diagnostic, Severity};
 use super::super::escape_sequence::{EscapeSequenceResult, parse_escape};
 use super::super::frontend::SourceSpan;
 use super::super::model::{
-    Alternative, Authored, Block, BuildStateId, Element, ElementKind, ModelNodeId, Quantifier,
-    ResolvedLexerCommand, Rule, RuleId, SemanticGrammar, SetElement, Terminal,
+    Alternative, Authored, Block, BuildStateId, Element, ElementKind, FinalizedStateId,
+    FinalizedTransitionId, ModelNodeId, Quantifier, ResolvedLexerCommand, Rule, RuleId,
+    SemanticGrammar, SetElement, Terminal,
 };
 use super::super::provenance::{Origin, ProvenanceIndex, SyntheticReason};
 use super::super::unicode::{property_ranges, simple_lowercase, simple_uppercase};
@@ -42,7 +43,6 @@ pub(crate) struct LexerAnalysis {
 #[derive(Debug)]
 pub(crate) struct CompiledLexer {
     pub(crate) semantic: SemanticGrammar,
-    pub(crate) graph: FinalizedAtnGraph,
     pub(crate) atn: &'static ATN,
     pub(crate) analysis: LexerAnalysis,
     pub(crate) provenance: ProvenanceIndex,
@@ -69,11 +69,17 @@ pub(crate) fn compile_lexer(
     let lexer_actions = std::mem::take(&mut factory.lexer_actions);
     let graph = factory.graph.finalize();
     let analysis = analyze_lexer(&grammar, &graph, closure_sites, &mut diagnostics)?;
-    let atn = build_atn(&grammar, &graph, &mode_starts, lexer_actions).into_static();
+    let atn = build_atn(
+        &grammar,
+        &graph,
+        &mode_starts,
+        lexer_actions,
+        &mut provenance,
+    )
+    .into_static();
 
     Ok(CompiledLexer {
         semantic: grammar,
-        graph,
         atn,
         analysis,
         provenance,
@@ -1106,6 +1112,7 @@ fn build_atn(
     graph: &FinalizedAtnGraph,
     mode_starts: &[BuildStateId],
     lexer_actions: Vec<LexerAction>,
+    provenance: &mut ProvenanceIndex,
 ) -> ATN {
     let mut atn = ATN::new(ATNType::Lexer, graph.max_token_type);
     runtime_build::build_states(&mut atn, graph);
@@ -1135,17 +1142,26 @@ fn build_atn(
         .map(|transition| (transition.original, transition))
         .collect::<BTreeMap<_, _>>();
     for (source, state) in graph.states.iter().enumerate() {
+        let state_id = FinalizedStateId::new(source);
+        provenance.record_atn_state(state_id, state.original);
         for transition_id in &state.transitions {
             let Some(edge) = transitions.get(transition_id).copied() else {
                 continue;
             };
             let target = atn.make_state_ref(usize_to_i32(edge.target));
             let runtime = runtime_build::transition(&atn, edge, target);
-            atn.get_state_mut(usize_to_i32(source))
-                .add_transition(runtime);
+            let edge_index = runtime_build::add_transition_indexed(
+                atn.get_state_mut(usize_to_i32(source)),
+                runtime,
+            );
+            provenance.record_atn_transition(
+                FinalizedTransitionId::new(state_id, edge_index),
+                edge.original,
+            );
         }
     }
     add_rule_return_edges(&mut atn);
+    provenance.clear_build_origins();
     atn
 }
 

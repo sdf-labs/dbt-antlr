@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use super::frontend::{SourceSpan, SyntaxId};
 use super::model::{
-    AlternativeId, BuildStateId, BuildTransitionId, ElementId, GrammarId, ModelNodeId, RuleId,
-    TransformId,
+    AlternativeId, BuildStateId, BuildTransitionId, ElementId, FinalizedStateId,
+    FinalizedTransitionId, GrammarId, ModelNodeId, RuleId, TransformId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,6 +80,8 @@ pub(crate) struct ProvenanceIndex {
     syntax_models: BTreeMap<SyntaxId, Vec<ModelNodeId>>,
     state_origins: BTreeMap<BuildStateId, Vec<Origin>>,
     transition_origins: BTreeMap<BuildTransitionId, Vec<Origin>>,
+    atn_state_origins: Vec<Vec<Origin>>,
+    atn_transition_origins: BTreeMap<FinalizedTransitionId, Vec<Origin>>,
     tombstones: BTreeMap<SyntaxId, Tombstone>,
 }
 
@@ -130,6 +132,41 @@ impl ProvenanceIndex {
         }
     }
 
+    pub(crate) fn record_atn_state(&mut self, state: FinalizedStateId, original: BuildStateId) {
+        let Some(origins) = self.state_origins.get(&original).cloned() else {
+            return;
+        };
+        let state_number = state.index();
+        if self.atn_state_origins.len() <= state_number {
+            self.atn_state_origins
+                .resize_with(state_number + 1, Vec::new);
+        }
+        extend_unique(&mut self.atn_state_origins[state_number], origins);
+    }
+
+    pub(crate) fn record_atn_transition(
+        &mut self,
+        transition: FinalizedTransitionId,
+        original: BuildTransitionId,
+    ) {
+        let Some(origins) = self.transition_origins.get(&original).cloned() else {
+            return;
+        };
+        match self.atn_transition_origins.entry(transition) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(origins);
+            }
+            std::collections::btree_map::Entry::Occupied(entry) => {
+                extend_unique(entry.into_mut(), origins);
+            }
+        }
+    }
+
+    pub(crate) fn clear_build_origins(&mut self) {
+        self.state_origins.clear();
+        self.transition_origins.clear();
+    }
+
     pub(crate) fn tombstone(&mut self, syntax: SyntaxId, tombstone: Tombstone) {
         self.tombstones.insert(syntax, tombstone);
     }
@@ -144,6 +181,18 @@ impl ProvenanceIndex {
 
     pub(crate) fn transition_origins(&self, id: BuildTransitionId) -> &[Origin] {
         self.transition_origins.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn atn_state_origins(&self, state: FinalizedStateId) -> &[Origin] {
+        self.atn_state_origins
+            .get(state.index())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn atn_transition_origins(&self, transition: FinalizedTransitionId) -> &[Origin] {
+        self.atn_transition_origins
+            .get(&transition)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn models_for_syntax(&self, syntax: SyntaxId) -> &[ModelNodeId] {
