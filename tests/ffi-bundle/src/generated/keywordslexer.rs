@@ -1,8 +1,8 @@
-// Generated from KeywordsLexer.g4 by dbt-antlr 0.20
+// Generated from KeywordsLexer.g4 by dbt-antlr 0.21
 use dbt_antlr_runtime::prelude::*;
 use dbt_antlr_runtime::atn::LexerATNSimulatorManager as ATNSimulatorManager;
 
-dbt_antlr_runtime::check_version!("0","20");
+dbt_antlr_runtime::check_version!("0","21");
 pub const CLASS:i32=1; 
 pub const LAMBDA:i32=2; 
 pub const BOOM:i32=3; 
