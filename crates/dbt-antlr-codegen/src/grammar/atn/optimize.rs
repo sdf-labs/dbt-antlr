@@ -4,24 +4,19 @@ use std::collections::BTreeSet;
 
 use super::super::diagnostic::Diagnostic;
 use super::super::model::{BuildStateId, BuildTransitionId};
-use super::super::provenance::{Origin, ProvenanceIndex};
+use super::super::provenance::Origin;
 use super::build::{BuildGraph, BuildTransitionKind};
-use super::state_kind::AtnStateKind;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
 
-pub(crate) fn collapse_lexer_sets(
-    graph: &mut BuildGraph,
-    provenance: &mut ProvenanceIndex,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
+pub(crate) fn collapse_lexer_sets(graph: &mut BuildGraph, diagnostics: &mut Vec<Diagnostic>) {
     for decision in graph.decisions.clone() {
-        collapse_decision_sets(graph, decision, provenance, diagnostics);
+        collapse_decision_sets(graph, decision, diagnostics);
     }
 }
 
 fn collapse_decision_sets(
     graph: &mut BuildGraph,
     decision: BuildStateId,
-    provenance: &mut ProvenanceIndex,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let branches = graph.state(decision).transitions.clone();
@@ -30,11 +25,11 @@ fn collapse_decision_sets(
         if let Some(alternative) = collapsible_set_alternative(graph, branch) {
             run.push(alternative);
         } else {
-            collapse_set_run(graph, &run, provenance, diagnostics);
+            collapse_set_run(graph, &run, diagnostics);
             run.clear();
         }
     }
-    collapse_set_run(graph, &run, provenance, diagnostics);
+    collapse_set_run(graph, &run, diagnostics);
 }
 
 #[derive(Clone, Debug)]
@@ -58,7 +53,7 @@ fn collapsible_set_alternative(
         return None;
     };
     let transition = graph.transition(*match_transition);
-    if graph.state(transition.target).kind != AtnStateKind::BlockEnd {
+    if graph.state(transition.target).kind != ATNStateType::BlockEnd {
         return None;
     }
     let ranges = match &transition.kind {
@@ -78,7 +73,6 @@ fn collapsible_set_alternative(
 fn collapse_set_run(
     graph: &mut BuildGraph,
     alternatives: &[SetAlternative],
-    provenance: &mut ProvenanceIndex,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if alternatives.len() < 2 {
@@ -93,7 +87,7 @@ fn collapse_set_run(
     }
 
     let first = &alternatives[0];
-    report_collisions(alternatives, provenance, diagnostics);
+    report_collisions(graph, alternatives, diagnostics);
     let ranges = normalize_ranges(
         alternatives
             .iter()
@@ -102,8 +96,9 @@ fn collapse_set_run(
     let origins = alternatives
         .iter()
         .flat_map(|alternative| {
-            provenance
-                .transition_origins(alternative.match_transition)
+            graph
+                .transition(alternative.match_transition)
+                .origins
                 .iter()
                 .cloned()
         })
@@ -111,7 +106,7 @@ fn collapse_set_run(
     let transition = graph.transition_mut(first.match_transition);
     transition.target = block_end;
     transition.kind = collapsed_set_kind(ranges);
-    provenance.record_transition(first.match_transition, origins);
+    graph.record_transition_origins(first.match_transition, origins);
 
     for alternative in &alternatives[1..] {
         graph.remove_state(alternative.branch_state);
@@ -119,14 +114,15 @@ fn collapse_set_run(
 }
 
 fn report_collisions(
+    graph: &BuildGraph,
     alternatives: &[SetAlternative],
-    provenance: &ProvenanceIndex,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let mut seen = Vec::new();
     for alternative in alternatives {
-        if let Some(span) = provenance
-            .transition_origins(alternative.match_transition)
+        if let Some(span) = graph
+            .transition(alternative.match_transition)
+            .origins
             .iter()
             .find_map(|origin| match origin {
                 Origin::Authored { span, .. } => Some(span),
@@ -209,7 +205,7 @@ fn visit(graph: &mut BuildGraph, state: BuildStateId, visited: &mut BTreeSet<Bui
 
 fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
     let source = graph.state(state);
-    if source.kind != AtnStateKind::Basic || source.transitions.len() != 1 {
+    if source.kind != ATNStateType::Basic || source.transitions.len() != 1 {
         return;
     }
     let transition_id = source.transitions[0];
@@ -219,7 +215,7 @@ fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
         _ => transition.target,
     };
     let candidate_state = graph.state(candidate);
-    if candidate_state.kind != AtnStateKind::Basic || candidate_state.transitions.len() != 1 {
+    if candidate_state.kind != ATNStateType::Basic || candidate_state.transitions.len() != 1 {
         return;
     }
     let epsilon = graph.transition(candidate_state.transitions[0]);
@@ -228,7 +224,7 @@ fn remove_tail_epsilon(graph: &mut BuildGraph, state: BuildStateId) {
     }
     if !matches!(
         graph.state(epsilon.target).kind,
-        AtnStateKind::BlockEnd | AtnStateKind::PlusLoopBack | AtnStateKind::StarLoopBack
+        ATNStateType::BlockEnd | ATNStateType::PlusLoopBack | ATNStateType::StarLoopback
     ) {
         return;
     }

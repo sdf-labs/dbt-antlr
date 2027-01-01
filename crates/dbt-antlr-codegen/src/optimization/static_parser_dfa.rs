@@ -53,6 +53,7 @@ use minijinja::Value;
 use super::config::AtnFallback;
 use super::descriptor::PassDescriptor;
 use super::manifest::{object, option, source_location_value, source_value};
+use dbt_antlr_runtime::atn::transition::RuleTransition;
 use dbt_antlr_runtime::dfa::static_parser_dfa::{
     MAX_TABLE_CELLS, StaticParserTables as RuntimeTables, VIRTUAL_ALT_BASE,
 };
@@ -64,12 +65,12 @@ use super::parser_dfa::{
     PARTIAL_MIN_COVERAGE_PERCENT, ParserDfaBudgets, StackHijackVerdict, StaticDfaTable, TieBreak,
     has_non_budget_option, minimized_states,
 };
-use crate::grammar::atn::{CompiledParser, FinalizedTransitionKind, left_corner_rules};
+use crate::grammar::atn::{CompiledParser, left_corner_rules};
 use crate::grammar::diagnostic::Diagnostic;
 use crate::grammar::frontend::SourceSpan;
 use crate::grammar::model::{
-    Alternative, Block, Element, ElementKind, ModelNodeId, Quantifier, RecognizerModel, Rule,
-    RuleKind, Terminal,
+    Alternative, Block, Element, ElementKind, FinalizedStateId, FinalizedTransitionId, ModelNodeId,
+    Quantifier, RecognizerModel, Rule, RuleKind, Terminal,
 };
 use crate::grammar::provenance::Origin;
 use crate::grammar::source::SourceSet;
@@ -691,25 +692,24 @@ fn decision_report_value(
 
 /// Per-decision `LL(1)` disjointness, indexed by decision number.
 ///
-/// The grammar analysis (`grammar::atn::analysis`) already computes the
-/// LL(1)-disjoint fast path from the grammar graph; the ATN decision numbers
-/// are the graph state numbers, so the vector is a direct lookup.
+/// The grammar analysis (`grammar::atn::analysis`) computes `decision_lookahead`
+/// in `atn.decision_to_state` order.
 pub(super) fn ll1_disjointness(compiled: &CompiledParser) -> Vec<bool> {
-    let by_state = compiled
+    debug_assert_eq!(
+        compiled.analysis.decision_lookahead.len(),
+        compiled.atn.decision_to_state.len()
+    );
+    compiled
         .analysis
         .decision_lookahead
         .iter()
-        .map(|lookahead| (lookahead.state, lookahead.disjoint))
-        .collect::<BTreeMap<_, _>>();
-    compiled
-        .atn
-        .decision_to_state
-        .iter()
-        .map(|state| {
-            by_state
-                .get(&usize::try_from(state.get_state_number()).unwrap_or(usize::MAX))
-                .copied()
-                .unwrap_or(false)
+        .zip(&compiled.atn.decision_to_state)
+        .map(|(lookahead, state)| {
+            debug_assert_eq!(
+                lookahead.state,
+                usize::try_from(state.get_state_number()).unwrap_or(usize::MAX)
+            );
+            lookahead.disjoint
         })
         .collect()
 }
@@ -1804,14 +1804,17 @@ fn left_recursion_operators(rule: &Rule, block: &Block) -> Option<usize> {
 /// A call site of rule `R` enters `R`. When `R` can call rule `S` before it
 /// reads a token, the call site also enters `S`.
 fn rule_entries(compiled: &CompiledParser) -> Vec<usize> {
-    let graph = &compiled.graph;
-    let rules = graph.rule_starts.len();
+    let atn = compiled.atn;
+    let rules = atn.rule_to_start_state.len();
     let mut direct = vec![0_usize; rules];
-    for transition in &graph.transitions {
-        if let FinalizedTransitionKind::Rule { rule_index, .. } = transition.kind
-            && let Some(count) = direct.get_mut(rule_index)
-        {
-            *count += 1;
+    for state in atn.iter_states() {
+        for transition in state.get_transitions() {
+            if let Some(rule_edge) = transition.try_as::<RuleTransition>()
+                && let Ok(rule_index) = usize::try_from(rule_edge.rule_index())
+                && let Some(count) = direct.get_mut(rule_index)
+            {
+                *count += 1;
+            }
         }
     }
     let recognizer = &compiled.semantic.recognizer;
@@ -1822,7 +1825,7 @@ fn rule_entries(compiled: &CompiledParser) -> Vec<usize> {
         .filter_map(|rule| recognizer.rule_numbers.get(rule).copied())
         .collect();
     let mut callers = vec![Vec::new(); rules];
-    for (caller, callees) in left_corner_rules(graph, &nullable).iter().enumerate() {
+    for (caller, callees) in left_corner_rules(atn, &nullable).iter().enumerate() {
         for &callee in callees {
             if let Some(callers) = callers.get_mut(callee) {
                 callers.push(caller);
@@ -2113,20 +2116,23 @@ fn danger_invoking_states(
 /// The rule of ATN state `state`, the label of the alternative of the rule
 /// call that leaves the state, and the source line of the call.
 fn invoking_state(compiled: &CompiledParser, sources: &SourceSet, state: i32) -> InvokingState {
-    let graph_state = usize::try_from(state)
+    let state_index = usize::try_from(state)
         .ok()
-        .and_then(|state| compiled.graph.states.get(state));
-    let rule_index = graph_state.and_then(|state| state.rule_index);
+        .filter(|&index| index < compiled.atn.states_count());
+    let atn_state = state_index.map(|_| compiled.atn.get_state(state));
+    let rule_index = atn_state.and_then(|state| usize::try_from(state.get_rule_index()).ok());
     let rule = rule_index
         .and_then(|rule| compiled.semantic.recognizer.rule_names.get(rule))
         .cloned()
         .unwrap_or_else(|| "?".to_owned());
-    let span = graph_state.and_then(|state| {
-        let call_origins = state
-            .transitions
-            .iter()
-            .flat_map(|transition| compiled.provenance.transition_origins(*transition));
-        let state_origins = compiled.provenance.state_origins(state.original);
+    let span = state_index.zip(atn_state).and_then(|(index, state)| {
+        let state_id = FinalizedStateId::new(index);
+        let call_origins = (0..state.get_transitions().len()).flat_map(|edge| {
+            compiled
+                .atn_provenance
+                .transition_origins(FinalizedTransitionId::new(state_id, edge))
+        });
+        let state_origins = compiled.atn_provenance.state_origins(state_id);
         call_origins
             .chain(state_origins)
             .find_map(|origin| origin_span(compiled, origin))
@@ -2180,9 +2186,11 @@ fn origin_span(compiled: &CompiledParser, origin: &Origin) -> Option<SourceSpan>
 fn decision_span(compiled: &CompiledParser, result: &DecisionOutcome) -> Option<SourceSpan> {
     if !result.is_precedence_loop()
         && let Ok(state_number) = usize::try_from(result.state_number)
-        && let Some(state) = compiled.graph.states.get(state_number)
+        && state_number < compiled.atn.states_count()
     {
-        let origins = compiled.provenance.state_origins(state.original);
+        let origins = compiled
+            .atn_provenance
+            .state_origins(FinalizedStateId::new(state_number));
         for owner in origins.iter().filter_map(|origin| match origin {
             Origin::Synthetic { owner, .. } => Some(*owner),
             _ => None,
@@ -2234,13 +2242,13 @@ fn decision_budgets(
 /// The limits that the options of the blocks around the decision at ATN state
 /// `state` of rule `rule` set. An inner block wins over an outer block.
 fn block_limits(compiled: &CompiledParser, state: usize, rule: &Rule) -> BudgetLimits {
-    let Some(state) = compiled.graph.states.get(state) else {
+    if state >= compiled.atn.states_count() {
         return BudgetLimits::default();
-    };
+    }
     // The immediate owner of a state is its last synthetic origin.
     let owner = compiled
-        .provenance
-        .state_origins(state.original)
+        .atn_provenance
+        .state_origins(FinalizedStateId::new(state))
         .iter()
         .rev()
         .find_map(|origin| match origin {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Copyright (c) 2026 Konstantin Vyatkin
+// Copyright (c) 2026 Bo Lin
 //! Writer for the compact binary ATN byte format.
 //!
 //! Generated parsers and lexers embed one compact byte stream and decode it

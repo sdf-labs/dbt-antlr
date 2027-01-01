@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Konstantin Vyatkin
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use super::build::{FinalizedAtnGraph, FinalizedTransition, FinalizedTransitionKind};
+use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
+use dbt_antlr_runtime::atn::transition::{AtomTransition, RuleTransition};
+
 use super::interp_test::{serialize_interp, serialize_lexer};
-use super::state_kind::AtnStateKind;
 use crate::grammar::compiler::compile;
 use crate::grammar::loader::LoadOptions;
 use crate::grammar::model::RecognizerModel;
@@ -81,7 +83,10 @@ fn assert_general_bug_fixture(
         "{fixture_name}: pinned upstream DOT does not contain {expected_edge:?}",
     );
 
-    let actual_edges = lexer_atom_dot_edges(&compiled.graph, compiled.graph.rule_starts[rule]);
+    let actual_edges = lexer_atom_dot_edges(
+        compiled.atn,
+        compiled.atn.rule_to_start_state[rule].get_state_number(),
+    );
     assert!(
         actual_edges
             .iter()
@@ -90,12 +95,7 @@ fn assert_general_bug_fixture(
     );
 }
 
-fn lexer_atom_dot_edges(graph: &FinalizedAtnGraph, start: usize) -> Vec<String> {
-    let transitions = graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect::<BTreeMap<_, _>>();
+fn lexer_atom_dot_edges(atn: &ATN, start: i32) -> Vec<String> {
     let mut work = VecDeque::from([start]);
     let mut visited = BTreeSet::new();
     let mut output = Vec::new();
@@ -104,25 +104,24 @@ fn lexer_atom_dot_edges(graph: &FinalizedAtnGraph, start: usize) -> Vec<String> 
         if !visited.insert(state_number) {
             continue;
         }
-        let state = &graph.states[state_number];
-        if state.kind == AtnStateKind::RuleStop {
+        let state = atn.get_state(state_number);
+        if state.state_type() == ATNStateType::RuleStop {
             continue;
         }
-        for (index, transition_id) in state.transitions.iter().enumerate() {
-            let transition = transitions
-                .get(transition_id)
-                .copied()
-                .expect("ATN state transition exists");
-            match &transition.kind {
-                FinalizedTransitionKind::Rule { follow, .. } => work.push_back(*follow),
-                _ => work.push_back(transition.target),
+        let transitions = state.get_transitions();
+        for (index, transition) in transitions.iter().enumerate() {
+            if let Some(rule_edge) = transition.try_as::<RuleTransition>() {
+                work.push_back(rule_edge.follow_state.get_state_number());
+            } else {
+                work.push_back(transition.get_target().get_state_number());
             }
-            if let FinalizedTransitionKind::Atom(label) = transition.kind {
+            if let Some(atom) = transition.try_as::<AtomTransition>() {
                 output.push(atom_dot_edge(
-                    transition,
+                    state_number,
+                    transition.get_target().get_state_number(),
                     index,
-                    state.transitions.len(),
-                    label,
+                    transitions.len(),
+                    atom.label(),
                 ));
             }
         }
@@ -131,19 +130,19 @@ fn lexer_atom_dot_edges(graph: &FinalizedAtnGraph, start: usize) -> Vec<String> 
 }
 
 fn atom_dot_edge(
-    transition: &FinalizedTransition,
+    source_state: i32,
+    target_state: i32,
     index: usize,
     transition_count: usize,
     label: i32,
 ) -> String {
     let source = if transition_count > 1 {
-        format!("s{}:p{index}", transition.source)
+        format!("s{source_state}:p{index}")
     } else {
-        format!("s{}", transition.source)
+        format!("s{source_state}")
     };
     format!(
-        "{source} -> s{} [fontsize=11, fontname=\"Courier\", arrowsize=.7, label = \"{}\", arrowhead = normal];",
-        transition.target,
+        "{source} -> s{target_state} [fontsize=11, fontname=\"Courier\", arrowsize=.7, label = \"{}\", arrowhead = normal];",
         lexer_atom_dot_label(label),
     )
 }

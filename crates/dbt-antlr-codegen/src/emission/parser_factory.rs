@@ -13,6 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use dbt_antlr_runtime::atn::ATN;
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
+use dbt_antlr_runtime::atn::transition::TransitionType;
 use dbt_antlr_runtime::interval_set::IntervalSet;
 use dbt_antlr_runtime::token::TOKEN_EPSILON;
 
@@ -32,13 +34,11 @@ use crate::emission::model::{
 };
 use crate::emission::recursion_guard::compute_recursion_guards;
 use crate::error::EmitError;
-use crate::grammar::atn::{
-    AtnStateKind, CompiledParser, DecisionLookahead, FinalizedAtnGraph, FinalizedTransitionKind,
-    encode_compact_atn,
-};
+use crate::grammar::atn::{CompiledParser, DecisionLookahead, encode_compact_atn};
 use crate::grammar::model::{
-    Alternative, AlternativeId, Element, ElementKind, GrammarUnit, Label, LabelKind, ModelNodeId,
-    PredicateId, Quantifier, RecognizerModel, Rule, RuleAttributes, RuleId, SetElement, Terminal,
+    Alternative, AlternativeId, Element, ElementKind, FinalizedStateId, FinalizedTransitionId,
+    GrammarUnit, Label, LabelKind, ModelNodeId, PredicateId, Quantifier, RecognizerModel, Rule,
+    RuleAttributes, RuleId, SetElement, Terminal,
 };
 use crate::grammar::provenance::Origin;
 use crate::grammar::source::SourceSet;
@@ -68,7 +68,6 @@ pub(crate) fn build_parser_file_context(
     let walk = WalkContext::new(
         &compiled.semantic.unit,
         recognizer,
-        &compiled.graph,
         compiled,
         sources,
         static_tables,
@@ -140,12 +139,10 @@ pub(crate) fn build_parser_file_context(
 struct WalkContext<'a> {
     unit: &'a GrammarUnit,
     recognizer: &'a RecognizerModel,
-    graph: &'a FinalizedAtnGraph,
     atn: &'static ATN,
+    model_transitions: &'a BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>,
     /// Synthetic block/loop states by owning model node and state kind.
-    synthetic_states: BTreeMap<ModelNodeId, Vec<(AtnStateKind, usize)>>,
-    /// Decision number of each decision state.
-    decision_by_state: BTreeMap<usize, usize>,
+    synthetic_states: BTreeMap<ModelNodeId, Vec<(ATNStateType, usize)>>,
     /// Token type to token name (`T__0`, `TEXT`, `EOF`), falling back to
     /// the numeric string.
     token_names: BTreeMap<i32, String>,
@@ -170,29 +167,25 @@ impl<'a> WalkContext<'a> {
     fn new(
         unit: &'a GrammarUnit,
         recognizer: &'a RecognizerModel,
-        graph: &'a FinalizedAtnGraph,
         compiled: &'a CompiledParser,
         sources: &'a SourceSet,
         static_tables: Option<&'a StaticParserTables>,
     ) -> Self {
-        let mut synthetic_states: BTreeMap<ModelNodeId, Vec<(AtnStateKind, usize)>> =
+        let mut synthetic_states: BTreeMap<ModelNodeId, Vec<(ATNStateType, usize)>> =
             BTreeMap::new();
-        for (state_number, state) in graph.states.iter().enumerate() {
-            for origin in compiled.provenance.state_origins(state.original) {
+        for (state_number, state) in compiled.atn.iter_states().enumerate() {
+            for origin in compiled
+                .atn_provenance
+                .state_origins(FinalizedStateId::new(state_number))
+            {
                 if let Origin::Synthetic { owner, .. } = origin {
                     synthetic_states
                         .entry(*owner)
                         .or_default()
-                        .push((state.kind, state_number));
+                        .push((state.state_type(), state_number));
                 }
             }
         }
-        let decision_by_state = graph
-            .decisions
-            .iter()
-            .enumerate()
-            .map(|(decision, state)| (*state, decision))
-            .collect();
         let mut token_names = BTreeMap::new();
         token_names.insert(TOKEN_EOF, "EOF".to_owned());
         for token in &recognizer.vocabulary.tokens {
@@ -231,10 +224,9 @@ impl<'a> WalkContext<'a> {
         Self {
             unit,
             recognizer,
-            graph,
             atn: compiled.atn,
+            model_transitions: &compiled.model_transitions,
             synthetic_states,
-            decision_by_state,
             token_names,
             decision_looks,
             attributes: &compiled.semantic.bindings.attributes,
@@ -325,15 +317,15 @@ impl<'a> WalkContext<'a> {
 
     /// The state of `kind` created for `owner`, for example the loop-entry
     /// state of a `(...)*` element.
-    fn synthetic_state(&self, owner: ModelNodeId, kind: AtnStateKind) -> Result<usize, EmitError> {
+    fn synthetic_state(&self, owner: ModelNodeId, kind: ATNStateType) -> Result<usize, EmitError> {
         // `StarBlockStart`/`PlusBlockStart` count as block starts; a
         // multi-alternative `(...)*`/`(...)+` block takes its alternative
         // decision on the loop-flavored start state.
-        let accepted: &[AtnStateKind] = match kind {
-            AtnStateKind::BlockStart => &[
-                AtnStateKind::BlockStart,
-                AtnStateKind::StarBlockStart,
-                AtnStateKind::PlusBlockStart,
+        let accepted: &[ATNStateType] = match kind {
+            ATNStateType::BasicBlockStart => &[
+                ATNStateType::BasicBlockStart,
+                ATNStateType::StarBlockStart,
+                ATNStateType::PlusBlockStart,
             ],
             _ => &[kind],
         };
@@ -353,17 +345,18 @@ impl<'a> WalkContext<'a> {
     /// The ATN state of an atom element: the source state of its authored
     /// transition.
     fn element_state(&self, element: &Element) -> Result<i32, EmitError> {
-        self.graph
-            .transitions_for_model(ModelNodeId::Element(element.id))
-            .next()
-            .map(|transition| to_i32(transition.source))
+        self.model_transitions
+            .get(&ModelNodeId::Element(element.id))
+            .and_then(|transitions| transitions.first())
+            .map(|transition| to_i32(transition.state.index()))
             .ok_or_else(|| unsupported(format!("no ATN transition for element {:?}", element.id)))
     }
 
     fn decision(&self, state: usize) -> Result<usize, EmitError> {
-        self.decision_by_state
-            .get(&state)
-            .copied()
+        self.atn
+            .get_state(to_i32(state))
+            .get_decision()
+            .and_then(|decision| usize::try_from(decision).ok())
             .ok_or_else(|| unsupported(format!("state {state} is not a decision state")))
     }
 
@@ -526,7 +519,7 @@ fn build_rule_function(
             ctx_type: rule_context_struct_name(&rule.name),
             index: rule_index,
             node_tag: rule_node_tag(rule_index)?,
-            start_state: to_i32(walk.graph.rule_starts[rule_index]),
+            start_state: walk.atn.rule_to_start_state[rule_index].get_state_number(),
             has_lookahead_block,
             left_recursive: left_recursion,
             resume_target: walk.resume_targets.contains(&rule_index),
@@ -1031,7 +1024,9 @@ impl RuleWalk<'_, '_> {
         owner: ModelNodeId,
         alts: Vec<SrcOpModel>,
     ) -> Result<SrcOpModel, EmitError> {
-        let state = self.walk.synthetic_state(owner, AtnStateKind::BlockStart)?;
+        let state = self
+            .walk
+            .synthetic_state(owner, ATNStateType::BasicBlockStart)?;
         let decision = self.walk.decision(state)?;
         let look = self.walk.decision_look(state)?;
         let sync = self.walk.syncs_at(state);
@@ -1096,7 +1091,9 @@ impl RuleWalk<'_, '_> {
         let greedy = ebnf_greedy(root.quantifier);
         match kind {
             EbnfKind::Optional => {
-                let state = self.walk.synthetic_state(owner, AtnStateKind::BlockStart)?;
+                let state = self
+                    .walk
+                    .synthetic_state(owner, ATNStateType::BasicBlockStart)?;
                 let decision = self.walk.decision(state)?;
                 let look = self.walk.decision_look(state)?;
                 let mut choice = choice_model(state, decision);
@@ -1149,10 +1146,10 @@ impl RuleWalk<'_, '_> {
             EbnfKind::Closure => {
                 let entry = self
                     .walk
-                    .synthetic_state(owner, AtnStateKind::StarLoopEntry)?;
+                    .synthetic_state(owner, ATNStateType::StarLoopEntry)?;
                 let loop_back = self
                     .walk
-                    .synthetic_state(owner, AtnStateKind::StarLoopBack)?;
+                    .synthetic_state(owner, ATNStateType::StarLoopback)?;
                 let decision = self.walk.decision(entry)?;
                 let look = self.walk.decision_look(entry)?;
                 let mut choice = choice_model(entry, decision);
@@ -1194,10 +1191,10 @@ impl RuleWalk<'_, '_> {
             EbnfKind::PositiveClosure => {
                 let block_start = self
                     .walk
-                    .synthetic_state(owner, AtnStateKind::PlusBlockStart)?;
+                    .synthetic_state(owner, ATNStateType::PlusBlockStart)?;
                 let loop_back = self
                     .walk
-                    .synthetic_state(owner, AtnStateKind::PlusLoopBack)?;
+                    .synthetic_state(owner, ATNStateType::PlusLoopBack)?;
                 let decision = self.walk.decision(loop_back)?;
                 let look = self.walk.decision_look(loop_back)?;
                 let mut choice = choice_model(loop_back, decision);
@@ -1671,18 +1668,28 @@ impl RuleWalk<'_, '_> {
         let (labels, list_label) = self.token_label(element, |this| {
             Ok(format!("_tset{}", this.walk.set_token_index(element)?))
         })?;
-        let transition = self
+        let transition_id = self
             .walk
-            .graph
-            .transitions_for_model(ModelNodeId::Element(element.id))
-            .next()
+            .model_transitions
+            .get(&ModelNodeId::Element(element.id))
+            .and_then(|transitions| transitions.first())
+            .copied()
             .ok_or_else(|| {
                 unsupported(format!("no set transition for element {:?}", element.id))
             })?;
-        let ranges = match &transition.kind {
-            FinalizedTransitionKind::Set(ranges) | FinalizedTransitionKind::NotSet(ranges) => {
-                ranges.clone()
-            }
+        let transition = &self
+            .walk
+            .atn
+            .get_state(to_i32(transition_id.state.index()))
+            .get_transitions()[transition_id.edge];
+        let ranges = match transition.transition_type() {
+            TransitionType::Set | TransitionType::NotSet => transition
+                .get_label()
+                .expect("set transition label")
+                .as_slice()
+                .iter()
+                .map(|interval| (interval.a, interval.b))
+                .collect::<Vec<_>>(),
             other => return Err(unsupported(format!("unexpected set transition {other:?}"))),
         };
         self.add_token_type_local("_la");
@@ -1690,7 +1697,7 @@ impl RuleWalk<'_, '_> {
         let capture = Box::new(capture_next_token_type());
         let op = if inverted {
             SrcOpModel::MatchNotSet {
-                state_number: to_i32(transition.source),
+                state_number: to_i32(transition_id.state.index()),
                 var_name: "_la".to_owned(),
                 labels: labels.clone(),
                 expr,
@@ -1698,7 +1705,7 @@ impl RuleWalk<'_, '_> {
             }
         } else {
             SrcOpModel::MatchSet {
-                state_number: to_i32(transition.source),
+                state_number: to_i32(transition_id.state.index()),
                 var_name: "_la".to_owned(),
                 labels: labels.clone(),
                 expr,

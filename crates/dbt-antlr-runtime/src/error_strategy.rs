@@ -1487,31 +1487,9 @@ fn call_states(
 /// Whether a path without tokens in the rule of `from` leads to `target`.
 /// The path can skip a nullable rule call.
 fn epsilon_reaches(atn: &ATN, from: ATNStateRef, target: ATNStateRef) -> bool {
-    let mut visited = HashSet::new();
-    let mut pending = vec![from];
-    while let Some(state) = pending.pop() {
-        if state == target {
-            return true;
-        }
-        if state.get_state_type_id() == ATNSTATE_RULE_STOP
-            || !visited.insert(state.get_state_number())
-        {
-            continue;
-        }
-        for transition in state.get_transitions() {
-            if let Some(rule_transition) = transition.try_as::<RuleTransition>() {
-                if atn
-                    .next_tokens(&transition.get_target())
-                    .contains(TOKEN_EPSILON)
-                {
-                    pending.push(rule_transition.follow_state);
-                }
-            } else if transition.is_epsilon() {
-                pending.push(transition.get_target());
-            }
-        }
-    }
-    false
+    atn.epsilon_reaches(from, target, |rule_start| {
+        atn.next_tokens(&rule_start).contains(TOKEN_EPSILON)
+    })
 }
 
 /// The state after a transition in rule `rule_index` that matches a token

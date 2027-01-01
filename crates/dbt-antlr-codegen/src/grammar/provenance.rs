@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use super::frontend::{SourceSpan, SyntaxId};
 use super::model::{
-    AlternativeId, BuildStateId, BuildTransitionId, ElementId, GrammarId, ModelNodeId, RuleId,
-    TransformId,
+    AlternativeId, ElementId, FinalizedStateId, FinalizedTransitionId, GrammarId, ModelNodeId,
+    RuleId, TransformId,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,7 +30,6 @@ pub(crate) enum SyntheticReason {
     BlockBoundary,
     LoopBoundary,
     EntryEof,
-    RuleFollow,
     LexerModeStart,
 }
 
@@ -78,8 +77,6 @@ pub(crate) struct Tombstone {
 pub(crate) struct ProvenanceIndex {
     model_origins: BTreeMap<ModelNodeId, Vec<Origin>>,
     syntax_models: BTreeMap<SyntaxId, Vec<ModelNodeId>>,
-    state_origins: BTreeMap<BuildStateId, Vec<Origin>>,
-    transition_origins: BTreeMap<BuildTransitionId, Vec<Origin>>,
     tombstones: BTreeMap<SyntaxId, Tombstone>,
 }
 
@@ -100,50 +97,12 @@ impl ProvenanceIndex {
         }
     }
 
-    pub(crate) fn record_state(
-        &mut self,
-        id: BuildStateId,
-        origins: impl IntoIterator<Item = Origin>,
-    ) {
-        match self.state_origins.entry(id) {
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(origins.into_iter().collect());
-            }
-            std::collections::btree_map::Entry::Occupied(entry) => {
-                extend_unique(entry.into_mut(), origins);
-            }
-        }
-    }
-
-    pub(crate) fn record_transition(
-        &mut self,
-        id: BuildTransitionId,
-        origins: impl IntoIterator<Item = Origin>,
-    ) {
-        match self.transition_origins.entry(id) {
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(origins.into_iter().collect());
-            }
-            std::collections::btree_map::Entry::Occupied(entry) => {
-                extend_unique(entry.into_mut(), origins);
-            }
-        }
-    }
-
     pub(crate) fn tombstone(&mut self, syntax: SyntaxId, tombstone: Tombstone) {
         self.tombstones.insert(syntax, tombstone);
     }
 
     pub(crate) fn origins(&self, id: ModelNodeId) -> &[Origin] {
         self.model_origins.get(&id).map_or(&[], Vec::as_slice)
-    }
-
-    pub(crate) fn state_origins(&self, id: BuildStateId) -> &[Origin] {
-        self.state_origins.get(&id).map_or(&[], Vec::as_slice)
-    }
-
-    pub(crate) fn transition_origins(&self, id: BuildTransitionId) -> &[Origin] {
-        self.transition_origins.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn models_for_syntax(&self, syntax: SyntaxId) -> &[ModelNodeId] {
@@ -167,7 +126,56 @@ impl ProvenanceIndex {
     }
 }
 
-fn extend_unique<T: Eq>(target: &mut Vec<T>, values: impl IntoIterator<Item = T>) {
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AtnProvenance {
+    state_origins: Vec<Vec<Origin>>,
+    transition_origins: BTreeMap<FinalizedTransitionId, Vec<Origin>>,
+}
+
+impl AtnProvenance {
+    pub(crate) fn record_state(
+        &mut self,
+        state: FinalizedStateId,
+        origins: impl IntoIterator<Item = Origin>,
+    ) {
+        let state_number = state.index();
+        if self.state_origins.len() <= state_number {
+            self.state_origins.resize_with(state_number + 1, Vec::new);
+        }
+        extend_unique(&mut self.state_origins[state_number], origins);
+    }
+
+    pub(crate) fn record_transition(
+        &mut self,
+        transition: FinalizedTransitionId,
+        origins: impl IntoIterator<Item = Origin>,
+    ) {
+        match self.transition_origins.entry(transition) {
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                let mut list = Vec::new();
+                extend_unique(&mut list, origins);
+                entry.insert(list);
+            }
+            std::collections::btree_map::Entry::Occupied(entry) => {
+                extend_unique(entry.into_mut(), origins);
+            }
+        }
+    }
+
+    pub(crate) fn state_origins(&self, state: FinalizedStateId) -> &[Origin] {
+        self.state_origins
+            .get(state.index())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn transition_origins(&self, transition: FinalizedTransitionId) -> &[Origin] {
+        self.transition_origins
+            .get(&transition)
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+pub(crate) fn extend_unique<T: Eq>(target: &mut Vec<T>, values: impl IntoIterator<Item = T>) {
     for value in values {
         if !target.contains(&value) {
             target.push(value);

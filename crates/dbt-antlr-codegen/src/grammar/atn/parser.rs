@@ -4,17 +4,15 @@ use std::collections::BTreeMap;
 
 use super::super::diagnostic::CompilationError;
 use super::super::model::{
-    Alternative, Block, Element, ElementKind, ModelNodeId, Quantifier, Rule, RuleId,
-    SemanticGrammar, SetElement, Terminal,
+    Alternative, Block, Element, ElementKind, FinalizedTransitionId, ModelNodeId, Quantifier, Rule,
+    RuleId, SemanticGrammar, SetElement, Terminal,
 };
-use super::super::provenance::{ProvenanceIndex, SyntheticReason};
+use super::super::provenance::{AtnProvenance, ProvenanceIndex, SyntheticReason};
 use super::analysis::{ParserAnalysis, ParserCheckSites, analyze_parser};
-use super::build::{BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtnGraph};
+use super::build::{BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtn};
 use super::optimize::remove_tail_epsilons;
-use super::runtime_build::{self, add_rule_return_edges, usize_to_i32};
-use super::state_kind::AtnStateKind;
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn::atn_state::{ATNStateType, RuleStartState, StarLoopEntryState};
+use dbt_antlr_runtime::atn::atn_state::ATNStateType;
 use dbt_antlr_runtime::atn::atn_type::ATNType;
 
 const EOF_TOKEN_TYPE: i32 = -1;
@@ -22,41 +20,48 @@ const EOF_TOKEN_TYPE: i32 = -1;
 #[derive(Debug)]
 pub(crate) struct CompiledParser {
     pub(crate) semantic: SemanticGrammar,
-    pub(crate) graph: FinalizedAtnGraph,
     pub(crate) atn: &'static ATN,
+    pub(crate) model_transitions: BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>,
     pub(crate) analysis: ParserAnalysis,
-    pub(crate) provenance: ProvenanceIndex,
+    pub(crate) atn_provenance: AtnProvenance,
 }
 
 pub(crate) fn compile_parser(
     grammar: SemanticGrammar,
-    mut provenance: ProvenanceIndex,
+    provenance: &ProvenanceIndex,
 ) -> Result<CompiledParser, CompilationError> {
-    let mut factory = ParserFactory::new(&grammar, &mut provenance);
+    let mut factory = ParserFactory::new(&grammar, provenance);
     factory.build();
     let epsilon_closures = std::mem::take(&mut factory.epsilon_closures);
     let epsilon_optionals = std::mem::take(&mut factory.epsilon_optionals);
-    let graph = factory.graph.finalize();
-    let check_sites = ParserCheckSites::compact(&graph, epsilon_closures, epsilon_optionals);
-    let analysis = analyze_parser(&grammar, &graph, &check_sites)?;
-    let atn = build_atn(&graph);
+    let FinalizedAtn {
+        atn,
+        state_map,
+        model_transitions,
+        provenance: atn_provenance,
+    } = factory.graph.finalize(ATNType::Parser);
+    let check_sites = ParserCheckSites::compact(&state_map, epsilon_closures, epsilon_optionals);
+    let analysis = analyze_parser(&grammar, &atn, &check_sites)?;
     Ok(CompiledParser {
         semantic: grammar,
-        graph,
         atn: atn.into_static(),
+        model_transitions,
         analysis,
-        provenance,
+        atn_provenance,
     })
 }
 
 #[cfg(test)]
-pub(super) fn build_graph_for_test(
+pub(super) fn build_atn_for_test(
     grammar: &SemanticGrammar,
-    mut provenance: ProvenanceIndex,
-) -> (FinalizedAtnGraph, ProvenanceIndex) {
-    let mut factory = ParserFactory::new(grammar, &mut provenance);
+    provenance: &ProvenanceIndex,
+) -> (ATN, AtnProvenance) {
+    let mut factory = ParserFactory::new(grammar, provenance);
     factory.build();
-    (factory.graph.finalize(), provenance)
+    let FinalizedAtn {
+        atn, provenance, ..
+    } = factory.graph.finalize(ATNType::Parser);
+    (atn, provenance)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -68,7 +73,7 @@ struct StatePair {
 struct ParserFactory<'a> {
     grammar: &'a SemanticGrammar,
     graph: BuildGraph,
-    provenance: &'a mut ProvenanceIndex,
+    provenance: &'a ProvenanceIndex,
     current_rule: Option<(&'a Rule, usize)>,
     epsilon_closures: Vec<(
         RuleId,
@@ -83,7 +88,7 @@ struct ParserFactory<'a> {
 }
 
 impl<'a> ParserFactory<'a> {
-    fn new(grammar: &'a SemanticGrammar, provenance: &'a mut ProvenanceIndex) -> Self {
+    fn new(grammar: &'a SemanticGrammar, provenance: &'a ProvenanceIndex) -> Self {
         Self {
             grammar,
             graph: BuildGraph::new(grammar.recognizer.vocabulary.max_token_type()),
@@ -116,8 +121,7 @@ impl<'a> ParserFactory<'a> {
                 false,
             );
         }
-        self.add_rule_follow_links();
-        self.add_eof_transitions();
+        self.add_eof_state();
         self.current_rule = None;
     }
 
@@ -125,16 +129,16 @@ impl<'a> ParserFactory<'a> {
         for (rule_index, rule) in self.grammar.unit.rules.iter().enumerate() {
             let owner = ModelNodeId::Rule(rule.id);
             let start = self.graph.add_synthetic_state(
-                AtnStateKind::RuleStart,
-                Some((rule.id, rule_index)),
+                ATNStateType::RuleStart,
+                Some(rule_index),
                 SyntheticReason::RuleBoundary,
                 owner,
                 self.provenance,
             );
             self.graph.state_mut(start).left_recursive_rule = rule.left_recursion.is_some();
             let stop = self.graph.add_synthetic_state(
-                AtnStateKind::RuleStop,
-                Some((rule.id, rule_index)),
+                ATNStateType::RuleStop,
+                Some(rule_index),
                 SyntheticReason::RuleBoundary,
                 owner,
                 self.provenance,
@@ -155,9 +159,9 @@ impl<'a> ParserFactory<'a> {
         }
 
         let start_kind = match quantifier {
-            Quantifier::One | Quantifier::Optional { .. } => AtnStateKind::BlockStart,
-            Quantifier::ZeroOrMore { .. } => AtnStateKind::StarBlockStart,
-            Quantifier::OneOrMore { .. } => AtnStateKind::PlusBlockStart,
+            Quantifier::One | Quantifier::Optional { .. } => ATNStateType::BasicBlockStart,
+            Quantifier::ZeroOrMore { .. } => ATNStateType::StarBlockStart,
+            Quantifier::OneOrMore { .. } => ATNStateType::PlusBlockStart,
         };
         let start = self.synthetic_state(start_kind, SyntheticReason::BlockBoundary, owner);
         if alternatives.len() > 1 || matches!(quantifier, Quantifier::Optional { .. }) {
@@ -299,7 +303,6 @@ impl<'a> ParserFactory<'a> {
             pair.left,
             self.graph.rule_starts[target_index],
             BuildTransitionKind::Rule {
-                rule: binding.target,
                 rule_index: target_index,
                 follow: pair.right,
                 precedence: i32::try_from(binding.precedence).expect("precedence exceeds i32"),
@@ -367,9 +370,9 @@ impl<'a> ParserFactory<'a> {
         owner: ModelNodeId,
     ) -> StatePair {
         let kind = match quantifier {
-            Quantifier::Optional { .. } => AtnStateKind::BlockStart,
-            Quantifier::ZeroOrMore { .. } => AtnStateKind::StarBlockStart,
-            Quantifier::OneOrMore { .. } => AtnStateKind::PlusBlockStart,
+            Quantifier::Optional { .. } => ATNStateType::BasicBlockStart,
+            Quantifier::ZeroOrMore { .. } => ATNStateType::StarBlockStart,
+            Quantifier::OneOrMore { .. } => ATNStateType::PlusBlockStart,
             Quantifier::One => return base,
         };
         let start = self.synthetic_state(kind, SyntheticReason::BlockBoundary, owner);
@@ -392,7 +395,7 @@ impl<'a> ParserFactory<'a> {
         owner: ModelNodeId,
     ) -> StatePair {
         let end = self.synthetic_state(
-            AtnStateKind::BlockEnd,
+            ATNStateType::BlockEnd,
             SyntheticReason::BlockBoundary,
             owner,
         );
@@ -439,13 +442,13 @@ impl<'a> ParserFactory<'a> {
         let (rule, _) = self.current_rule.expect("building a rule");
         self.epsilon_closures.push((rule.id, pair.left, pair.right));
         let loop_state = self.synthetic_state(
-            AtnStateKind::PlusLoopBack,
+            ATNStateType::PlusLoopBack,
             SyntheticReason::LoopBoundary,
             owner,
         );
         self.graph.state_mut(loop_state).non_greedy = !greedy;
         self.graph.add_decision(loop_state);
-        let end = self.synthetic_state(AtnStateKind::LoopEnd, SyntheticReason::LoopBoundary, owner);
+        let end = self.synthetic_state(ATNStateType::LoopEnd, SyntheticReason::LoopBoundary, owner);
         self.graph.state_mut(end).loop_back_state = Some(loop_state);
         self.synthetic_epsilon(
             pair.right,
@@ -478,15 +481,15 @@ impl<'a> ParserFactory<'a> {
         let (rule, _) = self.current_rule.expect("building a rule");
         self.epsilon_closures.push((rule.id, pair.left, pair.right));
         let entry = self.synthetic_state(
-            AtnStateKind::StarLoopEntry,
+            ATNStateType::StarLoopEntry,
             SyntheticReason::LoopBoundary,
             owner,
         );
         self.graph.state_mut(entry).non_greedy = !greedy;
         self.graph.add_decision(entry);
-        let end = self.synthetic_state(AtnStateKind::LoopEnd, SyntheticReason::LoopBoundary, owner);
+        let end = self.synthetic_state(ATNStateType::LoopEnd, SyntheticReason::LoopBoundary, owner);
         let loop_state = self.synthetic_state(
-            AtnStateKind::StarLoopBack,
+            ATNStateType::StarLoopback,
             SyntheticReason::LoopBoundary,
             owner,
         );
@@ -523,8 +526,8 @@ impl<'a> ParserFactory<'a> {
             let element = elements[index];
             let next = elements[index + 1];
             let state = self.graph.state(element.left);
-            let transition = (state.kind == AtnStateKind::Basic
-                && self.graph.state(element.right).kind == AtnStateKind::Basic
+            let transition = (state.kind == ATNStateType::Basic
+                && self.graph.state(element.right).kind == ATNStateType::Basic
                 && state.transitions.len() == 1)
                 .then(|| state.transitions[0]);
             let can_inline = transition.is_some_and(|transition| {
@@ -559,72 +562,15 @@ impl<'a> ParserFactory<'a> {
         }
     }
 
-    fn add_rule_follow_links(&mut self) {
-        let calls = self
-            .graph
-            .states
-            .iter()
-            .filter(|state| {
-                state.active && state.kind == AtnStateKind::Basic && state.transitions.len() == 1
-            })
-            .filter_map(|state| {
-                let transition = self.graph.transition(state.transitions[0]);
-                let BuildTransitionKind::Rule {
-                    rule,
-                    rule_index,
-                    follow,
-                    ..
-                } = transition.kind
-                else {
-                    return None;
-                };
-                Some((rule, rule_index, follow))
-            })
-            .collect::<Vec<_>>();
-        for (rule, rule_index, follow) in calls {
-            self.synthetic_epsilon(
-                self.graph.rule_stops[rule_index],
-                follow,
-                SyntheticReason::RuleFollow,
-                ModelNodeId::Rule(rule),
-                false,
-            );
-        }
-    }
-
-    fn add_eof_transitions(&mut self) {
+    fn add_eof_state(&mut self) {
         let owner = ModelNodeId::Grammar(self.grammar.unit.id);
-        let eof = self.graph.add_synthetic_state(
-            AtnStateKind::Basic,
-            self.current_rule.map(|(rule, index)| (rule.id, index)),
+        self.graph.add_synthetic_state(
+            ATNStateType::Basic,
+            self.current_rule.map(|(_, index)| index),
             SyntheticReason::EntryEof,
             owner,
             self.provenance,
         );
-        let rules = self
-            .grammar
-            .unit
-            .rules
-            .iter()
-            .enumerate()
-            .map(|(index, rule)| (index, rule.id))
-            .collect::<Vec<_>>();
-        for (index, rule) in rules {
-            let stop = self.graph.rule_stops[index];
-            if self.graph.state(stop).transitions.is_empty() {
-                self.graph.add_synthetic_transition(
-                    BuildTransitionSpec {
-                        source: stop,
-                        target: eof,
-                        kind: BuildTransitionKind::Atom(EOF_TOKEN_TYPE),
-                        prepend: false,
-                    },
-                    SyntheticReason::EntryEof,
-                    ModelNodeId::Rule(rule),
-                    self.provenance,
-                );
-            }
-        }
     }
 
     const fn current_rule_index(&self) -> usize {
@@ -633,8 +579,8 @@ impl<'a> ParserFactory<'a> {
 
     fn basic_pair(&mut self, owner: ModelNodeId) -> StatePair {
         StatePair {
-            left: self.authored_state(AtnStateKind::Basic, owner),
-            right: self.authored_state(AtnStateKind::Basic, owner),
+            left: self.authored_state(ATNStateType::Basic, owner),
+            right: self.authored_state(ATNStateType::Basic, owner),
         }
     }
 
@@ -657,27 +603,23 @@ impl<'a> ParserFactory<'a> {
 
     fn authored_state(
         &mut self,
-        kind: AtnStateKind,
+        kind: ATNStateType,
         owner: ModelNodeId,
     ) -> super::super::model::BuildStateId {
         let origins = self.provenance.origins(owner).to_vec();
-        self.graph.add_state(
-            kind,
-            self.current_rule.map(|(rule, index)| (rule.id, index)),
-            origins,
-            self.provenance,
-        )
+        self.graph
+            .add_state(kind, self.current_rule.map(|(_, index)| index), origins)
     }
 
     fn synthetic_state(
         &mut self,
-        kind: AtnStateKind,
+        kind: ATNStateType,
         reason: SyntheticReason,
         owner: ModelNodeId,
     ) -> super::super::model::BuildStateId {
         self.graph.add_synthetic_state(
             kind,
-            self.current_rule.map(|(rule, index)| (rule.id, index)),
+            self.current_rule.map(|(_, index)| index),
             reason,
             owner,
             self.provenance,
@@ -700,7 +642,6 @@ impl<'a> ParserFactory<'a> {
                 prepend: false,
             },
             origins,
-            self.provenance,
         );
         self.graph.record_model_transition(owner, transition);
     }
@@ -740,90 +681,5 @@ fn terminal_type(terminal: &Terminal, grammar: &SemanticGrammar) -> Option<i32> 
             .copied(),
         Terminal::Eof => Some(EOF_TOKEN_TYPE),
         Terminal::LexerCharSet(_) | Terminal::Wildcard => None,
-    }
-}
-
-/// Builds the runtime parser [`ATN`] of the finalized graph.
-///
-/// The result is the single ATN representation of a compiled parser:
-/// [`super::compact::encode_compact_atn`] serializes this ATN into the compact
-/// byte stream that generated parsers embed. The `--static-parser-dfa` pass
-/// reads the ATN directly.
-fn build_atn(graph: &FinalizedAtnGraph) -> ATN {
-    let mut atn = ATN::new(ATNType::Parser, graph.max_token_type);
-    runtime_build::build_states(&mut atn, graph);
-
-    let transitions = graph
-        .transitions
-        .iter()
-        .map(|transition| (transition.original, transition))
-        .collect::<BTreeMap<_, _>>();
-    for (source, state) in graph.states.iter().enumerate() {
-        // Return edges leave a rule stop state towards the follow state of a
-        // call site, and only the call site knows the call precedence, so the
-        // edges are synthesized from the rule calls instead.
-        if state.kind == AtnStateKind::RuleStop {
-            continue;
-        }
-        for transition_id in &state.transitions {
-            let Some(edge) = transitions.get(transition_id).copied() else {
-                continue;
-            };
-            let target = atn.make_state_ref(usize_to_i32(edge.target));
-            let runtime = runtime_build::transition(&atn, edge, target);
-            atn.get_state_mut(usize_to_i32(source))
-                .add_transition(runtime);
-        }
-    }
-    add_rule_return_edges(&mut atn);
-    mark_precedence_decisions(&mut atn);
-    atn
-}
-
-/// Marks the star-loop entries that select a precedence rule alternative.
-///
-/// The mark follows the runtime deserializer's precedence rule. For each
-/// star-loop entry of a left recursive rule, the entry is a precedence
-/// decision when its loop end is an epsilon-only loop end that leads straight
-/// to the rule stop state.
-fn mark_precedence_decisions(atn: &mut ATN) {
-    let candidates = atn
-        .iter_states()
-        .filter(|state| state.state_type() == ATNStateType::StarLoopEntry)
-        .map(|state| state.get_state_number())
-        .collect::<Vec<_>>();
-    for state in candidates {
-        let Ok(rule_index) = usize::try_from(atn.get_state(state).get_rule_index()) else {
-            continue;
-        };
-        let left_recursive = atn
-            .rule_to_start_state
-            .get(rule_index)
-            .and_then(|start| start.try_as::<RuleStartState>())
-            .is_some_and(|start| start.is_left_recursive);
-        if !left_recursive {
-            continue;
-        }
-        let Some(loop_end) = atn
-            .get_state(state)
-            .get_transitions()
-            .last()
-            .map(|transition| transition.get_target())
-        else {
-            continue;
-        };
-        let leads_to_rule_stop = loop_end.state_type() == ATNStateType::LoopEnd
-            && loop_end.has_epsilon_only_transitions()
-            && loop_end
-                .get_transitions()
-                .first()
-                .is_some_and(|transition| {
-                    transition.get_target().state_type() == ATNStateType::RuleStop
-                });
-        if leads_to_rule_stop
-            && let Some(entry) = atn.get_state_mut(state).try_as_mut::<StarLoopEntryState>()
-        {
-            entry.is_precedence = true;
-        }
     }
 }
