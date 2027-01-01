@@ -47,7 +47,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> GuardExprParser<'input, 'arena, Input, TF>
@@ -56,28 +55,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				GuardExprParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                GuardExprParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                GuardExprParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -216,7 +214,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && recog.err_handler.sync(&mut recog.base, 11)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && recog.base.sync(11)? {
 			_la = recog.base.input.la(1);
 		}
 		loop {
@@ -226,12 +224,12 @@ where
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && !(_la==GuardExpr_EOF) && recog.err_handler.sync(&mut recog.base, 13)? {
+			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) && !(_la==GuardExpr_EOF) && recog.base.sync(13)? {
 				_la = recog.base.input.la(1);
 			}
 			if !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 13330) != 0)) {break}
 		}
-		recog.base.match_token(GuardExpr_EOF, 15, &mut recog.err_handler)?;
+		recog.base.match_token(GuardExpr_EOF, 15)?;
 		}
 		})
 	}
@@ -435,11 +433,11 @@ where
 		        });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena AssignContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		        {
-		        recog.base.match_token(GuardExpr_T__0, 17, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__0, 17)?;
 		        recog.expr_rec(0, 18)?;
-		        recog.base.match_token(GuardExpr_T__1, 19, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__1, 19)?;
 		        recog.expr_rec(0, 20)?;
-		        recog.base.match_token(GuardExpr_T__2, 21, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__2, 21)?;
 		        }}
 		    GuardExpr_T__3 |GuardExpr_T__9 |GuardExpr_ID |GuardExpr_INT  => {
 		        /*------- Outer Most Alt 2 -------*/
@@ -449,10 +447,10 @@ where
 		        let _local_ctx_fn = |recog: &Self| -> &'arena EvalContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		        {
 		        recog.expr_rec(0, 23)?;
-		        recog.base.match_token(GuardExpr_T__2, 24, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__2, 24)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(26, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(26)?;
 				continue
 			}
 		}
@@ -800,11 +798,11 @@ where
 		        {
 		        recog.base.with_mut_ctx(|ctx| { NotContextExt::copy_from(ctx); });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena NotContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		        recog.base.match_token(GuardExpr_T__3, 33, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__3, 33)?;
 		        recog.expr_rec(3, 34)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(35, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(35)?;
 				continue
 			}
 		}
@@ -817,7 +815,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(4, 43, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(4, 43)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -829,7 +827,7 @@ where
 						if !({recog.precpred(None, 2)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 37, Some("recog.precpred(None, 2)".to_owned()), None))?;
 						}
-						recog.base.match_token(GuardExpr_T__4, 38, &mut recog.err_handler)?;
+						recog.base.match_token(GuardExpr_T__4, 38)?;
 						recog.expr_rec(3, 39)?;
 						}
 					}
@@ -845,7 +843,7 @@ where
 						if !({recog.precpred(None, 1)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 40, Some("recog.precpred(None, 1)".to_owned()), None))?;
 						}
-						recog.base.match_token(GuardExpr_T__5, 41, &mut recog.err_handler)?;
+						recog.base.match_token(GuardExpr_T__5, 41)?;
 						recog.expr_rec(2, 42)?;
 						}
 					}
@@ -1058,12 +1056,12 @@ where
 		        {
 		        _la = recog.base.input.la(1);
 		        if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 388) != 0)) } {
-		        	recog.err_handler.recover_inline(&mut recog.base, 48)?;
+		        	recog.base.recover_inline(48)?;
 		        }
 		        else {
 		        	if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-		        	recog.err_handler.report_match(&mut recog.base);
-		        	recog.base.consume(&mut recog.err_handler)?;
+		        	recog.base.report_match();
+		        	recog.base.consume()?;
 		        }
 		        recog._value(49)?;
 		        }}
@@ -1074,13 +1072,13 @@ where
 		        });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena InListContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		        {
-		        recog.base.match_token(GuardExpr_T__8, 50, &mut recog.err_handler)?;
-		        recog.base.match_token(GuardExpr_T__9, 51, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__8, 50)?;
+		        recog.base.match_token(GuardExpr_T__9, 51)?;
 		        recog.expr_rec(0, 52)?;
-		        recog.base.match_token(GuardExpr_T__10, 53, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__10, 53)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(55, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(55)?;
 				continue
 			}
 		}
@@ -1146,22 +1144,22 @@ where
 		    GuardExpr_ID  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(GuardExpr_ID, 57, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_ID, 57)?;
 		        }}
 		    GuardExpr_INT  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(GuardExpr_INT, 58, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_INT, 58)?;
 		        }}
 		    GuardExpr_T__9  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(GuardExpr_T__9, 59, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__9, 59)?;
 		        recog.expr_rec(0, 60)?;
-		        recog.base.match_token(GuardExpr_T__10, 61, &mut recog.err_handler)?;
+		        recog.base.match_token(GuardExpr_T__10, 61)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(63, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(63)?;
 				continue
 			}
 		}

@@ -120,7 +120,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
     base: ParserInterpreterBase<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
     state: i32,
 
     /// This stack holds the `(_parentctx, _parentState)` pair for each active
@@ -225,7 +224,7 @@ where
         let atn_manager: &'static ParserATNSimulatorManager =
             Box::leak(Box::new(ParserATNSimulatorManager::new(atn)));
         Self {
-            base: BaseParser::new_base_parser(
+            base: BaseParser::new_base_parser_with_delegate(
                 arena,
                 input,
                 ParserInterpreterExt {
@@ -235,8 +234,8 @@ where
                     atn,
                     atn_manager,
                 },
+                err_handler,
             ),
-            err_handler,
             state: ATNSTATE_INVALID_STATE_NUMBER,
             parent_context_stack: Vec::new(),
             override_decision: -1,
@@ -307,7 +306,7 @@ where
         &mut self,
         strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>,
     ) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        self.base.set_error_strategy(strategy);
     }
 
     /// Begin parsing at `start_rule_index`
@@ -366,7 +365,7 @@ where
                             self.state = atn.rule_to_stop_state[p.get_rule_index() as usize]
                                 .get_state_number();
                             // `ctx.exception = e` is a no-op in this runtime
-                            self.err_handler.report_error(&mut self.base, &e);
+                            self.base.report_error(&e);
                             self.recover(&e)?;
                         }
                     }
@@ -429,8 +428,7 @@ where
                     .try_as::<AtomTransition>()
                     .expect("atom transition")
                     .label();
-                self.base
-                    .match_token(label, p.get_state_number(), &mut self.err_handler)?;
+                self.base.match_token(label, p.get_state_number())?;
             }
             TransitionType::Range | TransitionType::Set | TransitionType::NotSet => {
                 if !transition.matches(
@@ -440,12 +438,10 @@ where
                 ) {
                     self.recover_inline(p.get_state_number())?;
                 }
-                self.base
-                    .match_wildcard(p.get_state_number(), &mut self.err_handler)?;
+                self.base.match_wildcard(p.get_state_number())?;
             }
             TransitionType::Wildcard => {
-                self.base
-                    .match_wildcard(p.get_state_number(), &mut self.err_handler)?;
+                self.base.match_wildcard(p.get_state_number())?;
             }
             TransitionType::Rule => {
                 let rule_transition = transition
@@ -521,8 +517,7 @@ where
     fn visit_decision_state(&mut self, p: &'static ATNState) -> Result<i32, ANTLRError> {
         let mut predicted_alt = 1;
         if p.get_transitions().len() > 1 {
-            self.err_handler
-                .sync(&mut self.base, p.get_state_number())?;
+            self.base.sync(p.get_state_number())?;
             let decision = p.get_decision().expect("decision state has a decision");
             if decision == self.override_decision
                 && self.base.get_input_stream().index() == self.override_decision_input_index
@@ -642,7 +637,7 @@ where
     /// the parse tree.
     fn recover(&mut self, e: &ANTLRError) -> Result<(), ANTLRError> {
         let i = self.base.get_input_stream().index();
-        self.err_handler.recover(&mut self.base, e)?;
+        self.base.recover(e)?;
         if self.base.get_input_stream().index() == i {
             // no input consumed, better add an error node
             let expected_token_type = match e.as_ref() {
@@ -688,7 +683,7 @@ where
     }
 
     fn recover_inline(&mut self, state: i32) -> Result<&'arena TF::Tok, ANTLRError> {
-        self.err_handler.recover_inline(&mut self.base, state)
+        self.base.recover_inline(state)
     }
 
     /// Return the root of the parse, which can be useful if the parser

@@ -31,7 +31,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> VisitorBasicParser<'input, 'arena, Input, TF>
@@ -40,28 +39,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				VisitorBasicParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                VisitorBasicParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                VisitorBasicParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -182,8 +180,8 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena SContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(VisitorBasic_A, 2, &mut recog.err_handler)?;
-		recog.base.match_token(VisitorBasic_EOF, 3, &mut recog.err_handler)?;
+		recog.base.match_token(VisitorBasic_A, 2)?;
+		recog.base.match_token(VisitorBasic_EOF, 3)?;
 		}
 		})
 	}

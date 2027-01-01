@@ -53,7 +53,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> PostfixSiblingParser<'input, 'arena, Input, TF>
@@ -62,28 +61,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				PostfixSiblingParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                PostfixSiblingParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                PostfixSiblingParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -223,15 +221,15 @@ where
 		        {
 		        recog._r(18)?;
 		        recog._r(19)?;
-		        recog.base.match_token(PostfixSibling_T__0, 20, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_EOF, 21, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__0, 20)?;
+		        recog.base.match_token(PostfixSibling_EOF, 21)?;
 		        }}
 		    PostfixSibling_T__1  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__1, 23, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__1, 23)?;
 		        _la = recog.base.input.la(1);
-		        while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.err_handler.sync(&mut recog.base, 27)? {
+		        while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.base.sync(27)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        while _la==PostfixSibling_T__6 || _la==PostfixSibling_T__7 {
@@ -241,36 +239,36 @@ where
 		        	}
 		        	}
 		        	_la = recog.base.input.la(1);
-		        	while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.err_handler.sync(&mut recog.base, 29)? {
+		        	while !(_la==PostfixSibling_T__6 || _la==PostfixSibling_T__7) && !(_la==PostfixSibling_T__2) && recog.base.sync(29)? {
 		        		_la = recog.base.input.la(1);
 		        	}
 		        }
-		        recog.base.match_token(PostfixSibling_T__2, 30, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_EOF, 31, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__2, 30)?;
+		        recog.base.match_token(PostfixSibling_EOF, 31)?;
 		        }}
 		    PostfixSibling_T__3  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__3, 32, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__3, 32)?;
 		        recog._q(33)?;
-		        recog.base.match_token(PostfixSibling_EOF, 34, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_EOF, 34)?;
 		        }}
 		    PostfixSibling_T__4  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__4, 36, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__4, 36)?;
 		        recog._c(37)?;
-		        recog.base.match_token(PostfixSibling_EOF, 38, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_EOF, 38)?;
 		        }}
 		    PostfixSibling_T__5  => {
 		        /*------- Outer Most Alt 5 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__5, 40, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__5, 40)?;
 		        recog._m(41)?;
-		        recog.base.match_token(PostfixSibling_EOF, 42, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_EOF, 42)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(44, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(44)?;
 				continue
 			}
 		}
@@ -320,7 +318,7 @@ where
 		    PostfixSibling_T__6  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__6, 46, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__6, 46)?;
 		        match recog.get_interpreter().adaptive_predict(2, 48, &mut recog.base)? {
 		        	x if x == 1=>{
 		        		{
@@ -334,11 +332,11 @@ where
 		    PostfixSibling_T__7  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__7, 50, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_T__8, 51, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__7, 50)?;
+		        recog.base.match_token(PostfixSibling_T__8, 51)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(52, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(52)?;
 				continue
 			}
 		}
@@ -381,8 +379,8 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena YContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(PostfixSibling_T__7, 54, &mut recog.err_handler)?;
-		recog.base.match_token(PostfixSibling_T__8, 55, &mut recog.err_handler)?;
+		recog.base.match_token(PostfixSibling_T__7, 54)?;
+		recog.base.match_token(PostfixSibling_T__8, 55)?;
 		}
 		})
 	}
@@ -437,16 +435,16 @@ where
 		    PostfixSibling_T__9  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__9, 57, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__9, 57)?;
 		        recog._q(58)?;
 		        recog._q(59)?;
-		        recog.base.match_token(PostfixSibling_T__10, 60, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_T__11, 61, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__10, 60)?;
+		        recog.base.match_token(PostfixSibling_T__11, 61)?;
 		        }}
 		    PostfixSibling_T__6  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__6, 63, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__6, 63)?;
 		        match recog.get_interpreter().adaptive_predict(4, 65, &mut recog.base)? {
 		        	x if x == 1=>{
 		        		{
@@ -460,11 +458,11 @@ where
 		    PostfixSibling_T__7  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__7, 67, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_T__8, 68, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__7, 67)?;
+		        recog.base.match_token(PostfixSibling_T__8, 68)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(69, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(69)?;
 				continue
 			}
 		}
@@ -507,8 +505,8 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena ZContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(PostfixSibling_T__7, 71, &mut recog.err_handler)?;
-		recog.base.match_token(PostfixSibling_T__8, 72, &mut recog.err_handler)?;
+		recog.base.match_token(PostfixSibling_T__7, 71)?;
+		recog.base.match_token(PostfixSibling_T__8, 72)?;
 		}
 		})
 	}
@@ -560,7 +558,7 @@ where
 		    PostfixSibling_T__6  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__6, 74, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__6, 74)?;
 		        match recog.get_interpreter().adaptive_predict(6, 76, &mut recog.base)? {
 		        	x if x == 1=>{
 		        		{
@@ -574,8 +572,8 @@ where
 		        if _la==PostfixSibling_T__6 || _la==PostfixSibling_T__7 {
 		        	{
 		        	recog._c(78)?;
-		        	recog.base.match_token(PostfixSibling_T__12, 79, &mut recog.err_handler)?;
-		        	recog.base.match_token(PostfixSibling_T__13, 80, &mut recog.err_handler)?;
+		        	recog.base.match_token(PostfixSibling_T__12, 79)?;
+		        	recog.base.match_token(PostfixSibling_T__13, 80)?;
 		        	}
 		        }
 
@@ -583,11 +581,11 @@ where
 		    PostfixSibling_T__7  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(PostfixSibling_T__7, 84, &mut recog.err_handler)?;
-		        recog.base.match_token(PostfixSibling_T__8, 85, &mut recog.err_handler)?;
+		        recog.base.match_token(PostfixSibling_T__7, 84)?;
+		        recog.base.match_token(PostfixSibling_T__8, 85)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(86, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(86)?;
 				continue
 			}
 		}
@@ -630,8 +628,8 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena WContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(PostfixSibling_T__7, 88, &mut recog.err_handler)?;
-		recog.base.match_token(PostfixSibling_T__8, 89, &mut recog.err_handler)?;
+		recog.base.match_token(PostfixSibling_T__7, 88)?;
+		recog.base.match_token(PostfixSibling_T__8, 89)?;
 		}
 		})
 	}
@@ -684,7 +682,7 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(PostfixSibling_T__6, 91, &mut recog.err_handler)?;
+		recog.base.match_token(PostfixSibling_T__6, 91)?;
 		match recog.get_interpreter().adaptive_predict(11, 103, &mut recog.base)? {
 			x if x == 1=>{
 				{
@@ -693,10 +691,10 @@ where
 				if _la==PostfixSibling_T__6 {
 					{
 					recog._m(93)?;
-					recog.base.match_token(PostfixSibling_T__7, 94, &mut recog.err_handler)?;
-					recog.base.match_token(PostfixSibling_T__8, 95, &mut recog.err_handler)?;
+					recog.base.match_token(PostfixSibling_T__7, 94)?;
+					recog.base.match_token(PostfixSibling_T__8, 95)?;
 					_la = recog.base.input.la(1);
-					while !(_la==PostfixSibling_T__6) && !(_la==PostfixSibling_T__13) && recog.err_handler.sync(&mut recog.base, 97)? {
+					while !(_la==PostfixSibling_T__6) && !(_la==PostfixSibling_T__13) && recog.base.sync(97)? {
 						_la = recog.base.input.la(1);
 					}
 					if _la==PostfixSibling_T__6 {
@@ -705,7 +703,7 @@ where
 						}
 					}
 
-					recog.base.match_token(PostfixSibling_T__13, 99, &mut recog.err_handler)?;
+					recog.base.match_token(PostfixSibling_T__13, 99)?;
 					}
 				}
 
@@ -752,8 +750,8 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena VContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(PostfixSibling_T__7, 105, &mut recog.err_handler)?;
-		recog.base.match_token(PostfixSibling_T__8, 106, &mut recog.err_handler)?;
+		recog.base.match_token(PostfixSibling_T__7, 105)?;
+		recog.base.match_token(PostfixSibling_T__8, 106)?;
 		}
 		})
 	}

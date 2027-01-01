@@ -55,9 +55,9 @@ fn assert_sync_calls_are_cold(src: &str, what: &str) {
     for (index, line) in lines.iter().enumerate() {
         let trimmed = line.trim_start();
         let previous = index.checked_sub(1).map_or("", |i| lines[i].trim());
-        if line.contains("err_handler.sync(") {
+        if line.contains(".base.sync(") {
             let in_condition = (trimmed.starts_with("if !(") || trimmed.starts_with("while !("))
-                && line.contains(") && recog.err_handler.sync(");
+                && line.contains(") && recog.base.sync(");
             assert!(
                 in_condition,
                 "{what}: eager sync at line {}: {line}",
@@ -113,20 +113,20 @@ fn deferred_sync_skips_blocks_that_can_end_the_rule() {
         // where the subrule can end the rule.
         assert!(!rule_body(&src, "trailStar").contains("sync"), "{what}");
         // A rule-trailing `(...)+` block syncs only at its block start.
-        assert_eq!(count("trailPlus", "err_handler.sync("), 1, "{what}");
+        assert_eq!(count("trailPlus", ".base.sync("), 1, "{what}");
 
         // A bounded LL(1) loop syncs at the loop entry and the loop back.
-        assert_eq!(count("ll1Star", "err_handler.sync("), 2, "{what}");
-        assert_eq!(count("ll1Plus", "err_handler.sync("), 2, "{what}");
+        assert_eq!(count("ll1Star", ".base.sync("), 2, "{what}");
+        assert_eq!(count("ll1Plus", ".base.sync("), 2, "{what}");
         // The choice at the block start of `('a' ID | 'b' ID)+` syncs for
         // the block, so the loop adds only the sync at its loop back.
-        assert_eq!(count("altPlus", "err_handler.sync("), 1, "{what}");
+        assert_eq!(count("altPlus", ".base.sync("), 1, "{what}");
         assert_eq!(count("altPlus", "sync_or_no_alt("), 1, "{what}");
         assert_eq!(count("altPlus", "input.la(1)"), 3, "{what}");
 
         assert_eq!(count("ll1Alt", "sync_or_no_alt("), 1, "{what}");
-        assert_eq!(count("ll1Opt", "err_handler.sync("), 1, "{what}");
-        assert_eq!(count("ll1OptSingle", "err_handler.sync("), 1, "{what}");
+        assert_eq!(count("ll1Opt", ".base.sync("), 1, "{what}");
+        assert_eq!(count("ll1OptSingle", ".base.sync("), 1, "{what}");
 
         let predict_sync = match mode {
             Mode::Adaptive => "adaptive_predict_sync(",
@@ -134,7 +134,7 @@ fn deferred_sync_skips_blocks_that_can_end_the_rule() {
         };
         assert_eq!(count("dfaStar", predict_sync), 2, "{what}");
         assert_eq!(count("dfaPlus", predict_sync), 1, "{what}");
-        assert_eq!(count("dfaPlus", "err_handler.sync("), 1, "{what}");
+        assert_eq!(count("dfaPlus", ".base.sync("), 1, "{what}");
         assert_eq!(count("dfaAlt", predict_sync), 1, "{what}");
         assert_eq!(count("dfaOpt", predict_sync), 1, "{what}");
 

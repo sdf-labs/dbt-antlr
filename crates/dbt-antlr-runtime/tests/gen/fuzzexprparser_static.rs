@@ -58,7 +58,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> FuzzExprParser<'input, 'arena, Input, TF>
@@ -67,28 +66,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				FuzzExprParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                FuzzExprParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                FuzzExprParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -253,58 +251,58 @@ where
 		        {
 		        recog._item(18)?;
 		        _la = recog.base.input.la(1);
-		        while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_EOF || _la==FuzzExpr_T__1) && recog.err_handler.sync(&mut recog.base, 23)? {
+		        while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_EOF || _la==FuzzExpr_T__1) && recog.base.sync(23)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        while _la==FuzzExpr_T__0 {
 		        	{
 		        	{
-		        	recog.base.match_token(FuzzExpr_T__0, 19, &mut recog.err_handler)?;
+		        	recog.base.match_token(FuzzExpr_T__0, 19)?;
 		        	recog._item(20)?;
 		        	}
 		        	}
 		        	_la = recog.base.input.la(1);
-		        	while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_EOF || _la==FuzzExpr_T__1) && recog.err_handler.sync(&mut recog.base, 25)? {
+		        	while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_EOF || _la==FuzzExpr_T__1) && recog.base.sync(25)? {
 		        		_la = recog.base.input.la(1);
 		        	}
 		        }
 		        _la = recog.base.input.la(1);
-		        while !(_la==FuzzExpr_T__1) && !(_la==FuzzExpr_EOF) && recog.err_handler.sync(&mut recog.base, 27)? {
+		        while !(_la==FuzzExpr_T__1) && !(_la==FuzzExpr_EOF) && recog.base.sync(27)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        if _la==FuzzExpr_T__1 {
 		        	{
-		        	recog.base.match_token(FuzzExpr_T__1, 26, &mut recog.err_handler)?;
+		        	recog.base.match_token(FuzzExpr_T__1, 26)?;
 		        	}
 		        }
 
-		        recog.base.match_token(FuzzExpr_EOF, 29, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_EOF, 29)?;
 		        }}
 		    FuzzExpr_T__2  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(FuzzExpr_T__2, 31, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_T__2, 31)?;
 		        recog._binding(32)?;
-		        recog.base.match_token(FuzzExpr_EOF, 33, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_EOF, 33)?;
 		        }}
 		    FuzzExpr_T__3  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(FuzzExpr_T__3, 35, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_T__3, 35)?;
 		        recog._alias(36)?;
-		        recog.base.match_token(FuzzExpr_T__4, 37, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_T__4, 37)?;
 		        recog._name(38)?;
-		        recog.base.match_token(FuzzExpr_EOF, 39, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_EOF, 39)?;
 		        }}
 		    FuzzExpr_T__5  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.match_token(FuzzExpr_T__5, 41, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_T__5, 41)?;
 		        recog._alias(42)?;
-		        recog.base.match_token(FuzzExpr_EOF, 43, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_EOF, 43)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(45, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(45)?;
 				continue
 			}
 		}
@@ -354,7 +352,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ItemContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ItemContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		match {
-			let _vap = recog.base.dfa_predict_virtual_sync(3, 52, &mut recog.err_handler)?;
+			let _vap = recog.base.dfa_predict_virtual_sync(3, 52)?;
 			match _vap {
 				65536 => dbt_antlr_runtime::shared_descent!(
 					recog,
@@ -366,7 +364,7 @@ where
 					default: 2,
 					fallback: recog.get_interpreter().adaptive_predict(3, 52, &mut recog.base)?,
 				),
-				INVALID_ALT => recog.base.adaptive_predict_sync(3, 52, &mut recog.err_handler)?,
+				INVALID_ALT => recog.base.adaptive_predict_sync(3, 52)?,
 				_vap => _vap,
 			}
 		} {
@@ -374,7 +372,7 @@ where
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog.e_rec(0, 47)?;
-				recog.base.match_token(FuzzExpr_T__4, 48, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__4, 48)?;
 				recog._name(49)?;
 				}
 			}
@@ -431,12 +429,12 @@ where
 	fn _alias(&mut self, _invoking_state: i32) -> Result<&'arena AliasContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AliasContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AliasContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(4, 59, &mut recog.err_handler)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(4, 59, &mut recog.err_handler)? } else { _sdp } } {
+		match { let _sdp = recog.base.dfa_predict_sync(4, 59)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(4, 59)? } else { _sdp } } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog.e_rec(0, 54)?;
-				recog.base.match_token(FuzzExpr_T__4, 55, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__4, 55)?;
 				recog._name(56)?;
 				}
 			}
@@ -493,12 +491,12 @@ where
 	fn _binding(&mut self, _invoking_state: i32) -> Result<&'arena BindingContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| BindingContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena BindingContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(5, 66, &mut recog.err_handler)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(5, 66, &mut recog.err_handler)? } else { _sdp } } {
+		match { let _sdp = recog.base.dfa_predict_sync(5, 66)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(5, 66)? } else { _sdp } } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog._target(61)?;
-				recog.base.match_token(FuzzExpr_T__6, 62, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__6, 62)?;
 				recog.e_rec(0, 63)?;
 				}
 			}
@@ -603,12 +601,12 @@ where
 		{
 		_la = recog.base.input.la(1);
 		if { !(_la==FuzzExpr_T__4 || _la==FuzzExpr_ID) } {
-			recog.err_handler.recover_inline(&mut recog.base, 70)?;
+			recog.base.recover_inline(70)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-			recog.err_handler.report_match(&mut recog.base);
-			recog.base.consume(&mut recog.err_handler)?;
+			recog.base.report_match();
+			recog.base.consume()?;
 		}
 		}
 		})
@@ -663,7 +661,7 @@ where
 			if _alt==1 {
 				{
 				{
-				recog.base.match_token(FuzzExpr_T__7, 73, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__7, 73)?;
 				recog._name(74)?;
 				}
 				} 
@@ -731,7 +729,7 @@ where
 		match recog.base.input.la(1) {
 		    FuzzExpr_T__10  => {
 		        {
-		        recog.base.match_token(FuzzExpr_T__10, 81, &mut recog.err_handler)?;
+		        recog.base.match_token(FuzzExpr_T__10, 81)?;
 		        recog.e_rec(5, 82)?;
 		        }}
 		    FuzzExpr_T__4 |FuzzExpr_T__15 |FuzzExpr_ID |FuzzExpr_INT  => {
@@ -739,7 +737,7 @@ where
 		        recog._atom(83)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(84, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(84)?;
 				continue
 			}
 		}
@@ -752,7 +750,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match { let _sdp = recog.base.dfa_predict_sync(8, 100, &mut recog.err_handler)?; _sdp } {
+				match { let _sdp = recog.base.dfa_predict_sync(8, 100)?; _sdp } {
 					1 =>{
 						{
 						/*recRuleAltStartAction*/
@@ -762,9 +760,9 @@ where
 						if !({recog.precpred(None, 6)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 86, Some("recog.precpred(None, 6)".to_owned()), None))?;
 						}
-						recog.base.match_token(FuzzExpr_T__8, 87, &mut recog.err_handler)?;
+						recog.base.match_token(FuzzExpr_T__8, 87)?;
 						recog.e_rec(0, 88)?;
-						recog.base.match_token(FuzzExpr_T__9, 89, &mut recog.err_handler)?;
+						recog.base.match_token(FuzzExpr_T__9, 89)?;
 						}
 					}
 				,
@@ -777,7 +775,7 @@ where
 						if !({recog.precpred(None, 4)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 91, Some("recog.precpred(None, 4)".to_owned()), None))?;
 						}
-						recog.base.match_token(FuzzExpr_T__11, 92, &mut recog.err_handler)?;
+						recog.base.match_token(FuzzExpr_T__11, 92)?;
 						recog.e_rec(4, 93)?;
 						}
 					}
@@ -793,12 +791,12 @@ where
 						}
 						_la = recog.base.input.la(1);
 						if { !(_la==FuzzExpr_T__12 || _la==FuzzExpr_T__13) } {
-							recog.err_handler.recover_inline(&mut recog.base, 95)?;
+							recog.base.recover_inline(95)?;
 						}
 						else {
 							if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-							recog.err_handler.report_match(&mut recog.base);
-							recog.base.consume(&mut recog.err_handler)?;
+							recog.base.report_match();
+							recog.base.consume()?;
 						}
 						recog.e_rec(4, 96)?;
 						}
@@ -815,12 +813,12 @@ where
 						}
 						_la = recog.base.input.la(1);
 						if { !(_la==FuzzExpr_T__10 || _la==FuzzExpr_T__14) } {
-							recog.err_handler.recover_inline(&mut recog.base, 98)?;
+							recog.base.recover_inline(98)?;
 						}
 						else {
 							if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-							recog.err_handler.report_match(&mut recog.base);
-							recog.base.consume(&mut recog.err_handler)?;
+							recog.base.report_match();
+							recog.base.consume()?;
 						}
 						recog.e_rec(3, 99)?;
 						}
@@ -897,7 +895,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| AtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena AtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		match { let _sdp = recog.base.dfa_predict_sync(12, 124, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(12, 124)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -908,51 +906,51 @@ where
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.match_token(FuzzExpr_INT, 106, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_INT, 106)?;
 				}
 			}
 		,
 			3 =>{
 				/*------- Outer Most Alt 3 -------*/
 				{
-				recog.base.match_token(FuzzExpr_T__15, 107, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__15, 107)?;
 				recog.e_rec(0, 108)?;
-				recog.base.match_token(FuzzExpr_T__16, 109, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__16, 109)?;
 				}
 			}
 		,
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.match_token(FuzzExpr_ID, 111, &mut recog.err_handler)?;
-				recog.base.match_token(FuzzExpr_T__15, 112, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_ID, 111)?;
+				recog.base.match_token(FuzzExpr_T__15, 112)?;
 				_la = recog.base.input.la(1);
-				while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 854048) != 0)) && !(_la==FuzzExpr_T__16) && recog.err_handler.sync(&mut recog.base, 121)? {
+				while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 854048) != 0)) && !(_la==FuzzExpr_T__16) && recog.base.sync(121)? {
 					_la = recog.base.input.la(1);
 				}
 				if (((_la) & !0x3f) == 0 && ((1u64 << _la) & 854048) != 0) {
 					{
 					recog.e_rec(0, 113)?;
 					_la = recog.base.input.la(1);
-					while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_T__16) && recog.err_handler.sync(&mut recog.base, 118)? {
+					while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_T__16) && recog.base.sync(118)? {
 						_la = recog.base.input.la(1);
 					}
 					while _la==FuzzExpr_T__0 {
 						{
 						{
-						recog.base.match_token(FuzzExpr_T__0, 114, &mut recog.err_handler)?;
+						recog.base.match_token(FuzzExpr_T__0, 114)?;
 						recog.e_rec(0, 115)?;
 						}
 						}
 						_la = recog.base.input.la(1);
-						while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_T__16) && recog.err_handler.sync(&mut recog.base, 120)? {
+						while !(_la==FuzzExpr_T__0) && !(_la==FuzzExpr_T__16) && recog.base.sync(120)? {
 							_la = recog.base.input.la(1);
 						}
 					}
 					}
 				}
 
-				recog.base.match_token(FuzzExpr_T__16, 123, &mut recog.err_handler)?;
+				recog.base.match_token(FuzzExpr_T__16, 123)?;
 				}
 			}
 

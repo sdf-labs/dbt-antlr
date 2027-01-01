@@ -42,7 +42,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> LabelsParser<'input, 'arena, Input, TF>
@@ -51,28 +50,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				LabelsParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                LabelsParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                LabelsParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -232,12 +230,12 @@ where
 		    Labels_T__0  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(Labels_T__0, 7, &mut recog.err_handler)?;
+		        recog.base.match_token(Labels_T__0, 7)?;
 		        recog._blk(8)?;
-		        recog.base.match_token(Labels_T__1, 9, &mut recog.err_handler)?;
+		        recog.base.match_token(Labels_T__1, 9)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(11, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(11)?;
 				continue
 			}
 		}
@@ -785,7 +783,7 @@ where
 		        recog.base.with_mut_ctx(|ctx| { AnIntContextExt::copy_from(ctx); });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena AnIntContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 
-		        let tmp = recog.base.match_token(Labels_INT, 14, &mut recog.err_handler)?;
+		        let tmp = recog.base.match_token(Labels_INT, 14)?;
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AnIntContext<TF::Tok>>().unwrap().INT = Some(tmp); } 
 		        let tmp = { if let Some(it) = &recog.ctx().unwrap().as_rule_context::<AnIntContext<TF::Tok>>().unwrap().INT { it.get_text() } else { "null" } .to_owned()}.to_owned();
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AnIntContext<TF::Tok>>().unwrap().set_v(tmp); }
@@ -794,10 +792,10 @@ where
 		        {
 		        recog.base.with_mut_ctx(|ctx| { ParensContextExt::copy_from(ctx); });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena ParensContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		        recog.base.match_token(Labels_T__4, 16, &mut recog.err_handler)?;
+		        recog.base.match_token(Labels_T__4, 16)?;
 		        let tmp = recog.e_rec(0, 17)?;
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ParensContext<TF::Tok>>().unwrap().x = Some(tmp); } 
-		        recog.base.match_token(Labels_T__5, 18, &mut recog.err_handler)?;
+		        recog.base.match_token(Labels_T__5, 18)?;
 		        let tmp = { recog.ctx().unwrap().as_rule_context::<ParensContext<TF::Tok>>().unwrap().x.as_ref().unwrap().get_v()}.to_owned();
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<ParensContext<TF::Tok>>().unwrap().set_v(tmp); }
 		        }}
@@ -805,13 +803,13 @@ where
 		        {
 		        recog.base.with_mut_ctx(|ctx| { AnIDContextExt::copy_from(ctx); });
 		        let _local_ctx_fn = |recog: &Self| -> &'arena AnIDContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		        let tmp = recog.base.match_token(Labels_ID, 21, &mut recog.err_handler)?;
+		        let tmp = recog.base.match_token(Labels_ID, 21)?;
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AnIDContext<TF::Tok>>().unwrap().ID = Some(tmp); } 
 		        let tmp = { if let Some(it) = &recog.ctx().unwrap().as_rule_context::<AnIDContext<TF::Tok>>().unwrap().ID { it.get_text() } else { "null" } .to_owned()}.to_owned();
 		        unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AnIDContext<TF::Tok>>().unwrap().set_v(tmp); }
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(23, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(23)?;
 				continue
 			}
 		}
@@ -824,7 +822,7 @@ where
 			if _alt==1 {
 				recog.trigger_exit_rule_event()?;
 				{
-				match recog.base.adaptive_predict_sync(2, 41, &mut recog.err_handler)? {
+				match recog.base.adaptive_predict_sync(2, 41)? {
 					1 =>{
 						{
 						/*recRuleLabeledAltStartAction*/
@@ -839,7 +837,7 @@ where
 						if !({recog.precpred(None, 7)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 25, Some("recog.precpred(None, 7)".to_owned()), None))?;
 						}
-						let tmp = recog.base.match_token(Labels_T__2, 26, &mut recog.err_handler)?;
+						let tmp = recog.base.match_token(Labels_T__2, 26)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MultContext<TF::Tok>>().unwrap().op = Some(tmp); } 
 						let tmp = recog.e_rec(8, 27)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<MultContext<TF::Tok>>().unwrap().b = Some(tmp); } 
@@ -862,7 +860,7 @@ where
 						if !({recog.precpred(None, 6)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 30, Some("recog.precpred(None, 6)".to_owned()), None))?;
 						}
-						recog.base.match_token(Labels_T__3, 31, &mut recog.err_handler)?;
+						recog.base.match_token(Labels_T__3, 31)?;
 						let tmp = recog.e_rec(7, 32)?;
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<AddContext<TF::Tok>>().unwrap().b = Some(tmp); } 
 						let tmp = { "+ ".to_owned() + recog.ctx().unwrap().as_rule_context::<AddContext<TF::Tok>>().unwrap().a.as_ref().unwrap().get_v() + " " + recog.ctx().unwrap().as_rule_context::<AddContext<TF::Tok>>().unwrap().b.as_ref().unwrap().get_v()}.to_owned();
@@ -884,7 +882,7 @@ where
 						if !({recog.precpred(None, 3)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 35, Some("recog.precpred(None, 3)".to_owned()), None))?;
 						}
-						recog.base.match_token(Labels_T__6, 36, &mut recog.err_handler)?;
+						recog.base.match_token(Labels_T__6, 36)?;
 						let tmp = { " ++".to_owned() + recog.ctx().unwrap().as_rule_context::<IncContext<TF::Tok>>().unwrap().x.as_ref().unwrap().get_v()}.to_owned();
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<IncContext<TF::Tok>>().unwrap().set_v(tmp); }
 						}
@@ -904,7 +902,7 @@ where
 						if !({recog.precpred(None, 2)}) {
 							Err(ANTLRError::failed_predicate(&mut recog.base, 38, Some("recog.precpred(None, 2)".to_owned()), None))?;
 						}
-						recog.base.match_token(Labels_T__7, 39, &mut recog.err_handler)?;
+						recog.base.match_token(Labels_T__7, 39)?;
 						let tmp = { " --".to_owned() + recog.ctx().unwrap().as_rule_context::<DecContext<TF::Tok>>().unwrap().x.as_ref().unwrap().get_v()}.to_owned();
 						unsafe { recog.ctx_mut().unwrap().as_rule_context_mut::<DecContext<TF::Tok>>().unwrap().set_v(tmp); }
 						}

@@ -183,7 +183,6 @@ where
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
 	base: BaseParserType<'input, 'arena, Input, TF>,
-    err_handler: ErrorStrategyDelegate<'input, 'arena, TF>,
 }
 
 impl<'input, 'arena, Input, TF> ANTLRv4Parser<'input, 'arena, Input, TF>
@@ -192,28 +191,27 @@ where
     TF: TokenFactory<'input, 'arena> + 'arena,
     Input: TokenStream<'input, 'arena, TF> + 'arena,
 {
-    fn with_delegate(arena: &'arena Arena, input: Input, err_handler: ErrorStrategyDelegate<'input, 'arena, TF>) -> Self {
-		Self {
-			base: BaseParser::new_base_parser(
-				arena, input,
-				ANTLRv4ParserExt {
-					_pd: Default::default(),
-				}
-			),
-            err_handler,
+    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
+        Self {
+            base: BaseParser::new_base_parser_with_strategy(
+                arena, input,
+                ANTLRv4ParserExt {
+                    _pd: Default::default(),
+                },
+                strategy,
+            ),
         }
     }
 
-    pub fn with_strategy(arena: &'arena Arena, input: Input, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) -> Self {
-        Self::with_delegate(arena, input, unsafe { ErrorStrategyDelegate::new(strategy) })
-    }
-
     pub fn new(arena: &'arena Arena, input: Input) -> Self {
-        Self::with_delegate(arena, input, ErrorStrategyDelegate::new_default())
-    }
-
-    pub fn set_error_strategy(&mut self, strategy: Box<dyn ErrorStrategy<'input, 'arena, TF> + 'arena>) {
-        self.err_handler = unsafe { ErrorStrategyDelegate::new(strategy) };
+        Self {
+            base: BaseParser::new_base_parser(
+                arena, input,
+                ANTLRv4ParserExt {
+                    _pd: Default::default(),
+                },
+            ),
+        }
     }
 
     /// Adds parse listener for this parser
@@ -413,7 +411,7 @@ where
 		{
 		recog._grammarDecl(134)?;
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT) && !(((((_la - -1)) & !0x3f) == 0 && ((1u64 << (_la - -1)) & 551682061) != 0)) && recog.err_handler.sync(&mut recog.base, 138)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT) && !(((((_la - -1)) & !0x3f) == 0 && ((1u64 << (_la - -1)) & 551682061) != 0)) && recog.base.sync(138)? {
 			_la = recog.base.input.la(1);
 		}
 		while (((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT {
@@ -423,13 +421,13 @@ where
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT) && !(((((_la - -1)) & !0x3f) == 0 && ((1u64 << (_la - -1)) & 551682061) != 0)) && recog.err_handler.sync(&mut recog.base, 140)? {
+			while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 61440) != 0) || _la==ANTLRv4Parser_AT) && !(((((_la - -1)) & !0x3f) == 0 && ((1u64 << (_la - -1)) & 551682061) != 0)) && recog.base.sync(140)? {
 				_la = recog.base.input.la(1);
 			}
 		}
 		recog._rules(141)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_MODE) && !(_la==ANTLRv4Parser_EOF) && recog.err_handler.sync(&mut recog.base, 145)? {
+		while !(_la==ANTLRv4Parser_MODE) && !(_la==ANTLRv4Parser_EOF) && recog.base.sync(145)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_MODE {
@@ -439,11 +437,11 @@ where
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_MODE) && !(_la==ANTLRv4Parser_EOF) && recog.err_handler.sync(&mut recog.base, 147)? {
+			while !(_la==ANTLRv4Parser_MODE) && !(_la==ANTLRv4Parser_EOF) && recog.base.sync(147)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_EOF, 148, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_EOF, 148)?;
 		}
 		})
 	}
@@ -500,7 +498,7 @@ where
 		{
 		recog._grammarType(150)?;
 		recog._identifier(151)?;
-		recog.base.match_token(ANTLRv4Parser_SEMI, 152, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 152)?;
 		}
 		})
 	}
@@ -566,22 +564,22 @@ where
 		    ANTLRv4Parser_LEXER  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_LEXER, 154, &mut recog.err_handler)?;
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 155, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_LEXER, 154)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 155)?;
 		        }}
 		    ANTLRv4Parser_PARSER  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_PARSER, 156, &mut recog.err_handler)?;
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 157, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_PARSER, 156)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 157)?;
 		        }}
 		    ANTLRv4Parser_GRAMMAR  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 158, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_GRAMMAR, 158)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(159, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(159)?;
 				continue
 			}
 		}
@@ -671,7 +669,7 @@ where
 		        recog._action_(165)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(166, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(166)?;
 				continue
 			}
 		}
@@ -754,24 +752,24 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_OPTIONS, 168, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_OPTIONS, 168)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.err_handler.sync(&mut recog.base, 174)? {
+		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.base.sync(174)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
 			{
 			{
 			recog._option(169)?;
-			recog.base.match_token(ANTLRv4Parser_SEMI, 170, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_SEMI, 170)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.err_handler.sync(&mut recog.base, 176)? {
+			while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.base.sync(176)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_RBRACE, 177, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 177)?;
 		}
 		})
 	}
@@ -827,7 +825,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		recog._identifier(179)?;
-		recog.base.match_token(ANTLRv4Parser_ASSIGN, 180, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_ASSIGN, 180)?;
 		recog._optionValue(181)?;
 		}
 		})
@@ -918,7 +916,7 @@ where
 		        while _la==ANTLRv4Parser_DOT {
 		        	{
 		        	{
-		        	recog.base.match_token(ANTLRv4Parser_DOT, 184, &mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_DOT, 184)?;
 		        	recog._identifier(185)?;
 		        	}
 		        	}
@@ -928,7 +926,7 @@ where
 		    ANTLRv4Parser_STRING_LITERAL  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 191, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 191)?;
 		        }}
 		    ANTLRv4Parser_ACTION  => {
 		        /*------- Outer Most Alt 3 -------*/
@@ -938,10 +936,10 @@ where
 		    ANTLRv4Parser_INT  => {
 		        /*------- Outer Most Alt 4 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_INT, 193, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_INT, 193)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(194, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(194)?;
 				continue
 			}
 		}
@@ -1023,25 +1021,25 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_IMPORT, 196, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_IMPORT, 196)?;
 		recog._delegateGrammar(197)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_SEMI) && recog.err_handler.sync(&mut recog.base, 202)? {
+		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_SEMI) && recog.base.sync(202)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 198, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 198)?;
 			recog._delegateGrammar(199)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_SEMI) && recog.err_handler.sync(&mut recog.base, 204)? {
+			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_SEMI) && recog.base.sync(204)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_SEMI, 205, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 205)?;
 		}
 		})
 	}
@@ -1094,12 +1092,12 @@ where
 	fn _delegateGrammar(&mut self, _invoking_state: i32) -> Result<&'arena DelegateGrammarContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| DelegateGrammarContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena DelegateGrammarContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(8, 212, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(8, 212)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog._identifier(207)?;
-				recog.base.match_token(ANTLRv4Parser_ASSIGN, 208, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 208)?;
 				recog._identifier(209)?;
 				}
 			}
@@ -1171,9 +1169,9 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_TOKENS, 214, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_TOKENS, 214)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.err_handler.sync(&mut recog.base, 216)? {
+		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.base.sync(216)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
@@ -1182,7 +1180,7 @@ where
 			}
 		}
 
-		recog.base.match_token(ANTLRv4Parser_RBRACE, 218, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 218)?;
 		}
 		})
 	}
@@ -1242,9 +1240,9 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_CHANNELS, 220, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_CHANNELS, 220)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.err_handler.sync(&mut recog.base, 222)? {
+		while !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) && !(_la==ANTLRv4Parser_RBRACE) && recog.base.sync(222)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF {
@@ -1253,7 +1251,7 @@ where
 			}
 		}
 
-		recog.base.match_token(ANTLRv4Parser_RBRACE, 224, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RBRACE, 224)?;
 		}
 		})
 	}
@@ -1322,7 +1320,7 @@ where
 			if _alt==1 {
 				{
 				{
-				recog.base.match_token(ANTLRv4Parser_COMMA, 227, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_COMMA, 227)?;
 				recog._identifier(228)?;
 				}
 				} 
@@ -1332,7 +1330,7 @@ where
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_COMMA {
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 234, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 234)?;
 			}
 		}
 
@@ -1402,12 +1400,12 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena Action_Context<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_AT, 237, &mut recog.err_handler)?;
-		match { let _sdp = recog.base.dfa_predict_sync(13, 241, &mut recog.err_handler)?; _sdp } {
+		recog.base.match_token(ANTLRv4Parser_AT, 237)?;
+		match { let _sdp = recog.base.dfa_predict_sync(13, 241)?; _sdp } {
 			x if x == 1 =>{
 				{
 				recog._actionScopeName(238)?;
-				recog.base.match_token(ANTLRv4Parser_COLONCOLON, 239, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_COLONCOLON, 239)?;
 				}
 			}
 
@@ -1481,15 +1479,15 @@ where
 		    ANTLRv4Parser_LEXER  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_LEXER, 247, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_LEXER, 247)?;
 		        }}
 		    ANTLRv4Parser_PARSER  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_PARSER, 248, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_PARSER, 248)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(249, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(249)?;
 				continue
 			}
 		}
@@ -1540,7 +1538,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena ActionBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_ACTION, 251, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_ACTION, 251)?;
 		}
 		})
 	}
@@ -1610,19 +1608,19 @@ where
         let mut _alt: i32;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_BEGIN_ARGUMENT, 253, &mut recog.err_handler)?;
-		_alt = recog.base.adaptive_predict_sync(15, 257, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_BEGIN_ARGUMENT, 253)?;
+		_alt = recog.base.adaptive_predict_sync(15, 257)?;
 		while { _alt!=1 && _alt!=INVALID_ALT } {
 			if _alt==1+1 {
 				{
 				{
-				recog.base.match_token(ANTLRv4Parser_ARGUMENT_CONTENT, 254, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_ARGUMENT_CONTENT, 254)?;
 				}
 				} 
 			}
-			_alt = recog.base.adaptive_predict_sync(15, 259, &mut recog.err_handler)?;
+			_alt = recog.base.adaptive_predict_sync(15, 259)?;
 		}
-		recog.base.match_token(ANTLRv4Parser_END_ARGUMENT, 260, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_END_ARGUMENT, 260)?;
 		}
 		})
 	}
@@ -1690,9 +1688,9 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_MODE, 262, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_MODE, 262)?;
 		recog._identifier(263)?;
-		recog.base.match_token(ANTLRv4Parser_SEMI, 264, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 264)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_FRAGMENT {
 			{
@@ -1803,7 +1801,7 @@ where
 	fn _ruleSpec(&mut self, _invoking_state: i32) -> Result<&'arena RuleSpecContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| RuleSpecContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(18, 279, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(18, 279)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -1920,7 +1918,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) && !(_la==ANTLRv4Parser_RULE_REF) && recog.err_handler.sync(&mut recog.base, 282)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) && !(_la==ANTLRv4Parser_RULE_REF) && recog.base.sync(282)? {
 			_la = recog.base.input.la(1);
 		}
 		if (((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0) {
@@ -1929,9 +1927,9 @@ where
 			}
 		}
 
-		recog.base.match_token(ANTLRv4Parser_RULE_REF, 284, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RULE_REF, 284)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_BEGIN_ARGUMENT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 595595264) != 0) || _la==ANTLRv4Parser_AT) && recog.err_handler.sync(&mut recog.base, 286)? {
+		while !(_la==ANTLRv4Parser_BEGIN_ARGUMENT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 595595264) != 0) || _la==ANTLRv4Parser_AT) && recog.base.sync(286)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_BEGIN_ARGUMENT {
@@ -1941,7 +1939,7 @@ where
 		}
 
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_RETURNS) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 587206656) != 0) || _la==ANTLRv4Parser_AT) && recog.err_handler.sync(&mut recog.base, 289)? {
+		while !(_la==ANTLRv4Parser_RETURNS) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 587206656) != 0) || _la==ANTLRv4Parser_AT) && recog.base.sync(289)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_RETURNS {
@@ -1951,7 +1949,7 @@ where
 		}
 
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_THROWS) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 553652224) != 0) || _la==ANTLRv4Parser_AT) && recog.err_handler.sync(&mut recog.base, 292)? {
+		while !(_la==ANTLRv4Parser_THROWS) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 553652224) != 0) || _la==ANTLRv4Parser_AT) && recog.base.sync(292)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_THROWS {
@@ -1961,7 +1959,7 @@ where
 		}
 
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_LOCALS) && !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && recog.err_handler.sync(&mut recog.base, 295)? {
+		while !(_la==ANTLRv4Parser_LOCALS) && !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && recog.base.sync(295)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_LOCALS {
@@ -1971,7 +1969,7 @@ where
 		}
 
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.err_handler.sync(&mut recog.base, 300)? {
+		while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.base.sync(300)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT {
@@ -1981,13 +1979,13 @@ where
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.err_handler.sync(&mut recog.base, 302)? {
+			while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.base.sync(302)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_COLON, 303, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_COLON, 303)?;
 		recog._ruleBlock(304)?;
-		recog.base.match_token(ANTLRv4Parser_SEMI, 305, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 305)?;
 		recog._exceptionGroup(306)?;
 		}
 		})
@@ -2110,7 +2108,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena ExceptionHandlerContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_CATCH, 317, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_CATCH, 317)?;
 		recog._argActionBlock(318)?;
 		recog._actionBlock(319)?;
 		}
@@ -2163,7 +2161,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena FinallyClauseContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_FINALLY, 321, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_FINALLY, 321)?;
 		recog._actionBlock(322)?;
 		}
 		})
@@ -2222,7 +2220,7 @@ where
 		        recog._ruleAction(325)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(326, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(326)?;
 				continue
 			}
 		}
@@ -2277,7 +2275,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleReturnsContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_RETURNS, 328, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RETURNS, 328)?;
 		recog._argActionBlock(329)?;
 		}
 		})
@@ -2348,13 +2346,13 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_THROWS, 331, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_THROWS, 331)?;
 		recog._qualifiedIdentifier(332)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 333, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 333)?;
 			recog._qualifiedIdentifier(334)?;
 			}
 			}
@@ -2410,7 +2408,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena LocalsSpecContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LOCALS, 340, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LOCALS, 340)?;
 		recog._argActionBlock(341)?;
 		}
 		})
@@ -2466,7 +2464,7 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena RuleActionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_AT, 343, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_AT, 343)?;
 		recog._identifier(344)?;
 		recog._actionBlock(345)?;
 		}
@@ -2517,7 +2515,7 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		_la = recog.base.input.la(1);
-		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) && recog.err_handler.sync(&mut recog.base, 348)? {
+		while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) && recog.base.sync(348)? {
 			_la = recog.base.input.la(1);
 		}
 		loop {
@@ -2602,12 +2600,12 @@ where
 		{
 		_la = recog.base.input.la(1);
 		if { !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 7405568) != 0)) } {
-			recog.err_handler.recover_inline(&mut recog.base, 352)?;
+			recog.base.recover_inline(352)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-			recog.err_handler.report_match(&mut recog.base);
-			recog.base.consume(&mut recog.err_handler)?;
+			recog.base.report_match();
+			recog.base.consume()?;
 		}
 		}
 		})
@@ -2719,7 +2717,7 @@ where
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_OR, 357, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_OR, 357)?;
 			recog._labeledAlt(358)?;
 			}
 			}
@@ -2784,7 +2782,7 @@ where
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_POUND {
 			{
-			recog.base.match_token(ANTLRv4Parser_POUND, 365, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_POUND, 365)?;
 			recog._identifier(366)?;
 			}
 		}
@@ -2869,18 +2867,18 @@ where
 		/*------- Outer Most Alt 1 -------*/
 		{
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_FRAGMENT) && !(_la==ANTLRv4Parser_TOKEN_REF) && recog.err_handler.sync(&mut recog.base, 370)? {
+		while !(_la==ANTLRv4Parser_FRAGMENT) && !(_la==ANTLRv4Parser_TOKEN_REF) && recog.base.sync(370)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_FRAGMENT {
 			{
-			recog.base.match_token(ANTLRv4Parser_FRAGMENT, 369, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_FRAGMENT, 369)?;
 			}
 		}
 
-		recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 372, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 372)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_OPTIONS) && !(_la==ANTLRv4Parser_COLON) && recog.err_handler.sync(&mut recog.base, 374)? {
+		while !(_la==ANTLRv4Parser_OPTIONS) && !(_la==ANTLRv4Parser_COLON) && recog.base.sync(374)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_OPTIONS {
@@ -2889,9 +2887,9 @@ where
 			}
 		}
 
-		recog.base.match_token(ANTLRv4Parser_COLON, 376, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_COLON, 376)?;
 		recog._lexerRuleBlock(377)?;
-		recog.base.match_token(ANTLRv4Parser_SEMI, 378, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_SEMI, 378)?;
 		}
 		})
 	}
@@ -3002,7 +3000,7 @@ where
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_OR, 383, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_OR, 383)?;
 			recog._lexerAlt(384)?;
 			}
 			}
@@ -3127,7 +3125,7 @@ where
 		        /*------- Outer Most Alt 1 -------*/
 		        {
 		        _la = recog.base.input.la(1);
-		        while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2314) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.err_handler.sync(&mut recog.base, 398)? {
+		        while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2314) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.base.sync(398)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        loop {
@@ -3240,13 +3238,13 @@ where
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 414, &mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 414)?;
 		        	}
 		        }
 
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(417, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(417)?;
 				continue
 			}
 		}
@@ -3309,9 +3307,9 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerBlockContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LPAREN, 419, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 419)?;
 		recog._lexerAltList(420)?;
-		recog.base.match_token(ANTLRv4Parser_RPAREN, 421, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 421)?;
 		}
 		})
 	}
@@ -3382,13 +3380,13 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_RARROW, 423, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RARROW, 423)?;
 		recog._lexerCommand(424)?;
 		_la = recog.base.input.la(1);
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 425, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 425)?;
 			recog._lexerCommand(426)?;
 			}
 			}
@@ -3454,14 +3452,14 @@ where
 	fn _lexerCommand(&mut self, _invoking_state: i32) -> Result<&'arena LexerCommandContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerCommandContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerCommandContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(44, 438, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(44, 438)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
 				recog._lexerCommandName(432)?;
-				recog.base.match_token(ANTLRv4Parser_LPAREN, 433, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_LPAREN, 433)?;
 				recog._lexerCommandExpr(434)?;
-				recog.base.match_token(ANTLRv4Parser_RPAREN, 435, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_RPAREN, 435)?;
 				}
 			}
 		,
@@ -3531,10 +3529,10 @@ where
 		    ANTLRv4Parser_MODE  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_MODE, 441, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_MODE, 441)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(442, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(442)?;
 				continue
 			}
 		}
@@ -3597,10 +3595,10 @@ where
 		    ANTLRv4Parser_INT  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_INT, 445, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_INT, 445)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(446, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(446)?;
 				continue
 			}
 		}
@@ -3671,7 +3669,7 @@ where
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_OR, 449, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_OR, 449)?;
 			recog._alternative(450)?;
 			}
 			}
@@ -3733,7 +3731,7 @@ where
 		        /*------- Outer Most Alt 1 -------*/
 		        {
 		        _la = recog.base.input.la(1);
-		        while !(_la==ANTLRv4Parser_LT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.err_handler.sync(&mut recog.base, 457)? {
+		        while !(_la==ANTLRv4Parser_LT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.base.sync(457)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        if _la==ANTLRv4Parser_LT {
@@ -3743,7 +3741,7 @@ where
 		        }
 
 		        _la = recog.base.input.la(1);
-		        while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.err_handler.sync(&mut recog.base, 460)? {
+		        while !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 147457) != 0)) && recog.base.sync(460)? {
 		        	_la = recog.base.input.la(1);
 		        }
 		        loop {
@@ -3831,7 +3829,7 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		match { let _sdp = recog.base.dfa_predict_sync(55, 485, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(55, 485)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -3886,7 +3884,7 @@ where
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_QUESTION {
 					{
-					recog.base.match_token(ANTLRv4Parser_QUESTION, 479, &mut recog.err_handler)?;
+					recog.base.match_token(ANTLRv4Parser_QUESTION, 479)?;
 					}
 				}
 
@@ -3978,25 +3976,25 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LT, 487, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LT, 487)?;
 		recog._predicateOption(488)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.err_handler.sync(&mut recog.base, 493)? {
+		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.base.sync(493)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 489, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 489)?;
 			recog._predicateOption(490)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.err_handler.sync(&mut recog.base, 495)? {
+			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.base.sync(495)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_GT, 496, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_GT, 496)?;
 		}
 		})
 	}
@@ -4070,7 +4068,7 @@ where
         dbt_antlr_runtime::check_thread_stack!(self._predicateOption(_invoking_state));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| PredicateOptionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena PredicateOptionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(58, 506, &mut recog.err_handler)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(58, 506, &mut recog.err_handler)? } else { _sdp } } {
+		match { let _sdp = recog.base.dfa_predict_sync(58, 506)?; if _sdp == INVALID_ALT { recog.base.adaptive_predict_sync(58, 506)? } else { _sdp } } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -4082,7 +4080,7 @@ where
 				/*------- Outer Most Alt 2 -------*/
 				{
 				recog._identifier(499)?;
-				recog.base.match_token(ANTLRv4Parser_ASSIGN, 500, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 500)?;
 				loop {
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_ACTION  => {
@@ -4091,14 +4089,14 @@ where
 				        }}
 				    ANTLRv4Parser_INT  => {
 				        {
-				        recog.base.match_token(ANTLRv4Parser_INT, 502, &mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_INT, 502)?;
 				        }}
 				    ANTLRv4Parser_STRING_LITERAL  => {
 				        {
-				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 503, &mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 503)?;
 				        }}
 					_ => {
-						recog.base.sync_or_no_alt(504, &mut recog.err_handler)?;
+						recog.base.sync_or_no_alt(504)?;
 						continue
 					}
 				}
@@ -4179,12 +4177,12 @@ where
 		recog._identifier(508)?;
 		_la = recog.base.input.la(1);
 		if { !(_la==ANTLRv4Parser_ASSIGN || _la==ANTLRv4Parser_PLUS_ASSIGN) } {
-			recog.err_handler.recover_inline(&mut recog.base, 509)?;
+			recog.base.recover_inline(509)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-			recog.err_handler.report_match(&mut recog.base);
-			recog.base.consume(&mut recog.err_handler)?;
+			recog.base.report_match();
+			recog.base.consume()?;
 		}
 		loop {
 		match recog.base.input.la(1) {
@@ -4198,7 +4196,7 @@ where
 		        recog._block(511)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(512, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(512)?;
 				continue
 			}
 		}
@@ -4375,11 +4373,11 @@ where
 		    ANTLRv4Parser_QUESTION  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_QUESTION, 520, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_QUESTION, 520)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 521, &mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 521)?;
 		        	}
 		        }
 
@@ -4387,11 +4385,11 @@ where
 		    ANTLRv4Parser_STAR  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_STAR, 524, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_STAR, 524)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 525, &mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 525)?;
 		        	}
 		        }
 
@@ -4399,17 +4397,17 @@ where
 		    ANTLRv4Parser_PLUS  => {
 		        /*------- Outer Most Alt 3 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_PLUS, 528, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_PLUS, 528)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_QUESTION {
 		        	{
-		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 529, &mut recog.err_handler)?;
+		        	recog.base.match_token(ANTLRv4Parser_QUESTION, 529)?;
 		        	}
 		        }
 
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(532, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(532)?;
 				continue
 			}
 		}
@@ -4474,7 +4472,7 @@ where
 	fn _lexerAtom(&mut self, _invoking_state: i32) -> Result<&'arena LexerAtomContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| LexerAtomContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena LexerAtomContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(65, 539, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(65, 539)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -4499,7 +4497,7 @@ where
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 537, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 537)?;
 				}
 			}
 		,
@@ -4586,7 +4584,7 @@ where
 		        recog._wildcard(544)?;
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(545, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(545)?;
 				continue
 			}
 		}
@@ -4642,7 +4640,7 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_DOT, 547, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_DOT, 547)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_LT {
 			{
@@ -4703,11 +4701,11 @@ where
         dbt_antlr_runtime::check_thread_stack!(self._notSet(_invoking_state));
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| NotSetContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena NotSetContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(68, 555, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(68, 555)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_NOT, 551, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_NOT, 551)?;
 				recog._setElement(552)?;
 				}
 			}
@@ -4715,7 +4713,7 @@ where
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_NOT, 553, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_NOT, 553)?;
 				recog._blockSet(554)?;
 				}
 			}
@@ -4798,25 +4796,25 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LPAREN, 557, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 557)?;
 		recog._setElement(558)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_OR) && !(_la==ANTLRv4Parser_RPAREN) && recog.err_handler.sync(&mut recog.base, 563)? {
+		while !(_la==ANTLRv4Parser_OR) && !(_la==ANTLRv4Parser_RPAREN) && recog.base.sync(563)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_OR {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_OR, 559, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_OR, 559)?;
 			recog._setElement(560)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_OR) && !(_la==ANTLRv4Parser_RPAREN) && recog.err_handler.sync(&mut recog.base, 565)? {
+			while !(_la==ANTLRv4Parser_OR) && !(_la==ANTLRv4Parser_RPAREN) && recog.base.sync(565)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_RPAREN, 566, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 566)?;
 		}
 		})
 	}
@@ -4886,11 +4884,11 @@ where
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| SetElementContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena SetElementContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		let mut _la: i32 = -1;
-		match { let _sdp = recog.base.dfa_predict_sync(72, 578, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(72, 578)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 568, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 568)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_LT {
 					{
@@ -4904,7 +4902,7 @@ where
 			2 =>{
 				/*------- Outer Most Alt 2 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 572, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 572)?;
 				_la = recog.base.input.la(1);
 				if _la==ANTLRv4Parser_LT {
 					{
@@ -4925,7 +4923,7 @@ where
 			4 =>{
 				/*------- Outer Most Alt 4 -------*/
 				{
-				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 577, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_LEXER_CHAR_SET, 577)?;
 				}
 			}
 
@@ -5009,15 +5007,15 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LPAREN, 580, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LPAREN, 580)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 149523) != 0)) && recog.err_handler.sync(&mut recog.base, 591)? {
+		while !(_la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && !((((_la) & !0x3f) == 0 && ((1u64 << _la) & 2310) != 0) || ((((_la - 33)) & !0x3f) == 0 && ((1u64 << (_la - 33)) & 149523) != 0)) && recog.base.sync(591)? {
 			_la = recog.base.input.la(1);
 		}
 		if _la==ANTLRv4Parser_OPTIONS || _la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT {
 			{
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_OPTIONS) && !(_la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && recog.err_handler.sync(&mut recog.base, 582)? {
+			while !(_la==ANTLRv4Parser_OPTIONS) && !(_la==ANTLRv4Parser_COLON || _la==ANTLRv4Parser_AT) && recog.base.sync(582)? {
 				_la = recog.base.input.la(1);
 			}
 			if _la==ANTLRv4Parser_OPTIONS {
@@ -5027,7 +5025,7 @@ where
 			}
 
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.err_handler.sync(&mut recog.base, 587)? {
+			while !(_la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.base.sync(587)? {
 				_la = recog.base.input.la(1);
 			}
 			while _la==ANTLRv4Parser_AT {
@@ -5037,16 +5035,16 @@ where
 				}
 				}
 				_la = recog.base.input.la(1);
-				while !(_la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.err_handler.sync(&mut recog.base, 589)? {
+				while !(_la==ANTLRv4Parser_AT) && !(_la==ANTLRv4Parser_COLON) && recog.base.sync(589)? {
 					_la = recog.base.input.la(1);
 				}
 			}
-			recog.base.match_token(ANTLRv4Parser_COLON, 590, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COLON, 590)?;
 			}
 		}
 
 		recog._altList(593)?;
-		recog.base.match_token(ANTLRv4Parser_RPAREN, 594, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RPAREN, 594)?;
 		}
 		})
 	}
@@ -5102,7 +5100,7 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_RULE_REF, 596, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_RULE_REF, 596)?;
 		_la = recog.base.input.la(1);
 		if _la==ANTLRv4Parser_BEGIN_ARGUMENT {
 			{
@@ -5177,9 +5175,9 @@ where
         let _local_ctx_fn = |recog: &Self| -> &'arena CharacterRangeContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 603, &mut recog.err_handler)?;
-		recog.base.match_token(ANTLRv4Parser_RANGE, 604, &mut recog.err_handler)?;
-		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 605, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 603)?;
+		recog.base.match_token(ANTLRv4Parser_RANGE, 604)?;
+		recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 605)?;
 		}
 		})
 	}
@@ -5242,7 +5240,7 @@ where
 		    ANTLRv4Parser_TOKEN_REF  => {
 		        /*------- Outer Most Alt 1 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 607, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_TOKEN_REF, 607)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_LT {
 		        	{
@@ -5254,7 +5252,7 @@ where
 		    ANTLRv4Parser_STRING_LITERAL  => {
 		        /*------- Outer Most Alt 2 -------*/
 		        {
-		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 611, &mut recog.err_handler)?;
+		        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 611)?;
 		        _la = recog.base.input.la(1);
 		        if _la==ANTLRv4Parser_LT {
 		        	{
@@ -5264,7 +5262,7 @@ where
 
 		        }}
 			_ => {
-				recog.base.sync_or_no_alt(615, &mut recog.err_handler)?;
+				recog.base.sync_or_no_alt(615)?;
 				continue
 			}
 		}
@@ -5347,25 +5345,25 @@ where
 		let mut _la: i32 = -1;
 		/*------- Outer Most Alt 1 -------*/
 		{
-		recog.base.match_token(ANTLRv4Parser_LT, 617, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_LT, 617)?;
 		recog._elementOption(618)?;
 		_la = recog.base.input.la(1);
-		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.err_handler.sync(&mut recog.base, 623)? {
+		while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.base.sync(623)? {
 			_la = recog.base.input.la(1);
 		}
 		while _la==ANTLRv4Parser_COMMA {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_COMMA, 619, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_COMMA, 619)?;
 			recog._elementOption(620)?;
 			}
 			}
 			_la = recog.base.input.la(1);
-			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.err_handler.sync(&mut recog.base, 625)? {
+			while !(_la==ANTLRv4Parser_COMMA) && !(_la==ANTLRv4Parser_GT) && recog.base.sync(625)? {
 				_la = recog.base.input.la(1);
 			}
 		}
-		recog.base.match_token(ANTLRv4Parser_GT, 626, &mut recog.err_handler)?;
+		recog.base.match_token(ANTLRv4Parser_GT, 626)?;
 		}
 		})
 	}
@@ -5434,7 +5432,7 @@ where
 	fn _elementOption(&mut self, _invoking_state: i32) -> Result<&'arena ElementOptionContextAll<'input, 'arena, TF::Tok>, ANTLRError> {
         dbt_antlr_runtime::parse_rule!(recog = self, _parentctx, |_parentctx| ElementOptionContextExt::create(recog.get_arena(), _parentctx, _invoking_state); {
         let _local_ctx_fn = |recog: &Self| -> &'arena ElementOptionContext<TF::Tok> {recog.ctx().unwrap().as_rule_context().unwrap()};
-		match { let _sdp = recog.base.dfa_predict_sync(83, 636, &mut recog.err_handler)?; _sdp } {
+		match { let _sdp = recog.base.dfa_predict_sync(83, 636)?; _sdp } {
 			1 =>{
 				/*------- Outer Most Alt 1 -------*/
 				{
@@ -5446,7 +5444,7 @@ where
 				/*------- Outer Most Alt 2 -------*/
 				{
 				recog._identifier(629)?;
-				recog.base.match_token(ANTLRv4Parser_ASSIGN, 630, &mut recog.err_handler)?;
+				recog.base.match_token(ANTLRv4Parser_ASSIGN, 630)?;
 				loop {
 				match recog.base.input.la(1) {
 				    ANTLRv4Parser_TOKEN_REF |ANTLRv4Parser_RULE_REF  => {
@@ -5455,14 +5453,14 @@ where
 				        }}
 				    ANTLRv4Parser_STRING_LITERAL  => {
 				        {
-				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 632, &mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_STRING_LITERAL, 632)?;
 				        }}
 				    ANTLRv4Parser_INT  => {
 				        {
-				        recog.base.match_token(ANTLRv4Parser_INT, 633, &mut recog.err_handler)?;
+				        recog.base.match_token(ANTLRv4Parser_INT, 633)?;
 				        }}
 					_ => {
-						recog.base.sync_or_no_alt(634, &mut recog.err_handler)?;
+						recog.base.sync_or_no_alt(634)?;
 						continue
 					}
 				}
@@ -5529,12 +5527,12 @@ where
 		{
 		_la = recog.base.input.la(1);
 		if { !(_la==ANTLRv4Parser_TOKEN_REF || _la==ANTLRv4Parser_RULE_REF) } {
-			recog.err_handler.recover_inline(&mut recog.base, 638)?;
+			recog.base.recover_inline(638)?;
 		}
 		else {
 			if recog.base.input.la(1)==TOKEN_EOF { recog.base.matched_eof = true };
-			recog.err_handler.report_match(&mut recog.base);
-			recog.base.consume(&mut recog.err_handler)?;
+			recog.base.report_match();
+			recog.base.consume()?;
 		}
 		}
 		})
@@ -5602,7 +5600,7 @@ where
 		while _la==ANTLRv4Parser_DOT {
 			{
 			{
-			recog.base.match_token(ANTLRv4Parser_DOT, 641, &mut recog.err_handler)?;
+			recog.base.match_token(ANTLRv4Parser_DOT, 641)?;
 			recog._identifier(642)?;
 			}
 			}
