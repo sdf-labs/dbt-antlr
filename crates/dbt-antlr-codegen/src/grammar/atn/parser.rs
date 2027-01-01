@@ -7,7 +7,7 @@ use super::super::model::{
     Alternative, Block, Element, ElementKind, FinalizedTransitionId, ModelNodeId, Quantifier, Rule,
     RuleId, SemanticGrammar, SetElement, Terminal,
 };
-use super::super::provenance::{ProvenanceIndex, SyntheticReason};
+use super::super::provenance::{AtnProvenance, ProvenanceIndex, SyntheticReason};
 use super::analysis::{ParserAnalysis, ParserCheckSites, analyze_parser};
 use super::build::{BuildGraph, BuildTransitionKind, BuildTransitionSpec, FinalizedAtn};
 use super::optimize::remove_tail_epsilons;
@@ -23,14 +23,14 @@ pub(crate) struct CompiledParser {
     pub(crate) atn: &'static ATN,
     pub(crate) model_transitions: BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>,
     pub(crate) analysis: ParserAnalysis,
-    pub(crate) provenance: ProvenanceIndex,
+    pub(crate) atn_provenance: AtnProvenance,
 }
 
 pub(crate) fn compile_parser(
     grammar: SemanticGrammar,
-    mut provenance: ProvenanceIndex,
+    provenance: &ProvenanceIndex,
 ) -> Result<CompiledParser, CompilationError> {
-    let mut factory = ParserFactory::new(&grammar, &mut provenance);
+    let mut factory = ParserFactory::new(&grammar, provenance);
     factory.build();
     let epsilon_closures = std::mem::take(&mut factory.epsilon_closures);
     let epsilon_optionals = std::mem::take(&mut factory.epsilon_optionals);
@@ -38,7 +38,8 @@ pub(crate) fn compile_parser(
         atn,
         state_map,
         model_transitions,
-    } = factory.graph.finalize(ATNType::Parser, &mut provenance);
+        provenance: atn_provenance,
+    } = factory.graph.finalize(ATNType::Parser);
     let check_sites = ParserCheckSites::compact(&state_map, epsilon_closures, epsilon_optionals);
     let analysis = analyze_parser(&grammar, &atn, &check_sites)?;
     Ok(CompiledParser {
@@ -46,18 +47,20 @@ pub(crate) fn compile_parser(
         atn: atn.into_static(),
         model_transitions,
         analysis,
-        provenance,
+        atn_provenance,
     })
 }
 
 #[cfg(test)]
 pub(super) fn build_atn_for_test(
     grammar: &SemanticGrammar,
-    mut provenance: ProvenanceIndex,
-) -> (ATN, ProvenanceIndex) {
-    let mut factory = ParserFactory::new(grammar, &mut provenance);
+    provenance: &ProvenanceIndex,
+) -> (ATN, AtnProvenance) {
+    let mut factory = ParserFactory::new(grammar, provenance);
     factory.build();
-    let FinalizedAtn { atn, .. } = factory.graph.finalize(ATNType::Parser, &mut provenance);
+    let FinalizedAtn {
+        atn, provenance, ..
+    } = factory.graph.finalize(ATNType::Parser);
     (atn, provenance)
 }
 
@@ -70,7 +73,7 @@ struct StatePair {
 struct ParserFactory<'a> {
     grammar: &'a SemanticGrammar,
     graph: BuildGraph,
-    provenance: &'a mut ProvenanceIndex,
+    provenance: &'a ProvenanceIndex,
     current_rule: Option<(&'a Rule, usize)>,
     epsilon_closures: Vec<(
         RuleId,
@@ -85,7 +88,7 @@ struct ParserFactory<'a> {
 }
 
 impl<'a> ParserFactory<'a> {
-    fn new(grammar: &'a SemanticGrammar, provenance: &'a mut ProvenanceIndex) -> Self {
+    fn new(grammar: &'a SemanticGrammar, provenance: &'a ProvenanceIndex) -> Self {
         Self {
             grammar,
             graph: BuildGraph::new(grammar.recognizer.vocabulary.max_token_type()),
@@ -604,12 +607,8 @@ impl<'a> ParserFactory<'a> {
         owner: ModelNodeId,
     ) -> super::super::model::BuildStateId {
         let origins = self.provenance.origins(owner).to_vec();
-        self.graph.add_state(
-            kind,
-            self.current_rule.map(|(_, index)| index),
-            origins,
-            self.provenance,
-        )
+        self.graph
+            .add_state(kind, self.current_rule.map(|(_, index)| index), origins)
     }
 
     fn synthetic_state(
@@ -643,7 +642,6 @@ impl<'a> ParserFactory<'a> {
                 prepend: false,
             },
             origins,
-            self.provenance,
         );
         self.graph.record_model_transition(owner, transition);
     }

@@ -15,7 +15,7 @@ use super::super::model::{
     Alternative, Authored, Block, BuildStateId, Element, ElementKind, ModelNodeId, Quantifier,
     ResolvedLexerCommand, Rule, RuleId, SemanticGrammar, SetElement, Terminal,
 };
-use super::super::provenance::{Origin, ProvenanceIndex, SyntheticReason};
+use super::super::provenance::{AtnProvenance, Origin, ProvenanceIndex, SyntheticReason};
 use super::super::unicode::{property_ranges, simple_lowercase, simple_uppercase};
 use super::analysis::{
     LookAnalyzer, left_recursive_components, nullable_rule_indices, recursion_diagnostics,
@@ -45,30 +45,30 @@ pub(crate) struct CompiledLexer {
     pub(crate) atn: &'static ATN,
     pub(crate) analysis: LexerAnalysis,
     pub(crate) provenance: ProvenanceIndex,
+    pub(crate) atn_provenance: AtnProvenance,
 }
 
 pub(crate) fn compile_lexer(
     grammar: SemanticGrammar,
-    mut provenance: ProvenanceIndex,
+    provenance: ProvenanceIndex,
 ) -> Result<CompiledLexer, CompilationError> {
-    let mut factory = LexerFactory::new(&grammar, &mut provenance);
+    let mut factory = LexerFactory::new(&grammar, &provenance);
     factory.build();
     if has_errors(&factory.diagnostics) {
         return Err(CompilationError::new(factory.diagnostics));
     }
-    collapse_lexer_sets(
-        &mut factory.graph,
-        factory.provenance,
-        &mut factory.diagnostics,
-    );
+    collapse_lexer_sets(&mut factory.graph, &mut factory.diagnostics);
 
     let closure_sites = std::mem::take(&mut factory.epsilon_closures);
     let mut diagnostics = std::mem::take(&mut factory.diagnostics);
     let mode_starts = std::mem::take(&mut factory.mode_starts);
     let lexer_actions = std::mem::take(&mut factory.lexer_actions);
     let FinalizedAtn {
-        mut atn, state_map, ..
-    } = factory.graph.finalize(ATNType::Lexer, &mut provenance);
+        mut atn,
+        state_map,
+        provenance: atn_provenance,
+        ..
+    } = factory.graph.finalize(ATNType::Lexer);
     atn.rule_to_token_type = grammar
         .unit
         .rules
@@ -96,6 +96,7 @@ pub(crate) fn compile_lexer(
         atn,
         analysis,
         provenance,
+        atn_provenance,
     })
 }
 
@@ -133,7 +134,7 @@ struct StatePair {
 struct LexerFactory<'a> {
     grammar: &'a SemanticGrammar,
     graph: BuildGraph,
-    provenance: &'a mut ProvenanceIndex,
+    provenance: &'a ProvenanceIndex,
     current_rule: Option<(&'a Rule, usize)>,
     mode_starts: Vec<BuildStateId>,
     lexer_actions: Vec<LexerAction>,
@@ -142,7 +143,7 @@ struct LexerFactory<'a> {
 }
 
 impl<'a> LexerFactory<'a> {
-    fn new(grammar: &'a SemanticGrammar, provenance: &'a mut ProvenanceIndex) -> Self {
+    fn new(grammar: &'a SemanticGrammar, provenance: &'a ProvenanceIndex) -> Self {
         Self {
             grammar,
             graph: BuildGraph::new(grammar.recognizer.vocabulary.max_token_type()),
@@ -330,7 +331,6 @@ impl<'a> LexerFactory<'a> {
                     syntax: command.syntax,
                     span: command.span.clone(),
                 }],
-                self.provenance,
             );
             commands.push(pair);
         }
@@ -1021,12 +1021,8 @@ impl<'a> LexerFactory<'a> {
 
     fn authored_state(&mut self, kind: ATNStateType, owner: ModelNodeId) -> BuildStateId {
         let origins = self.provenance.origins(owner).to_vec();
-        self.graph.add_state(
-            kind,
-            self.current_rule.map(|(_, index)| index),
-            origins,
-            self.provenance,
-        )
+        self.graph
+            .add_state(kind, self.current_rule.map(|(_, index)| index), origins)
     }
 
     fn synthetic_state(
@@ -1060,7 +1056,6 @@ impl<'a> LexerFactory<'a> {
                 prepend: false,
             },
             origins,
-            self.provenance,
         );
         self.graph.record_model_transition(owner, transition);
     }

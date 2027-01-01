@@ -325,7 +325,7 @@ fn compile_semantics(
                 lexers.insert(grammar_id, compiled);
             }
             GrammarKind::Parser => {
-                let compiled = compile_parser(grammar, provenance.clone())
+                let compiled = compile_parser(grammar, &provenance)
                     .map_err(|error| error.with_sources(&sources))?;
                 all_diagnostics.extend(compiled.analysis.diagnostics.iter().cloned());
                 parsers.insert(grammar_id, compiled);

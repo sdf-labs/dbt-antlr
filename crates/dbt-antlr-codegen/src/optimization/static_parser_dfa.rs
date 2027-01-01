@@ -692,25 +692,24 @@ fn decision_report_value(
 
 /// Per-decision `LL(1)` disjointness, indexed by decision number.
 ///
-/// The grammar analysis (`grammar::atn::analysis`) already computes the
-/// LL(1)-disjoint fast path from the grammar graph; the ATN decision numbers
-/// are the graph state numbers, so the vector is a direct lookup.
+/// The grammar analysis (`grammar::atn::analysis`) computes `decision_lookahead`
+/// in `atn.decision_to_state` order.
 pub(super) fn ll1_disjointness(compiled: &CompiledParser) -> Vec<bool> {
-    let by_state = compiled
+    debug_assert_eq!(
+        compiled.analysis.decision_lookahead.len(),
+        compiled.atn.decision_to_state.len()
+    );
+    compiled
         .analysis
         .decision_lookahead
         .iter()
-        .map(|lookahead| (lookahead.state, lookahead.disjoint))
-        .collect::<BTreeMap<_, _>>();
-    compiled
-        .atn
-        .decision_to_state
-        .iter()
-        .map(|state| {
-            by_state
-                .get(&usize::try_from(state.get_state_number()).unwrap_or(usize::MAX))
-                .copied()
-                .unwrap_or(false)
+        .zip(&compiled.atn.decision_to_state)
+        .map(|(lookahead, state)| {
+            debug_assert_eq!(
+                lookahead.state,
+                usize::try_from(state.get_state_number()).unwrap_or(usize::MAX)
+            );
+            lookahead.disjoint
         })
         .collect()
 }
@@ -2130,10 +2129,10 @@ fn invoking_state(compiled: &CompiledParser, sources: &SourceSet, state: i32) ->
         let state_id = FinalizedStateId::new(index);
         let call_origins = (0..state.get_transitions().len()).flat_map(|edge| {
             compiled
-                .provenance
-                .atn_transition_origins(FinalizedTransitionId::new(state_id, edge))
+                .atn_provenance
+                .transition_origins(FinalizedTransitionId::new(state_id, edge))
         });
-        let state_origins = compiled.provenance.atn_state_origins(state_id);
+        let state_origins = compiled.atn_provenance.state_origins(state_id);
         call_origins
             .chain(state_origins)
             .find_map(|origin| origin_span(compiled, origin))
@@ -2190,8 +2189,8 @@ fn decision_span(compiled: &CompiledParser, result: &DecisionOutcome) -> Option<
         && state_number < compiled.atn.states_count()
     {
         let origins = compiled
-            .provenance
-            .atn_state_origins(FinalizedStateId::new(state_number));
+            .atn_provenance
+            .state_origins(FinalizedStateId::new(state_number));
         for owner in origins.iter().filter_map(|origin| match origin {
             Origin::Synthetic { owner, .. } => Some(*owner),
             _ => None,
@@ -2248,8 +2247,8 @@ fn block_limits(compiled: &CompiledParser, state: usize, rule: &Rule) -> BudgetL
     }
     // The immediate owner of a state is its last synthetic origin.
     let owner = compiled
-        .provenance
-        .atn_state_origins(FinalizedStateId::new(state))
+        .atn_provenance
+        .state_origins(FinalizedStateId::new(state))
         .iter()
         .rev()
         .find_map(|origin| match origin {

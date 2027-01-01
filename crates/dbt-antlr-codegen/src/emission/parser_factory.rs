@@ -175,8 +175,8 @@ impl<'a> WalkContext<'a> {
             BTreeMap::new();
         for (state_number, state) in compiled.atn.iter_states().enumerate() {
             for origin in compiled
-                .provenance
-                .atn_state_origins(FinalizedStateId::new(state_number))
+                .atn_provenance
+                .state_origins(FinalizedStateId::new(state_number))
             {
                 if let Origin::Synthetic { owner, .. } = origin {
                     synthetic_states

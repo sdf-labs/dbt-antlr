@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use dbt_antlr_runtime::atn::ATN;
 use dbt_antlr_runtime::atn::atn_state::{
-    ATNState, ATNStateRef, ATNStateType, BaseATNState, BasicBlockStartState, BasicState,
-    BlockEndState, LoopEndState, PlusBlockStartState, PlusLoopBackState, RuleStartState,
-    RuleStopState, StarBlockStartState, StarLoopEntryState, StarLoopbackState, TokenStartState,
+    ATNStateRef, ATNStateType, BaseATNState, BasicBlockStartState, BasicState, BlockEndState,
+    LoopEndState, PlusBlockStartState, PlusLoopBackState, RuleStartState, RuleStopState,
+    StarBlockStartState, StarLoopEntryState, StarLoopbackState, TokenStartState,
 };
 use dbt_antlr_runtime::atn::atn_type::ATNType;
 use dbt_antlr_runtime::atn::transition::{
@@ -19,7 +19,9 @@ use dbt_antlr_runtime::interval_set::{IntervalSet, IntervalSetBuf};
 use super::super::model::{
     BuildStateId, BuildTransitionId, FinalizedStateId, FinalizedTransitionId, ModelNodeId,
 };
-use super::super::provenance::{Origin, ProvenanceIndex, SyntheticReason};
+use super::super::provenance::{
+    AtnProvenance, Origin, ProvenanceIndex, SyntheticReason, extend_unique,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum BuildTransitionKind {
@@ -54,6 +56,7 @@ pub(crate) enum BuildTransitionKind {
 pub(crate) struct BuildTransition {
     pub(crate) target: BuildStateId,
     pub(crate) kind: BuildTransitionKind,
+    pub(crate) origins: Vec<Origin>,
 }
 
 pub(crate) struct BuildTransitionSpec {
@@ -74,12 +77,14 @@ pub(crate) struct BuildState {
     pub(crate) left_recursive_rule: bool,
     pub(crate) transitions: Vec<BuildTransitionId>,
     pub(crate) active: bool,
+    pub(crate) origins: Vec<Origin>,
 }
 
 pub(crate) struct FinalizedAtn {
     pub(crate) atn: ATN,
     pub(crate) state_map: BTreeMap<BuildStateId, usize>,
     pub(crate) model_transitions: BTreeMap<ModelNodeId, Vec<FinalizedTransitionId>>,
+    pub(crate) provenance: AtnProvenance,
 }
 
 #[derive(Clone, Debug)]
@@ -111,11 +116,12 @@ impl BuildGraph {
         kind: ATNStateType,
         rule_index: Option<usize>,
         origins: impl IntoIterator<Item = Origin>,
-        provenance: &mut ProvenanceIndex,
     ) -> BuildStateId {
         let id = BuildStateId::new(
             u32::try_from(self.states.len()).expect("ATN state count exceeds u32"),
         );
+        let mut unique_origins = Vec::new();
+        extend_unique(&mut unique_origins, origins);
         self.states.push(BuildState {
             id,
             kind,
@@ -126,8 +132,8 @@ impl BuildGraph {
             left_recursive_rule: false,
             transitions: Vec::new(),
             active: true,
+            origins: unique_origins,
         });
-        provenance.record_state(id, origins);
         id
     }
 
@@ -137,18 +143,17 @@ impl BuildGraph {
         rule_index: Option<usize>,
         reason: SyntheticReason,
         owner: ModelNodeId,
-        provenance: &mut ProvenanceIndex,
+        provenance: &ProvenanceIndex,
     ) -> BuildStateId {
         let mut origins = provenance.origins(owner).to_vec();
         origins.push(Origin::Synthetic { reason, owner });
-        self.add_state(kind, rule_index, origins, provenance)
+        self.add_state(kind, rule_index, origins)
     }
 
     pub(crate) fn add_transition(
         &mut self,
         spec: BuildTransitionSpec,
         origins: impl IntoIterator<Item = Origin>,
-        provenance: &mut ProvenanceIndex,
     ) -> BuildTransitionId {
         let BuildTransitionSpec {
             source,
@@ -160,21 +165,34 @@ impl BuildGraph {
             let transition = self.transition(*id);
             transition.target == target && transition.kind == kind
         }) {
-            provenance.record_transition(existing, origins);
+            self.record_transition_origins(existing, origins);
             return existing;
         }
         let id = BuildTransitionId::new(
             u32::try_from(self.transitions.len()).expect("ATN transition count exceeds u32"),
         );
-        self.transitions.push(BuildTransition { target, kind });
+        let mut unique_origins = Vec::new();
+        extend_unique(&mut unique_origins, origins);
+        self.transitions.push(BuildTransition {
+            target,
+            kind,
+            origins: unique_origins,
+        });
         let transitions = &mut self.state_mut(source).transitions;
         if prepend {
             transitions.insert(0, id);
         } else {
             transitions.push(id);
         }
-        provenance.record_transition(id, origins);
         id
+    }
+
+    pub(crate) fn record_transition_origins(
+        &mut self,
+        id: BuildTransitionId,
+        origins: impl IntoIterator<Item = Origin>,
+    ) {
+        extend_unique(&mut self.transition_mut(id).origins, origins);
     }
 
     pub(crate) fn add_synthetic_transition(
@@ -182,11 +200,11 @@ impl BuildGraph {
         spec: BuildTransitionSpec,
         reason: SyntheticReason,
         owner: ModelNodeId,
-        provenance: &mut ProvenanceIndex,
+        provenance: &ProvenanceIndex,
     ) -> BuildTransitionId {
         let mut origins = provenance.origins(owner).to_vec();
         origins.push(Origin::Synthetic { reason, owner });
-        let transition = self.add_transition(spec, origins, provenance);
+        let transition = self.add_transition(spec, origins);
         self.record_model_transition(owner, transition);
         transition
     }
@@ -226,11 +244,7 @@ impl BuildGraph {
         self.decisions.push(state);
     }
 
-    pub(crate) fn finalize(
-        self,
-        grammar_type: ATNType,
-        provenance: &mut ProvenanceIndex,
-    ) -> FinalizedAtn {
+    pub(crate) fn finalize(mut self, grammar_type: ATNType) -> FinalizedAtn {
         let mut state_map = BTreeMap::new();
         for state in self.states.iter().filter(|state| state.active) {
             let compact = state_map.len();
@@ -340,25 +354,28 @@ impl BuildGraph {
             }
         }
 
+        let mut atn_provenance = AtnProvenance::default();
         let mut transition_ids = BTreeMap::new();
-        for state in self.states.iter().filter(|state| state.active) {
+        for state in self.states.into_iter().filter(|state| state.active) {
             let source = state_map[&state.id];
             let state_id = FinalizedStateId::new(source);
-            provenance.record_atn_state(state_id, state.id);
-            if state.kind == ATNStateType::RuleStop {
-                continue;
-            }
-            for &transition_id in &state.transitions {
-                let edge = &self.transitions[transition_id.index()];
+            atn_provenance.record_state(state_id, state.origins);
+            debug_assert!(
+                state.kind != ATNStateType::RuleStop || state.transitions.is_empty(),
+                "factories must not add outgoing transitions to rule stop states",
+            );
+            for transition_id in state.transitions {
+                let edge = &mut self.transitions[transition_id.index()];
                 let Some(&target_number) = state_map.get(&edge.target) else {
                     continue;
                 };
                 let target = atn.make_state_ref(usize_to_i32(target_number));
                 let runtime = build_runtime_transition(&atn, &edge.kind, target, &state_map);
-                let edge_index =
-                    add_transition_indexed(atn.get_state_mut(usize_to_i32(source)), runtime);
+                let edge_index = atn
+                    .get_state_mut(usize_to_i32(source))
+                    .add_transition(runtime);
                 let finalized_id = FinalizedTransitionId::new(state_id, edge_index);
-                provenance.record_atn_transition(finalized_id, transition_id);
+                atn_provenance.record_transition(finalized_id, std::mem::take(&mut edge.origins));
                 transition_ids.insert(transition_id, finalized_id);
             }
         }
@@ -379,12 +396,12 @@ impl BuildGraph {
         if atn.grammar_type == ATNType::Parser {
             mark_precedence_decisions(&mut atn);
         }
-        provenance.clear_build_origins();
 
         FinalizedAtn {
             atn,
             state_map,
             model_transitions,
+            provenance: atn_provenance,
         }
     }
 }
@@ -430,6 +447,9 @@ fn runtime_set(ranges: &[(i32, i32)]) -> &'static IntervalSet {
         debug_assert!(start <= stop, "transition set range is reversed");
         set.add_range(start, stop);
     }
+    // The runtime ATN and DFA infrastructure keeps one static ATN per process
+    // and never frees it. Finalization runs before analysis, so a grammar that
+    // fails analysis still leaks these interval sets.
     set.into_static()
 }
 
@@ -485,26 +505,6 @@ fn build_runtime_transition(
             PrecedencePredicateTransition::create(target, *precedence)
         }
     }
-}
-
-fn add_transition_indexed(state: &mut ATNState, trans: Transition) -> usize {
-    let target = trans.get_target();
-    let is_epsilon = trans.is_epsilon();
-    let label = trans.get_label();
-    if let Some(existing_index) = state.get_transitions().iter().position(|existing| {
-        existing.get_target() == target
-            && ((existing.get_label().is_some()
-                && label.is_some()
-                && existing.get_label() == label)
-                || (existing.is_epsilon() && is_epsilon))
-    }) {
-        state.add_transition(trans);
-        return existing_index;
-    }
-    let index = state.get_transitions().len();
-    state.add_transition(trans);
-    debug_assert_eq!(state.get_transitions().len(), index + 1);
-    index
 }
 
 fn add_rule_return_edges(atn: &mut ATN) {

@@ -10,7 +10,8 @@ use petgraph::graph::DiGraph;
 use super::super::diagnostic::{CompilationError, Diagnostic, Severity};
 use super::super::model::{BuildStateId, RuleId, SemanticGrammar};
 use dbt_antlr_runtime::atn::ATN;
-use dbt_antlr_runtime::atn::atn_state::ATNStateType;
+use dbt_antlr_runtime::atn::atn_state::{ATNState, ATNStateType};
+use dbt_antlr_runtime::atn::atn_type::ATNType;
 use dbt_antlr_runtime::atn::transition::{
     AtomTransition, RangeTransition, RuleTransition, Transition, TransitionType,
 };
@@ -213,18 +214,17 @@ pub(super) fn nullable_rule_indices(atn: &ATN) -> BTreeSet<usize> {
     let mut nullable = BTreeSet::new();
     loop {
         let previous = nullable.len();
-        for (rule, (start, stop)) in atn
+        for (rule, (&start, &stop)) in atn
             .rule_to_start_state
             .iter()
             .zip(&atn.rule_to_stop_state)
             .enumerate()
         {
-            if epsilon_reaches(
-                atn,
-                start.get_state_number(),
-                stop.get_state_number(),
-                &nullable,
-            ) {
+            if atn.epsilon_reaches(start, stop, |rule_start| {
+                let rule_index = usize::try_from(rule_start.get_rule_index())
+                    .expect("rule index is not negative");
+                nullable.contains(&rule_index)
+            }) {
                 nullable.insert(rule);
             }
         }
@@ -234,29 +234,14 @@ pub(super) fn nullable_rule_indices(atn: &ATN) -> BTreeSet<usize> {
     }
 }
 
-fn epsilon_reaches(atn: &ATN, start: i32, stop: i32, nullable_rules: &BTreeSet<usize>) -> bool {
-    let mut pending = vec![start];
-    let mut visited = BTreeSet::new();
-    while let Some(state) = pending.pop() {
-        if state == stop {
-            return true;
-        }
-        if !visited.insert(state) {
-            continue;
-        }
-        for transition in atn.get_state(state).get_transitions() {
-            if let Some(rule_edge) = transition.try_as::<RuleTransition>() {
-                let rule_index =
-                    usize::try_from(rule_edge.rule_index()).expect("rule index is not negative");
-                if nullable_rules.contains(&rule_index) {
-                    pending.push(rule_edge.follow_state.get_state_number());
-                }
-            } else if transition.is_epsilon() {
-                pending.push(transition.get_target().get_state_number());
-            }
-        }
-    }
-    false
+/// Returns whether `state` is an uncalled parser rule stop.
+///
+/// Runtime parser ATNs omit the synthetic EOF transition on uncalled rule
+/// stops. An empty transition list on a parser `RuleStop` marks such a state.
+pub(super) fn is_uncalled_parser_rule_stop(atn: &ATN, state: &ATNState) -> bool {
+    atn.grammar_type == ATNType::Parser
+        && state.state_type() == ATNStateType::RuleStop
+        && state.get_transitions().is_empty()
 }
 
 /// The rules that each rule can call before it reads a token, by rule index.
@@ -486,7 +471,7 @@ impl<'a> LookAnalyzer<'a> {
                     epsilon = true;
                     continue;
                 }
-                if atn_state.get_transitions().is_empty() {
+                if is_uncalled_parser_rule_stop(self.atn, atn_state) {
                     frame.ranges.push((EOF_TOKEN_TYPE, EOF_TOKEN_TYPE));
                     continue;
                 }

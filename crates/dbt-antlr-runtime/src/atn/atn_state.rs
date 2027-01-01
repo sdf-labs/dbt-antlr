@@ -312,32 +312,29 @@ impl ATNState {
         self.transitions.push(trans);
     }
 
-    pub fn add_transition(&mut self, trans: Transition) {
+    pub fn add_transition(&mut self, trans: Transition) -> usize {
         if self.transitions.is_empty() {
             self.epsilon_only_transitions = trans.is_epsilon()
         } else {
             self.epsilon_only_transitions &= trans.is_epsilon()
         }
 
-        let mut already_present = false;
-        for existing in self.transitions.iter() {
+        for (index, existing) in self.transitions.iter().enumerate() {
             if existing.get_target() == trans.get_target() {
                 #[allow(clippy::if_same_then_else)]
                 if existing.get_label().is_some()
                     && trans.get_label().is_some()
                     && existing.get_label() == trans.get_label()
                 {
-                    already_present = true;
-                    break;
+                    return index;
                 } else if existing.is_epsilon() && trans.is_epsilon() {
-                    already_present = true;
-                    break;
+                    return index;
                 }
             }
         }
-        if !already_present {
-            self.transitions.push(trans);
-        }
+        let index = self.transitions.len();
+        self.transitions.push(trans);
+        index
     }
 
     pub fn try_as<T: ATNStateExtTrait>(&self) -> Option<&T> {

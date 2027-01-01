@@ -174,8 +174,8 @@ fn decision_owner(compiled: &CompiledParser, state: usize) -> Option<Owner<'_>> 
         .and_then(|index| rules.get(index));
     // The immediate owner of a state is its last synthetic origin.
     let owner = compiled
-        .provenance
-        .atn_state_origins(FinalizedStateId::new(state))
+        .atn_provenance
+        .state_origins(FinalizedStateId::new(state))
         .iter()
         .rev()
         .find_map(|origin| match origin {

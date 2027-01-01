@@ -3117,8 +3117,7 @@ mod tests {
             .iter()
             .find(|grammar| grammar.unit.name == "P")
             .expect("fixture parser grammar");
-        let (atn, _) =
-            super::super::parser::build_atn_for_test(grammar, semantics.provenance.clone());
+        let (atn, _) = super::super::parser::build_atn_for_test(grammar, &semantics.provenance);
         let oracles = graph_oracles(fixture_name);
         let [oracle] = oracles.as_slice() else {
             panic!("{fixture_name} should have one graph oracle");
@@ -3263,12 +3262,15 @@ mod tests {
             }
             let state = atn.get_state(state_number);
             if state.state_type() == ATNStateType::RuleStop {
-                if recognizer.kind == GrammarKind::Lexer {
+                if atn.grammar_type == dbt_antlr_runtime::atn::atn_type::ATNType::Lexer {
                     continue;
                 }
-                if state.get_transitions().is_empty() {
+                if super::super::analysis::is_uncalled_parser_rule_stop(atn, state) {
+                    // `ParserFactory::add_eof_state` allocates the synthetic EOF target last.
                     let eof_state =
                         i32::try_from(atn.states_count() - 1).expect("state count exceeds i32");
+                    debug_assert_eq!(atn.get_state(eof_state).state_type(), ATNStateType::Basic);
+                    debug_assert!(atn.get_state(eof_state).get_transitions().is_empty());
                     writeln!(
                         output,
                         "{}-EOF->{}",
@@ -3574,8 +3576,8 @@ mod tests {
         for state in [rule_start, plus_block, plus_loop, atom.state.index()] {
             assert!(
                 compiled
-                    .provenance
-                    .atn_state_origins(FinalizedStateId::new(state))
+                    .atn_provenance
+                    .state_origins(FinalizedStateId::new(state))
                     .iter()
                     .any(|origin| matches!(origin, Origin::Authored { .. })),
                 "state {state} must retain an authored origin",
@@ -3583,8 +3585,8 @@ mod tests {
         }
         assert!(
             compiled
-                .provenance
-                .atn_transition_origins(atom)
+                .atn_provenance
+                .transition_origins(atom)
                 .iter()
                 .any(|origin| matches!(origin, Origin::Authored { .. }))
         );

@@ -997,8 +997,8 @@ fn state_span(compiled: &CompiledLexer, state_number: usize) -> Option<SourceSpa
     origins_span(
         &compiled.provenance,
         compiled
-            .provenance
-            .atn_state_origins(FinalizedStateId::new(state_number)),
+            .atn_provenance
+            .state_origins(FinalizedStateId::new(state_number)),
     )
 }
 
@@ -1008,7 +1008,7 @@ fn transition_span(
 ) -> Option<SourceSpan> {
     origins_span(
         &compiled.provenance,
-        compiled.provenance.atn_transition_origins(transition),
+        compiled.atn_provenance.transition_origins(transition),
     )
 }
 

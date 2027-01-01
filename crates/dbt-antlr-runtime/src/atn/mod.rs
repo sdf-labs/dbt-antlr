@@ -35,11 +35,10 @@ pub mod transition;
 pub use atn_simulator::{LexerATNSimulatorManager, ParserATNSimulatorManager};
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
 
-use crate::atn::atn_state::ATNState;
-use crate::atn::atn_state::ATNStateRef;
+use crate::atn::atn_state::{ATNState, ATNStateRef, ATNStateType};
 use crate::atn::atn_type::ATNType;
 use crate::atn::lexer_action::LexerAction;
 use crate::atn::ll1_analyzer::LL1Analyzer;
@@ -199,6 +198,40 @@ impl ATN {
 
     pub fn states_count(&self) -> usize {
         self.states.len()
+    }
+
+    /// Returns whether an epsilon path in the rule of `from` reaches `target`.
+    ///
+    /// `is_rule_nullable` tells whether a called rule can match the empty
+    /// string, so the walk can continue at the follow state of the call.
+    pub fn epsilon_reaches(
+        &self,
+        from: ATNStateRef,
+        target: ATNStateRef,
+        mut is_rule_nullable: impl FnMut(ATNStateRef) -> bool,
+    ) -> bool {
+        let mut visited = HashSet::new();
+        let mut pending = vec![from];
+        while let Some(state) = pending.pop() {
+            if state == target {
+                return true;
+            }
+            if state.state_type() == ATNStateType::RuleStop
+                || !visited.insert(state.get_state_number())
+            {
+                continue;
+            }
+            for transition in state.get_transitions() {
+                if let Some(rule_transition) = transition.try_as::<RuleTransition>() {
+                    if is_rule_nullable(transition.get_target()) {
+                        pending.push(rule_transition.follow_state);
+                    }
+                } else if transition.is_epsilon() {
+                    pending.push(transition.get_target());
+                }
+            }
+        }
+        false
     }
 
     /// Computes the set of input symbols which could follow ATN state number
