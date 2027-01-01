@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.20.0...dbt-antlr-codegen-v0.21.0) - 2027-01-01
+
+### Added
+
+- *(runtime,codegen)* add safe zero-copy Rust FFI client, dlopen loader, and typed views (--ffi-client) ([#225](https://github.com/sdf-labs/dbt-antlr/pull/225))
+
+### Other
+
+- *(runtime,codegen)* remove FinalizedAtnGraph and consolidate on runtime ATN ([#227](https://github.com/sdf-labs/dbt-antlr/pull/227))
+
 ## [0.20.0](https://github.com/sdf-labs/dbt-antlr/compare/dbt-antlr-codegen-v0.19.0...dbt-antlr-codegen-v0.20.0) - 2026-12-21
 
 ### Other
