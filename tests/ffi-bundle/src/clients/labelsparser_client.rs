@@ -1,4 +1,4 @@
-// Generated from Labels.g4 by dbt-antlr 0.20
+// Generated from Labels.g4 by dbt-antlr 0.21
 // Typed zero-copy FFI client views for the `Labels` grammar.
 
 use std::ops::Deref;

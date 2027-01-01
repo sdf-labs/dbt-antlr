@@ -1,4 +1,4 @@
-// Generated from CSV.g4 by dbt-antlr 0.20
+// Generated from CSV.g4 by dbt-antlr 0.21
 // Typed FFI lexer constants and client for `CSVLexer`.
 
 use dbt_antlr_runtime::ffi::client::{
